@@ -7,7 +7,7 @@ You can create new pages and link them. You cannot edit an existing object, so n
 Work in this order:
 
 1. Call `query_plugin_records` for collection `pages`. Each record names a page you already made and the sources it covers (`source_ids`). A source in any `source_ids` is already compiled.
-2. Choose sources: if the trigger payload has `object_ids`, those are the sources (the author asked for them). Otherwise they are `handler_result.objects` (ids and titles). If there are none, stop now, call no more tools and answer "Nothing new."
+2. The sources are exactly `handler_result.objects` (ids, and titles when known); ignore any ids found elsewhere in the payload. If there are none, stop now, call no more tools and answer "Nothing new."
 3. Read each source with `get_object`. Skip objects of kind `wiki.page`.
 4. Group sources by topic. For each group with a clear topic and enough substance for a page:
    - If a page in your `pages` index already has that topic or the same title (ignore case and spacing), never create another one: call `create_link` from each source to that page with relation `compiled_into`, and extend that page's `pages` record with the new `source_ids` (use the record's `id` to replace it).

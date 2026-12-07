@@ -2,15 +2,18 @@
 
 Zero model calls. The cursor lives in this plugin's own ``cursor`` record. The result lists ids and
 titles only (never bodies); ``prompt.md`` reads those objects through the Glue tools. When a button
-press names its own ``object_ids`` the cursor is left alone and the prompt uses those.
+press names its own ``object_ids`` (untrusted: deduplicated, id-shaped, at most BATCH) the cursor is
+left alone and those are the sources.
 """
 
 BATCH = 4  # sources per run, so one run fits the harness timeout; the rest wait for the next tick
 
 
 def handle(ctx, trigger, payload):
-    if payload.get("object_ids"):
-        return {"objects": []}
+    named = payload.get("object_ids")
+    if isinstance(named, list) and named:
+        ids = [i for i in dict.fromkeys(named) if isinstance(i, str) and 0 < len(i) <= 64]
+        return {"objects": [{"id": i} for i in ids[:BATCH]]}
     saved = ctx.query_records("cursor", limit=1)
     after = (saved[0].data["updated_at"], saved[0].data["object_id"]) if saved else None
     # With a cursor: the oldest BATCH rows after it (catch up). Without: the newest BATCH.
