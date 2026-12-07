@@ -5,7 +5,7 @@
   "description": "Reads what you wrote recently and leaves quiet margin notes anchored to your exact words. It never edits your text.",
   "mode": "hybrid",
   "triggers": [
-    { "type": "cron", "expr": "0 * * * *" },
+    { "type": "cron", "expr": "0 */4 * * *" },
     { "type": "action", "id": "read" }
   ],
   "capabilities": [
@@ -17,9 +17,12 @@
   "collections": {
     "cursor": {
       "type": "object",
-      "required": ["updated_at"],
+      "required": ["updated_at", "object_id"],
       "additionalProperties": false,
-      "properties": { "updated_at": { "type": "string", "minLength": 1 } }
+      "properties": {
+        "updated_at": { "type": "string", "minLength": 1 },
+        "object_id": { "type": "string", "minLength": 1, "maxLength": 64 }
+      }
     },
     "findings": {
       "type": "object",

@@ -3,7 +3,7 @@
   "name": "Knowledge compiler",
   "version": "0.1.0",
   "description": "Compiles your notes into wiki pages that link back to their sources. It creates pages and links; it never edits existing text.",
-  "mode": "agentic",
+  "mode": "hybrid",
   "triggers": [
     { "type": "cron", "expr": "30 3 * * *" },
     { "type": "action", "id": "compile" }
@@ -16,6 +16,15 @@
     "records:write"
   ],
   "collections": {
+    "cursor": {
+      "type": "object",
+      "required": ["updated_at", "object_id"],
+      "additionalProperties": false,
+      "properties": {
+        "updated_at": { "type": "string", "minLength": 1 },
+        "object_id": { "type": "string", "minLength": 1, "maxLength": 64 }
+      }
+    },
     "pages": {
       "type": "object",
       "required": ["page_id", "title", "source_ids"],
@@ -32,5 +41,5 @@
       }
     }
   },
-  "entry": { "prompt": "prompt.md" }
+  "entry": { "handler": "handler.py", "prompt": "prompt.md" }
 }
