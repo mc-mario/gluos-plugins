@@ -1,0 +1,38 @@
+{
+  "id": "foolscap-margin",
+  "name": "Margin reader",
+  "version": "0.1.0",
+  "description": "Reads what you wrote recently and leaves quiet margin notes anchored to your exact words. It never edits your text.",
+  "mode": "hybrid",
+  "triggers": [
+    { "type": "cron", "expr": "0 * * * *" },
+    { "type": "action", "id": "read" }
+  ],
+  "capabilities": [
+    "objects:read",
+    "records:read",
+    "records:write",
+    "surfaces:object.margin"
+  ],
+  "collections": {
+    "cursor": {
+      "type": "object",
+      "required": ["updated_at"],
+      "additionalProperties": false,
+      "properties": { "updated_at": { "type": "string", "minLength": 1 } }
+    },
+    "findings": {
+      "type": "object",
+      "required": ["object_id", "quote", "kind", "note"],
+      "additionalProperties": false,
+      "properties": {
+        "object_id": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "quote": { "type": "string", "minLength": 1, "maxLength": 500 },
+        "kind": { "enum": ["contradiction", "open_thread", "motif"] },
+        "note": { "type": "string", "minLength": 1, "maxLength": 500 },
+        "related_object_id": { "type": "string", "minLength": 1, "maxLength": 64 }
+      }
+    }
+  },
+  "entry": { "handler": "handler.py", "prompt": "prompt.md" }
+}
