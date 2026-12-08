@@ -36,6 +36,15 @@
       }
     }
   },
+  "home_blocks": [
+    {
+      "surface_id": "plugin:immich-daily-photo:today",
+      "title": "Photo of the day",
+      "sizes": ["medium", "wide"],
+      "default_size": "medium",
+      "show": "always"
+    }
+  ],
   "config_schema": {
     "type": "object",
     "required": ["base_url", "album_id", "api_key"],

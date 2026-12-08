@@ -9,6 +9,15 @@
     { "type": "action", "id": "refresh" }
   ],
   "capabilities": ["surfaces:glance"],
+  "home_blocks": [
+    {
+      "surface_id": "plugin:weather-daily:today",
+      "title": "Today's weather",
+      "sizes": ["small", "medium"],
+      "default_size": "small",
+      "show": "relevant"
+    }
+  ],
   "config_schema": {
     "type": "object",
     "required": ["place_name", "latitude", "longitude"],
