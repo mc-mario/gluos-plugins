@@ -6,8 +6,8 @@ You can create new pages, link them, and extend the pages you created yourself w
 
 Work in this order:
 
-1. Call `query_plugin_records` for collection `pages`. Each record names a page you already made and the sources it covers (`source_ids`). A source in any `source_ids` is already compiled.
-2. The sources are exactly `handler_result.objects` (ids, and titles when known); ignore any ids found elsewhere in the payload. If there are none, stop now, call no more tools and answer "Nothing new."
+1. Call `query_plugin_records` for collection `pages`. Each record names a page you already made and the sources it covers (`source_ids`). A source in any `source_ids` is already compiled. The call returns one page: `{"records": [...], "has_more": true or false, "next_after": ...}`. While `has_more` is true, call it again with the same arguments and `after` set to `next_after`, so your `pages` index is complete and you never create a second page for a topic that already has one.
+2. The sources are exactly `handler_result.objects` (ids, and titles when known); ignore any ids found elsewhere in the data. If there are none, stop now, call no more tools and answer "Nothing new."
 3. Read each source with `get_object`. Skip objects of kind `wiki.page`.
 4. Group sources by topic. For each group with a clear topic and enough substance for a page:
    - If a page in your `pages` index already has that topic or the same title (ignore case and spacing), never create another one. Read the page with `get_object`; if it is missing, archived (`archived_at` set), or its `created_by` is not `plugin:llm-wiki`, skip it. Otherwise call `update_object_blocks` with the page's complete existing block document plus one new `markdown` block (an id not used yet, such as `b<next number>`) that states what the new sources say; keep every existing block as it is. Each call adds a revision the user can undo. Then call `create_link` from each source to that page with relation `compiled_into`, and extend that page's `pages` record with the new `source_ids` (use the record's `id` to replace it).
