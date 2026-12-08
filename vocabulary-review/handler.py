@@ -1,0 +1,164 @@
+"""Deterministic half of vocabulary review: pick the notes to read, and keep the cards in order.
+
+Zero model calls. Each run walks the objects saved or changed since this plugin's ``cursor``
+record, oldest first:
+
+- A note written by the person (``created_by == "human"``) is a source. At most ``BATCH`` go to
+  ``prompt.md``, as ids and titles only: the model reads them with ``get_object`` and, for each
+  new word, creates one card object and one ``words`` record keyed by the word.
+- A card this plugin created (from an earlier run) is checked here, never by the model. The
+  ``cards`` collection (one record per word, written only by this handler, first card wins) says
+  which card is *the* card for a word. A new word's card is registered there and put on the
+  elastic pulse while there is room; a second card for a known word, a card no ``words`` record
+  names, and a card past the caps are taken off the pulse (the object stays; nothing is deleted).
+  So even a model that ignores the list of known words cannot bring a word back twice.
+- Anything else (other plugins' objects, core objects) is skipped.
+
+Caps (see issue #264: plugin cards must not crowd the person's own items out of the Glance):
+``max_new_words`` new cards per run and ``max_cards`` cards on the pulse at once. While the pulse
+is full the notes are not handed to the model and the cursor stays put, so those notes wait and
+are read once the person takes cards off the pulse (or archives them).
+
+The cursor move is proposed with ``commit``: the runtime writes it once the model run succeeded
+(at once when there is nothing for the model), and refuses it if another run moved it first.
+"""
+
+import unicodedata
+
+from glueos.mcp_tools import ToolError
+
+BATCH = 5  # notes per run, so one model run fits the harness timeout
+SCAN = 40  # objects looked at per run (own cards are handled here and cost no model call)
+KNOWN_MAX = 2000  # words listed for the model so it does not suggest them again
+DAY = 86400
+DEFAULTS = {"first_interval_days": 1, "max_new_words": 5, "max_cards": 60}
+LIMITS = {"first_interval_days": (1, 365), "max_new_words": (1, 20), "max_cards": (1, 200)}
+
+
+def word_key(word):
+    """How two spellings of one word are matched: Unicode NFC, trimmed, lowercase."""
+    return unicodedata.normalize("NFC", word).strip().lower()
+
+
+def word_record_id(plugin_id, word):
+    """The id of a word's ``words`` record: the same word always lands on the same record."""
+    return f"{plugin_id}:w:{word_key(word)}"
+
+
+def setting(config, name):
+    value = config.get(name)
+    low, high = LIMITS[name]
+    if isinstance(value, int) and not isinstance(value, bool) and low <= value <= high:
+        return value
+    return DEFAULTS[name]
+
+
+def text_setting(config, name, default):
+    value = config.get(name)
+    return value.strip()[:40] if isinstance(value, str) and value.strip() else default
+
+
+def all_records(ctx, collection):
+    out, after = [], None
+    while len(out) < KNOWN_MAX:
+        page = ctx.query_page(collection, after=after, limit=200)
+        out += page["records"]
+        if not page["has_more"]:
+            break
+        after = page["next_after"]
+    return out
+
+
+def on_pulse(ctx, card_id):
+    try:
+        return ctx.get_pulse(card_id) is not None
+    except ToolError:  # archived or gone: it no longer counts
+        return False
+
+
+def check_card(ctx, card_id, cards, state):
+    """Register a new word's card and schedule it, or take a stray card off the pulse."""
+    named = ctx.query_records("words", target_object_id=card_id, limit=1)
+    if not named:  # no word names this card: never on the pulse
+        ctx.remove_pulse(card_id)
+        return
+    record = named[0]
+    key = word_key(record.data["word"])
+    first = cards.get(key)
+    if first is not None and first != card_id:  # a second card for a known word
+        ctx.remove_pulse(card_id)
+        if record.data.get("card_id") != first:  # the word's record names the first card again
+            data = {**record.data, "card_id": first}
+            ctx.put_record("words", data, target_object_id=first, record_id=record.id)
+        return
+    if first == card_id:  # already registered by an earlier run: the person's choices stand
+        return
+    ctx.put_record(
+        "cards",
+        {"word": record.data["word"], "card_id": card_id},
+        target_object_id=card_id,
+        record_id=f"{ctx.plugin_id}:c:{key}"[:64],
+    )
+    cards[key] = card_id
+    if state["active"] < state["max_cards"] and state["added"] < state["max_new"]:
+        ctx.set_pulse(card_id, "elastic", state["interval"])
+        state["active"] += 1
+        state["added"] += 1
+    else:
+        ctx.remove_pulse(card_id)
+
+
+def handle(ctx, trigger, payload):
+    config = ctx.config
+    registered = all_records(ctx, "cards")
+    cards = {}  # word -> its card; newest first from query_page, so the oldest record wins
+    for record in registered:
+        cards[word_key(record.data["word"])] = record.data["card_id"]
+    state = {
+        "active": sum(on_pulse(ctx, card_id) for card_id in set(cards.values())),
+        "added": 0,
+        "max_cards": setting(config, "max_cards"),
+        "max_new": setting(config, "max_new_words"),
+        "interval": setting(config, "first_interval_days") * DAY,
+    }
+    saved = ctx.query_records("cursor", limit=1)
+    after = (saved[0].data["updated_at"], saved[0].data["object_id"]) if saved else None
+    rows = ctx.list_objects(after, limit=SCAN)
+    if not rows:
+        return None
+    mine = f"plugin:{ctx.plugin_id}"
+    full = state["active"] >= state["max_cards"]
+    notes, last = [], None
+    for row in rows:
+        if row["created_by"] == mine:
+            check_card(ctx, row["id"], cards, state)
+        elif row["created_by"] == "human":
+            if full:  # the pulse is full: this note waits, and so does everything after it
+                break
+            if len(notes) == BATCH:
+                break
+            notes.append({"id": row["id"], "title": row["title"]})
+        last = row
+    if last is None:  # the first row is a note that has to wait: nothing moves
+        return None
+    move = {
+        "collection": "cursor",
+        "record_id": saved[0].id if saved else f"{ctx.plugin_id}:cursor",  # one cursor, upserted
+        "data": {"updated_at": last["updated_at"], "object_id": last["id"]},
+        "expect": saved[0].data if saved else None,  # refused if another run moved it first
+    }
+    # the cards this run scheduled were made by the last run: the new ones count from here
+    room = min(state["max_new"], state["max_cards"] - state["active"])
+    if not notes:  # only cards in this stretch: the cursor moves, no model run
+        return {"commit": [move]}
+    if room <= 0:  # the pulse filled up during this run: the notes wait
+        return None
+    known = sorted({r.data["word"] for r in all_records(ctx, "words")})
+    return {
+        "commit": [move],
+        "notes": notes,
+        "known_words": known,
+        "max_new_words": room,
+        "language": text_setting(config, "language", "any"),
+        "level": text_setting(config, "level", "intermediate"),
+    }
