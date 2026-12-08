@@ -1,0 +1,65 @@
+{
+  "id": "immich-daily-photo",
+  "name": "Photo of the day",
+  "version": "0.1.0",
+  "description": "Each morning, shows one photo from an Immich album on the glance: one taken on this day in an earlier year when the album has one. Needs your Immich address, the album and an API key with the asset.read and asset.view permissions.",
+  "mode": "deterministic",
+  "triggers": [
+    { "type": "cron", "expr": "0 7 * * *" },
+    { "type": "action", "id": "refresh" }
+  ],
+  "capabilities": ["surfaces:glance", "files:write", "records:read", "records:write"],
+  "collections": {
+    "state": {
+      "type": "object",
+      "required": ["source", "date", "photo", "files"],
+      "additionalProperties": false,
+      "properties": {
+        "source": { "type": "string", "maxLength": 600 },
+        "date": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+        "photo": {
+          "type": ["object", "null"],
+          "required": ["asset_id", "url", "taken", "description"],
+          "additionalProperties": false,
+          "properties": {
+            "asset_id": { "type": "string", "maxLength": 64 },
+            "url": { "type": "string", "maxLength": 200 },
+            "taken": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+            "description": { "type": ["string", "null"], "maxLength": 500 }
+          }
+        },
+        "files": {
+          "type": "array",
+          "maxItems": 20,
+          "items": { "type": "string", "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$" }
+        }
+      }
+    }
+  },
+  "config_schema": {
+    "type": "object",
+    "required": ["base_url", "album_id", "api_key"],
+    "additionalProperties": false,
+    "properties": {
+      "base_url": {
+        "title": "Immich address (for example https://photos.example.com)",
+        "type": "string",
+        "pattern": "^https?://",
+        "maxLength": 500
+      },
+      "album_id": {
+        "title": "Album id (the last part of the album's address in Immich)",
+        "type": "string",
+        "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+      },
+      "api_key": {
+        "title": "Immich API key",
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 200,
+        "writeOnly": true
+      }
+    }
+  },
+  "entry": { "handler": "handler.py" }
+}
