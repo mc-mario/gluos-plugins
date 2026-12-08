@@ -2,7 +2,7 @@
   "id": "llm-wiki",
   "name": "Knowledge compiler",
   "version": "0.1.0",
-  "description": "Compiles your notes into wiki pages that link back to their sources. It creates pages and links; it never edits existing text.",
+  "description": "Compiles your notes into wiki pages that link back to their sources. It creates pages and links, and extends only the pages it created; it never edits your own text.",
   "mode": "hybrid",
   "triggers": [
     { "type": "cron", "expr": "30 3 * * *" },
@@ -11,6 +11,7 @@
   "capabilities": [
     "objects:read",
     "objects:create",
+    "objects:write_blocks",
     "links:write",
     "records:read",
     "records:write"
