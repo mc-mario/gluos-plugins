@@ -1,0 +1,29 @@
+{
+  "id": "weather-daily",
+  "name": "Today's weather",
+  "version": "0.1.0",
+  "description": "Shows today's forecast for one place on the glance: conditions, high and low, and the chance of rain. Uses the free Open-Meteo forecast service; no account needed.",
+  "mode": "deterministic",
+  "triggers": [
+    { "type": "cron", "expr": "0 6,12,18 * * *" },
+    { "type": "action", "id": "refresh" }
+  ],
+  "capabilities": ["surfaces:glance"],
+  "config_schema": {
+    "type": "object",
+    "required": ["place_name", "latitude", "longitude"],
+    "additionalProperties": false,
+    "properties": {
+      "place_name": { "title": "Place", "type": "string", "minLength": 1, "maxLength": 80 },
+      "latitude": { "title": "Latitude", "type": "number", "minimum": -90, "maximum": 90 },
+      "longitude": { "title": "Longitude", "type": "number", "minimum": -180, "maximum": 180 },
+      "units": {
+        "title": "Units (metric or imperial)",
+        "type": "string",
+        "enum": ["metric", "imperial"],
+        "default": "metric"
+      }
+    }
+  },
+  "entry": { "handler": "handler.py" }
+}
