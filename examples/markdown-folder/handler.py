@@ -4,7 +4,7 @@ calls.
 The folder is the owner's (an Obsidian vault is one). A path the model picks must stay inside it:
 relative, no ``..``, no hidden part (``.obsidian``, ``.git``), ``.md`` added if missing, and once symlinks
 are resolved still under the folder. Nothing is written unless ``ctx.gate`` allows ``note_write``.
-The answer carries ``line``, the one sentence that says what was done.
+The answer carries ``done``, the one sentence the note shows for what was done.
 """
 
 from pathlib import Path, PurePosixPath
@@ -18,24 +18,24 @@ def handle(ctx, trigger, payload):
         raise RuntimeError("The notes folder in this connector's settings does not exist")
     rel, problem = _relative(payload["path"])
     if problem:
-        return {"line": f"Didn't write {payload['path']}: {problem}", "path": None}
+        return {"done": f"Didn't write {payload['path']}: {problem}", "path": None}
     target = (root / rel).resolve()
     if not target.is_relative_to(root.resolve()):
-        return {"line": f"Didn't write {rel}: it leads outside your notes folder", "path": None}
+        return {"done": f"Didn't write {rel}: it leads outside your notes folder", "path": None}
     verdict = ctx.gate(CLASS).verdict
     if verdict != "allow":
         why = "is turned off" if verdict == "deny" else "asks first"
-        return {"line": f"Didn't write {rel}: Note write {why} in Autonomy", "path": None}
+        return {"done": f"Didn't write {rel}: Note write {why} in Autonomy", "path": None}
     text = payload["text"].rstrip("\n") + "\n"
     target.parent.mkdir(parents=True, exist_ok=True)
     if target.exists():
         ends = target.read_text(encoding="utf-8").endswith("\n")
         with target.open("a", encoding="utf-8") as note:
             note.write(("\n" if ends else "\n\n") + text)
-        return {"line": f"Added to {rel} in your notes folder", "path": str(rel)}
+        return {"done": f"Added to {rel} in your notes folder", "path": str(rel)}
     with target.open("x", encoding="utf-8") as note:
         note.write(text)
-    return {"line": f"Wrote {rel} in your notes folder", "path": str(rel)}
+    return {"done": f"Wrote {rel} in your notes folder", "path": str(rel)}
 
 
 def _relative(path):
