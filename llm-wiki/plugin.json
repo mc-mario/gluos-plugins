@@ -18,6 +18,7 @@
   ],
   "collections": {
     "cursor": {
+      "writer": "handler",
       "type": "object",
       "required": ["updated_at", "object_id"],
       "additionalProperties": false,

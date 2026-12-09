@@ -53,6 +53,7 @@
   },
   "collections": {
     "cursor": {
+      "writer": "handler",
       "type": "object",
       "required": ["updated_at", "object_id"],
       "additionalProperties": false,
@@ -73,6 +74,7 @@
       }
     },
     "cards": {
+      "writer": "handler",
       "type": "object",
       "required": ["word", "card_id"],
       "additionalProperties": false,
