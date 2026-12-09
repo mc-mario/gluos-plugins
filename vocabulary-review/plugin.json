@@ -63,7 +63,7 @@
     },
     "words": {
       "type": "object",
-      "required": ["word", "sentence", "source_id", "card_id"],
+      "required": ["word", "sentence", "source_id"],
       "additionalProperties": false,
       "properties": {
         "word": { "type": "string", "minLength": 1, "maxLength": 40 },
