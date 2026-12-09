@@ -40,7 +40,8 @@ UUID = re.compile(r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-
 DAY = re.compile(r"\d{4}-\d{2}-\d{2}")
 MONTHS = ("January", "February", "March", "April", "May", "June", "July", "August", "September",
           "October", "November", "December")  # fmt: skip
-REFRESH = {"label": "Refresh", "action": {"event": {"name": f"{PLUGIN_ID}.refresh"}}}
+# Fetching again is upkeep, not the card's call to action: an icon in its header (#426).
+REFRESH = {"event": {"name": f"{PLUGIN_ID}.refresh"}}
 UNSET_CARD = [
     {"id": "root", "component": "Column", "children": ["photo"]},
     {
@@ -58,7 +59,7 @@ EMPTY_CARD = [
         "component": "GlanceCard",
         "title": "No photos in this album yet",
         "body": "Add photos to the album in Immich to see one here each morning.",
-        "actions": [REFRESH],
+        "refresh": REFRESH,
     },
 ]
 
@@ -283,7 +284,7 @@ def card(photo, today):
             "title": title,
             "context": f"Taken on {when}",
             "image": {"url": photo["url"], "description": described},
-            "actions": [REFRESH],
+            "refresh": REFRESH,
         },
     ]
 
