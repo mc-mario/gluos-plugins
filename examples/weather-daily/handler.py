@@ -84,8 +84,8 @@ def handle(ctx, trigger, payload):
 
 
 def read_place(config):
-    """The checked place, ``None`` when none is set; a half-set or wrong config raises (the
-    settings page does not enforce ``config_schema`` yet, issue #149)."""
+    """The checked place, ``None`` when none is set; a half-set or wrong config raises (enable
+    checks ``config_schema``, but a config saved before the manifest changed is not rechecked)."""
     keys = ("place_name", "latitude", "longitude")
     if not any(config.get(k) not in (None, "") for k in keys):
         return None

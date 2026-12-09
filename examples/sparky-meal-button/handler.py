@@ -252,7 +252,7 @@ def send(ctx, config, photo, meal, *, approved_node=None):
 
 def read_config(config):
     """``{"base_url", "api_key", "meal_type"}``, or ``None`` until both address and key are set.
-    A wrong value raises without naming the key (the settings page does not check yet, #149)."""
+    A wrong value raises without naming the key (a config saved before the manifest changed)."""
     base_url, api_key = config.get("base_url"), config.get("api_key")
     if base_url in (None, "") or api_key in (None, ""):
         return None
