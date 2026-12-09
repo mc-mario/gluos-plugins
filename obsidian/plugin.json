@@ -1,8 +1,8 @@
 {
   "id": "obsidian",
   "name": "Obsidian",
-  "version": "0.1.0",
-  "description": "Lets the assistant write and add to notes in an Obsidian vault that GlueOS keeps on this server, through Obsidian itself. It never touches anything outside that vault.",
+  "version": "0.2.0",
+  "description": "Lets the assistant find, read, write and add to notes in an Obsidian vault that GlueOS keeps on this server, through Obsidian itself. It never touches anything outside that vault.",
   "mode": "deterministic",
   "triggers": [
     {
@@ -16,6 +16,36 @@
         "properties": {
           "path": { "type": "string", "minLength": 1, "maxLength": 300, "description": "Where in the vault, such as Films/Blabla.md" },
           "text": { "type": "string", "minLength": 1, "maxLength": 20000, "description": "Markdown to write or add" }
+        }
+      }
+    },
+    {
+      "type": "tool",
+      "name": "search",
+      "read_only": true,
+      "description": "Find notes in the owner's Obsidian vault by words of their name or text, such as a title. Changes nothing. Returns {done, notes}: each note found has its path and an excerpt of its matching lines (empty when only its name matched), at most 20.",
+      "input_schema": {
+        "type": "object",
+        "required": ["query"],
+        "additionalProperties": false,
+        "properties": {
+          "query": { "type": "string", "minLength": 1, "maxLength": 200, "description": "The words to look for, such as Blabla" },
+          "folder": { "type": "string", "minLength": 1, "maxLength": 300, "description": "Only look in this folder of the vault, such as Films" },
+          "limit": { "type": "integer", "minimum": 1, "maximum": 20, "description": "How many notes at most (default 10)" }
+        }
+      }
+    },
+    {
+      "type": "tool",
+      "name": "read",
+      "read_only": true,
+      "description": "Read a note of the owner's Obsidian vault. Changes nothing. Returns {done, path, text, cut}: text is the note's Markdown, its first 20000 characters, and cut says whether there was more; path is null when there is no such note.",
+      "input_schema": {
+        "type": "object",
+        "required": ["path"],
+        "additionalProperties": false,
+        "properties": {
+          "path": { "type": "string", "minLength": 1, "maxLength": 300, "description": "The note's path in the vault, as search gives it, such as Films/Blabla.md" }
         }
       }
     }
