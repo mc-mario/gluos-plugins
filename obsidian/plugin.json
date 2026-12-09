@@ -1,0 +1,25 @@
+{
+  "id": "obsidian",
+  "name": "Obsidian",
+  "version": "0.1.0",
+  "description": "Lets the assistant write and add to notes in an Obsidian vault that GlueOS keeps on this server, through Obsidian itself. It never touches anything outside that vault.",
+  "mode": "deterministic",
+  "triggers": [
+    {
+      "type": "tool",
+      "name": "write_note",
+      "description": "Write a Markdown note in the owner's Obsidian vault, or add to the end of it when it already exists. Returns {done, path}: done says in plain words what was done.",
+      "input_schema": {
+        "type": "object",
+        "required": ["path", "text"],
+        "additionalProperties": false,
+        "properties": {
+          "path": { "type": "string", "minLength": 1, "maxLength": 300, "description": "Where in the vault, such as Films/Blabla.md" },
+          "text": { "type": "string", "minLength": 1, "maxLength": 20000, "description": "Markdown to write or add" }
+        }
+      }
+    }
+  ],
+  "capabilities": ["external:obsidian_write"],
+  "entry": { "handler": "handler.py" }
+}
