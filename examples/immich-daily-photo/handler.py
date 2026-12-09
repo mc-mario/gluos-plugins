@@ -2,18 +2,23 @@
 
 Immich's API (https://api.immich.app, spec ``open-api/immich-openapi-specs.json`` in
 immich-app/immich): the key goes in the ``x-api-key`` header; ``POST /api/search/metadata`` with
-``albumIds`` and ``type: IMAGE`` lists an album's photos a page at a time (``asset.read``);
-``GET /api/assets/<id>/thumbnail?size=preview`` is the reduced rendition a browser shows (JPEG,
-1440 px by default; WebP if the server is set so), needing ``asset.view``.
+``albumIds`` and ``type: IMAGE`` lists an album's photos a page at a time (``asset.read``, and
+``album.read`` for the album filter); ``GET /api/assets/<id>/thumbnail?size=preview`` is the
+reduced rendition a browser shows (JPEG, 1440 px by default; WebP if the server is set so),
+needing ``asset.view``.
 
 The key is sent only to the configured address and never follows a redirect, and it never reaches
-a card, a record, a file name or an error message. Clients load the stored copy from this server.
-Any failure raises before anything is written, so the runtime marks ``source_health`` degraded and
-the card already shown stays until its own midnight.
+a card, a record, a file name or an error message. An error names the step that failed and quotes
+Immich's own ``message`` when it sent one (like "Missing required permission: album.read"); a 403
+without one comes from something in front of Immich, so the plugin sends its own ``User-Agent``
+(some proxies and Cloudflare refuse urllib's default). Clients load the stored copy from this
+server. Any failure raises before anything is written, so the runtime marks ``source_health``
+degraded and the card already shown stays until its own midnight.
 """
 
 import json
 import re
+import urllib.error
 import urllib.parse
 import urllib.request
 from datetime import UTC, date, datetime, time, timedelta
@@ -23,6 +28,10 @@ SURFACE_ID = f"plugin:{PLUGIN_ID}:today"
 STATE = "state"
 STATE_ID = f"{PLUGIN_ID}:state"
 TIMEOUT_SECONDS = 10
+USER_AGENT = f"GlueOS-{PLUGIN_ID}/0.1.1"
+SEARCH_STEP = "album search (POST /api/search/metadata)"
+PREVIEW_STEP = "photo preview (GET /api/assets/<id>/thumbnail)"
+MAX_ERROR_BODY = 4096
 PAGE_SIZE = 250
 MAX_PAGES = 20  # the first 5,000 photos of an album are enough to pick from
 MAX_PAGE_BODY = 4 * 1024 * 1024
@@ -126,7 +135,8 @@ def list_album(source):
     for _ in range(MAX_PAGES):
         query = {"albumIds": [source["album_id"]], "type": "IMAGE", "withExif": True,
                  "size": PAGE_SIZE, "page": page}  # fmt: skip
-        body = call(source, "/api/search/metadata", "application/json", MAX_PAGE_BODY, query)
+        body = call(source, SEARCH_STEP, "/api/search/metadata", "application/json",
+                    MAX_PAGE_BODY, query)  # fmt: skip
         data = json.loads(body)
         assets = data.get("assets") if isinstance(data, dict) else None
         items = assets.get("items") if isinstance(assets, dict) else None
@@ -179,36 +189,61 @@ def fetch_preview(source, asset_id):
     """The preview rendition's bytes and image type; raises unless it is a browser image within
     the plugin file limit (an original can be HEIC, RAW or far larger)."""
     path = f"/api/assets/{asset_id}/thumbnail?size=preview"
-    data = call(source, path, "image/webp, image/jpeg, image/*;q=0.8", MAX_PHOTO)
+    data = call(source, PREVIEW_STEP, path, "image/webp, image/jpeg, image/*;q=0.8", MAX_PHOTO)
     mime = image_type(data)
     if mime is None:
         raise ValueError("Immich's photo preview is not a JPEG, PNG, GIF, WebP or AVIF image")
     return data, mime
 
 
-def call(source, path, accept, limit, body=None):
-    """The body of one request to the configured Immich; raises on a timeout, a non-200 answer, a
-    redirect elsewhere or a body over ``limit`` bytes (never read past it)."""
-    headers = {"Accept": accept}
+def call(source, step, path, accept, limit, body=None):
+    """The body of one request to the configured Immich; raises, naming ``step``, on a timeout, a
+    non-200 answer, a redirect elsewhere or a body over ``limit`` bytes (never read past it)."""
+    headers = {"Accept": accept, "User-Agent": USER_AGENT}
     if body is not None:
         headers["Content-Type"] = "application/json"
         body = json.dumps(body).encode()
     request = urllib.request.Request(source["base_url"] + path, data=body, headers=headers)
     request.add_unredirected_header("x-api-key", source["api_key"])  # never sent on a redirect
-    with urllib.request.urlopen(request, timeout=TIMEOUT_SECONDS) as response:
-        if response.status != 200:
-            raise RuntimeError(f"Immich answered HTTP {response.status}")
-        if not same_site(response.geturl(), source["base_url"]):
-            raise RuntimeError("Immich redirected to another address")
-        size = response.headers.get("Content-Length")
-        if size and size.isdigit() and int(size) > limit:
-            raise ValueError(f"Immich's answer is larger than {limit // (1024 * 1024)} MB")
-        data = response.read(limit + 1)
+    try:
+        with urllib.request.urlopen(request, timeout=TIMEOUT_SECONDS) as response:
+            if response.status != 200:
+                raise RuntimeError(f"Immich {step} answered HTTP {response.status}")
+            if not same_site(response.geturl(), source["base_url"]):
+                raise RuntimeError(f"Immich {step} redirected to another address")
+            size = response.headers.get("Content-Length")
+            if size and size.isdigit() and int(size) > limit:
+                raise ValueError(f"Immich {step} answer is larger than {limit // 2**20} MB")
+            data = response.read(limit + 1)
+    except urllib.error.HTTPError as error:
+        raise RuntimeError(refusal(step, error, source["api_key"])) from None
+    except (urllib.error.URLError, OSError) as error:  # timeouts, DNS, refused connections
+        reason = getattr(error, "reason", None) or error
+        raise RuntimeError(f"Immich {step} failed: {type(reason).__name__}") from None
     if len(data) > limit:
-        raise ValueError(f"Immich's answer is larger than {limit // (1024 * 1024)} MB")
+        raise ValueError(f"Immich {step} answer is larger than {limit // 2**20} MB")
     if not data:
-        raise ValueError("Immich's answer is empty")
+        raise ValueError(f"Immich {step} answer is empty")
     return data
+
+
+def refusal(step, error, key):
+    """What an HTTP error says: the step, the status and Immich's own ``message`` if the body is
+    Immich's JSON error; never the key, the URL or the rest of the body."""
+    said = f"Immich {step} answered HTTP {error.code}"
+    try:
+        found = json.loads(error.read(MAX_ERROR_BODY + 1)[:MAX_ERROR_BODY])
+    except Exception:  # noqa: BLE001 - no body, a cut-off one or HTML: not Immich's own answer
+        found = None
+    message = found.get("message") if isinstance(found, dict) else None
+    if isinstance(message, list):  # validation errors come as a list of strings
+        message = "; ".join(m for m in message if isinstance(m, str))
+    if isinstance(message, str) and message.strip():
+        text = " ".join(message.split())[:200]
+        return f"{said}: {text}" if key not in text else said
+    if error.code == 403:
+        return f"{said} without Immich's own error, so a proxy in front of Immich likely refused it"
+    return said
 
 
 def same_site(url, base):
