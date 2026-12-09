@@ -5,7 +5,8 @@ record, oldest first:
 
 - A note written by the person (``created_by == "human"``) is a source. At most ``BATCH`` go to
   ``prompt.md``, as ids and titles only: the model reads them with ``get_object`` and, for each
-  new word, creates one card object and one ``words`` record keyed by the word.
+  new word, claims the word's ``words`` record (``expect: null``, refused for a known word), then
+  creates one card object and points the record at it.
 - A card this plugin created (from an earlier run) is checked here, never by the model. The
   ``cards`` collection (one record per word, written only by this handler, first card wins) says
   which card is *the* card for a word. A new word's card is registered there and put on the
