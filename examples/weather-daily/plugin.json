@@ -13,8 +13,10 @@
     {
       "surface_id": "plugin:weather-daily:today",
       "title": "Today's weather",
-      "sizes": ["small", "medium"],
-      "default_size": "small",
+      "sizes": ["orb", "pill", "small", "medium"],
+      "default_size": "pill",
+      "chromes": ["card", "bare"],
+      "default_chrome": "card",
       "show": "relevant"
     }
   ],

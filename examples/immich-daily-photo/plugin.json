@@ -40,8 +40,10 @@
     {
       "surface_id": "plugin:immich-daily-photo:today",
       "title": "Photo of the day",
-      "sizes": ["medium", "wide"],
-      "default_size": "medium",
+      "sizes": ["small", "medium", "wide", "bleed"],
+      "default_size": "small",
+      "chromes": ["bare", "card"],
+      "default_chrome": "bare",
       "show": "always"
     }
   ],
