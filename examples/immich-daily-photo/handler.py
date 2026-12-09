@@ -106,7 +106,7 @@ def handle(ctx, trigger, payload):
 
 def read_source(config):
     """The checked address, album and key, ``None`` when none is set; a half-set or wrong config
-    raises without quoting the key (the settings page does not enforce ``config_schema``, #149)."""
+    raises without quoting the key (a config saved before the manifest changed is not rechecked)."""
     keys = ("base_url", "album_id", "api_key")
     if not any(config.get(k) not in (None, "") for k in keys):
         return None
