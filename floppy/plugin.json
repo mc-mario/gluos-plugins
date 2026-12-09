@@ -1,14 +1,14 @@
 {
   "id": "floppy",
   "name": "Floppy",
-  "version": "0.1.0",
-  "description": "Lets the assistant mark a film, a series or a game as watched or played in your Floppy, with a rating and a date. A title Floppy cannot match is reported, never guessed.",
+  "version": "0.2.0",
+  "description": "Lets the assistant look a film, a series or a game up in your Floppy history, list what you finished lately, and mark one as watched or played, with a rating and a date. A title Floppy cannot match is reported, never guessed.",
   "mode": "deterministic",
   "triggers": [
     {
       "type": "tool",
       "name": "record",
-      "description": "Mark a film, series or game as watched or played (completed) in the owner's Floppy. Records only when exactly one Floppy title matches; otherwise says so, and a year can narrow it. Returns {done, recorded}: done says in plain words what happened.",
+      "description": "Mark a film, series or game as watched or played (completed) in the owner's Floppy. Records only when exactly one Floppy title matches; otherwise says so, and a year can narrow it. A title already marked as completed is not recorded twice: only a date it was not completed on records it again (a rewatch). Returns {done, recorded}: done says in plain words what happened.",
       "input_schema": {
         "type": "object",
         "required": ["kind", "title"],
@@ -19,6 +19,35 @@
           "year": { "type": "integer", "minimum": 1870, "maximum": 2100, "description": "Release year, when the owner gave it" },
           "rating": { "type": "number", "minimum": 0, "maximum": 10, "multipleOf": 0.5, "description": "Floppy's 0 to 10 scale; a 5 out of 5 is 10" },
           "date": { "type": "string", "format": "date", "pattern": "^\\d{4}-\\d{2}-\\d{2}$", "description": "When it was finished, YYYY-MM-DD" }
+        }
+      }
+    },
+    {
+      "type": "tool",
+      "name": "lookup",
+      "description": "Ask the owner's Floppy whether a film, series or game is in their history: have they seen or played it, when, and how they rated it. Changes nothing. Answers only when exactly one Floppy title matches; otherwise says so, and a year can narrow it. Returns {done, found, in_history} and, when in the history, title, year, status (planning, in progress, paused, completed or dropped), rating (0 to 10), started and finished (YYYY-MM-DD, of the last time) and times completed; a field Floppy does not hold is left out.",
+      "input_schema": {
+        "type": "object",
+        "required": ["kind", "title"],
+        "additionalProperties": false,
+        "properties": {
+          "kind": { "type": "string", "enum": ["film", "series", "game"] },
+          "title": { "type": "string", "minLength": 1, "maxLength": 200, "description": "The title as the owner wrote it" },
+          "year": { "type": "integer", "minimum": 1870, "maximum": 2100, "description": "Release year, when the owner gave it" }
+        }
+      }
+    },
+    {
+      "type": "tool",
+      "name": "recent",
+      "description": "List what the owner finished lately in Floppy (films watched, series finished, games played), newest first. Changes nothing. Returns {done, items}: each item has kind and title, with year, date (YYYY-MM-DD, when it was finished) and rating (0 to 10) when Floppy holds them.",
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "kind": { "type": "string", "enum": ["film", "series", "game"], "description": "Only this kind; all three when left out" },
+          "limit": { "type": "integer", "minimum": 1, "maximum": 30, "default": 10, "description": "How many titles at most" },
+          "since": { "type": "string", "format": "date", "pattern": "^\\d{4}-\\d{2}-\\d{2}$", "description": "Only what was finished on or after this day, YYYY-MM-DD" }
         }
       }
     }
