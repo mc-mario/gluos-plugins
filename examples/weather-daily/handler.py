@@ -204,9 +204,7 @@ def card(place, forecast):
             "context": f"Weather in {place['name']}",
             "title": forecast["condition"],
             "body": body,
-            "actions": [
-                {"label": "Refresh", "action": {"event": {"name": "weather-daily.refresh"}}}
-            ],
+            "refresh": {"event": {"name": "weather-daily.refresh"}},
         },
     ]
 
