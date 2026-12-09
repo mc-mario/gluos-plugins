@@ -8,7 +8,7 @@
     {
       "type": "tool",
       "name": "write_note",
-      "description": "Write a Markdown note in the owner's Obsidian vault, or add to the end of it when it already exists. Returns {done, path}: done says in plain words what was done.",
+      "description": "Write a Markdown note in the owner's Obsidian vault, or add to the end of it when it already exists. A film, series or game the owner finished gets one note per title, such as Films/<Title>.md, Series/<Title>.md or Games/<Title>.md, holding the owner's own words and rating as they gave them and nothing else: no plot summary, no rating they did not give. Returns {done, path}: done says in plain words what was done.",
       "input_schema": {
         "type": "object",
         "required": ["path", "text"],
