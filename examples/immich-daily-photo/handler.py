@@ -272,18 +272,19 @@ def card(photo, today):
     when = f"{taken.day} {MONTHS[taken.month - 1]} {taken.year}"
     years = today.year - taken.year
     if (taken.month, taken.day) == (today.month, today.day) and years > 0:
-        title = f"On this day {years} year{'' if years == 1 else 's'} ago"
+        caption = f"On this day {years} year{'' if years == 1 else 's'} ago · {when}"
     else:
-        title = "Photo of the day"
+        caption = f"Photo of the day · {when}"
     described = photo["description"] or f"A photo from your Immich album, taken on {when}."
     return [
         {"id": "root", "component": "Column", "children": ["photo"]},
         {
             "id": "photo",
-            "component": "GlanceCard",
-            "title": title,
-            "context": f"Taken on {when}",
-            "image": {"url": photo["url"], "description": described},
+            "component": "Image",
+            "url": photo["url"],
+            "description": described,
+            "caption": caption,
+            "fit": "cover",
             "refresh": REFRESH,
         },
     ]

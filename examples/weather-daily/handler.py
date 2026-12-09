@@ -185,25 +185,51 @@ def parse(data, now):
         "date": day.isoformat(),
         "expires_at": ends.isoformat(timespec="milliseconds").replace("+00:00", "Z"),
         "condition": CONDITIONS.get(code, "Today's forecast"),
+        "icon": icon_for(code),
         "high": round(_number(first("temperature_2m_max"), 150, "forecast high")),
         "low": round(_number(first("temperature_2m_min"), 150, "forecast low")),
         "rain": None if rain is None else round(_number(rain, 100, "forecast rain chance")),
     }
 
 
+def icon_for(code):
+    """Map a WMO weather code to a closed catalog Icon token."""
+    if code == 0:
+        return "sun"
+    if code in (1, 2):
+        return "cloud-sun"
+    if code == 3:
+        return "cloud"
+    if code in (45, 48):
+        return "fog"
+    if code in (71, 73, 75, 77, 85, 86):
+        return "cloud-snow"
+    if code in (95, 96, 99):
+        return "cloud-lightning"
+    if 51 <= code <= 67 or 80 <= code <= 82:
+        return "cloud-rain"
+    return "cloud-sun"
+
+
 def card(place, forecast):
     unit = "°F" if place["units"] == "imperial" else "°C"
-    body = f"High {forecast['high']}{unit}, low {forecast['low']}{unit}."
+    caption = f"{forecast['condition']} · High {forecast['high']}{unit}, low {forecast['low']}{unit}."
     if forecast["rain"] is not None:
-        body += f" {max(forecast['rain'], 0)}% chance of rain."
+        rain = max(forecast["rain"], 0)
+        caption += f" {rain}% chance of rain."
+        compact = f"{forecast['low']}° · {rain}%"
+    else:
+        compact = f"{forecast['low']}{unit}"
     return [
         {"id": "root", "component": "Column", "children": ["weather"]},
         {
             "id": "weather",
-            "component": "GlanceCard",
-            "context": f"Weather in {place['name']}",
-            "title": forecast["condition"],
-            "body": body,
+            "component": "Stat",
+            "icon": forecast["icon"],
+            "label": f"Weather in {place['name']}",
+            "value": f"{forecast['high']}{unit}",
+            "compactCaption": compact,
+            "caption": caption,
             "refresh": {"event": {"name": "weather-daily.refresh"}},
         },
     ]
