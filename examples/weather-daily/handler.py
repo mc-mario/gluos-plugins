@@ -9,12 +9,17 @@ good card stays only until the end of its own day (``expires_at``), never into t
 import json
 import math
 import re
+import urllib.error
 import urllib.parse
 import urllib.request
 from datetime import UTC, date, datetime, time, timedelta
 
 API = "https://api.open-meteo.com/v1/forecast"
 TIMEOUT_SECONDS = 5
+# its own User-Agent: Cloudflare and many proxies refuse urllib's default with a 403 (issue #344)
+USER_AGENT = "GlueOS-weather-daily/0.1.0"
+STEP = "Open-Meteo forecast request (GET /v1/forecast)"
+MAX_ERROR_BODY = 4096
 MAX_BODY = 64 * 1024  # today's four fields are well under 1 KB
 SURFACE_ID = "plugin:weather-daily:today"
 FIELDS = (
@@ -99,8 +104,8 @@ def read_place(config):
 
 
 def fetch(place):
-    """Open-Meteo's answer for today at ``place``; raises on a timeout, an HTTP error or a body
-    that is not a JSON object."""
+    """Open-Meteo's answer for today at ``place``; raises, naming the step, on a timeout, an HTTP
+    error or a body that is not a JSON object."""
     query = {
         "latitude": place["latitude"],
         "longitude": place["longitude"],
@@ -111,18 +116,42 @@ def fetch(place):
     if place["units"] == "imperial":
         query["temperature_unit"] = "fahrenheit"
     request = urllib.request.Request(
-        f"{API}?{urllib.parse.urlencode(query)}", headers={"Accept": "application/json"}
+        f"{API}?{urllib.parse.urlencode(query)}",
+        headers={"Accept": "application/json", "User-Agent": USER_AGENT},
     )
-    with urllib.request.urlopen(request, timeout=TIMEOUT_SECONDS) as response:
-        if response.status != 200:
-            raise RuntimeError(f"forecast service answered HTTP {response.status}")
-        body = response.read(MAX_BODY + 1)
+    try:
+        with urllib.request.urlopen(request, timeout=TIMEOUT_SECONDS) as response:
+            if response.status != 200:
+                raise RuntimeError(f"{STEP} answered HTTP {response.status}")
+            body = response.read(MAX_BODY + 1)
+    except urllib.error.HTTPError as error:
+        raise RuntimeError(refusal(error)) from None
+    except (urllib.error.URLError, OSError) as error:  # timeouts, DNS, refused connections
+        reason = getattr(error, "reason", None) or error
+        raise RuntimeError(f"{STEP} failed: {type(reason).__name__}") from None
     if len(body) > MAX_BODY:
-        raise ValueError("forecast answer is too large")
-    data = json.loads(body)
+        raise ValueError(f"{STEP} answer is too large")
+    try:
+        data = json.loads(body)
+    except ValueError:
+        raise ValueError(f"{STEP} answer is not JSON") from None
     if not isinstance(data, dict):
-        raise ValueError("forecast answer is not a JSON object")
+        raise ValueError(f"{STEP} answer is not a JSON object")
     return data
+
+
+def refusal(error):
+    """What an HTTP error says: the step, the status and Open-Meteo's own ``reason`` when the body
+    is its JSON error (``{"error": true, "reason": ...}``); never the rest of the body."""
+    said = f"{STEP} answered HTTP {error.code}"
+    try:
+        found = json.loads(error.read(MAX_ERROR_BODY + 1)[:MAX_ERROR_BODY])
+    except Exception:  # noqa: BLE001 - no body, a cut-off one or HTML: not Open-Meteo's answer
+        found = None
+    reason = found.get("reason") if isinstance(found, dict) else None
+    if isinstance(reason, str) and reason.strip():
+        return f"{said}: {reason.strip()[:200]}"
+    return said
 
 
 def parse(data, now):
