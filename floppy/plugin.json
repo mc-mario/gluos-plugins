@@ -1,0 +1,48 @@
+{
+  "id": "floppy",
+  "name": "Floppy",
+  "version": "0.1.0",
+  "description": "Lets the assistant mark a film, a series or a game as watched or played in your Floppy, with a rating and a date. A title Floppy cannot match is reported, never guessed.",
+  "mode": "deterministic",
+  "triggers": [
+    {
+      "type": "tool",
+      "name": "record",
+      "description": "Mark a film, series or game as watched or played (completed) in the owner's Floppy. Records only when exactly one Floppy title matches; otherwise says so, and a year can narrow it. Returns {done, recorded}: done says in plain words what happened.",
+      "input_schema": {
+        "type": "object",
+        "required": ["kind", "title"],
+        "additionalProperties": false,
+        "properties": {
+          "kind": { "type": "string", "enum": ["film", "series", "game"] },
+          "title": { "type": "string", "minLength": 1, "maxLength": 200, "description": "The title as the owner wrote it" },
+          "year": { "type": "integer", "minimum": 1870, "maximum": 2100, "description": "Release year, when the owner gave it" },
+          "rating": { "type": "number", "minimum": 0, "maximum": 10, "multipleOf": 0.5, "description": "Floppy's 0 to 10 scale; a 5 out of 5 is 10" },
+          "date": { "type": "string", "format": "date", "pattern": "^\\d{4}-\\d{2}-\\d{2}$", "description": "When it was finished, YYYY-MM-DD" }
+        }
+      }
+    }
+  ],
+  "capabilities": ["external:floppy_record"],
+  "config_schema": {
+    "type": "object",
+    "required": ["base_url", "token"],
+    "additionalProperties": false,
+    "properties": {
+      "base_url": {
+        "title": "Floppy address",
+        "type": "string",
+        "pattern": "^https?://",
+        "maxLength": 500
+      },
+      "token": {
+        "title": "API token (Floppy: Settings, Access & Tokens)",
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 500,
+        "writeOnly": true
+      }
+    }
+  },
+  "entry": { "handler": "handler.py" }
+}
