@@ -1,0 +1,58 @@
+{
+  "id": "web-search",
+  "name": "Web search",
+  "version": "0.1.0",
+  "description": "Lets the assistant search the web and read public pages as text. Search uses your SearXNG or a Brave Search key; reading pages needs neither. Addresses on your own network are never read.",
+  "mode": "deterministic",
+  "triggers": [
+    {
+      "type": "tool",
+      "name": "search",
+      "description": "Search the web. Returns up to max_results {title, url, snippet}; read a result with web_search__fetch before relying on it.",
+      "input_schema": {
+        "type": "object",
+        "required": ["query"],
+        "additionalProperties": false,
+        "properties": {
+          "query": { "type": "string", "minLength": 1, "maxLength": 400, "description": "What to look for" },
+          "max_results": { "type": "integer", "minimum": 1, "maximum": 10, "default": 5 }
+        }
+      }
+    },
+    {
+      "type": "tool",
+      "name": "fetch",
+      "description": "Read one public web page (http or https) as plain text: {url (after redirects), title, text, truncated}. Private and local addresses are refused.",
+      "input_schema": {
+        "type": "object",
+        "required": ["url"],
+        "additionalProperties": false,
+        "properties": {
+          "url": { "type": "string", "minLength": 1, "maxLength": 2000, "description": "A public http or https address" },
+          "max_chars": { "type": "integer", "minimum": 500, "maximum": 100000, "default": 20000, "description": "Most characters of text to return" }
+        }
+      }
+    }
+  ],
+  "capabilities": [],
+  "config_schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "searxng_url": {
+        "title": "SearXNG address (its JSON format turned on)",
+        "type": "string",
+        "pattern": "^https?://",
+        "maxLength": 500
+      },
+      "brave_key": {
+        "title": "Brave Search key (used when there is no SearXNG address)",
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 200,
+        "writeOnly": true
+      }
+    }
+  },
+  "entry": { "handler": "handler.py" }
+}
