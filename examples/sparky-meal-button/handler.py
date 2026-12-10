@@ -403,7 +403,7 @@ def publish(ctx, photo, meal, config):
         title, body, actions = "Logged to SparkyFitness", f"Added to your diary {where}.", []
     elif state == "waiting":
         title = "Waiting for your approval"
-        body = "Approve it in your Glance to send this photo to SparkyFitness."
+        body = "Approve it on Home to send this photo to SparkyFitness."
         actions = []
     elif state == "denied":
         title = "Not sent to SparkyFitness"
