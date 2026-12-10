@@ -15,6 +15,9 @@ record, oldest first:
   So even a model that ignores the list of known words cannot bring a word back twice.
 - Anything else (other plugins' objects, core objects) is skipped.
 
+A word claimed without a card (the run stopped between the claim and the card) is freed after
+``CLAIM_TTL``: the handler deletes that ``words`` record before it lists ``known_words`` (#394).
+
 Caps (see issue #264: plugin cards must not crowd the person's own items out of the Glance):
 ``max_new_words`` new cards per run and ``max_cards`` cards on the pulse at once. While the pulse
 is full the notes are not handed to the model and the cursor stays put, so those notes wait and
@@ -25,6 +28,7 @@ The cursor move is proposed with ``commit``: the runtime writes it once the mode
 """
 
 import unicodedata
+from datetime import UTC, datetime, timedelta
 
 from glueos.mcp_tools import ToolError
 
@@ -32,6 +36,7 @@ BATCH = 5  # notes per run, so one model run fits the harness timeout
 SCAN = 40  # objects looked at per run (own cards are handled here and cost no model call)
 KNOWN_MAX = 2000  # words listed for the model so it does not suggest them again
 DAY = 86400
+CLAIM_TTL = timedelta(hours=24)  # a claimed word with no card after this long is freed (#394)
 DEFAULTS = {"first_interval_days": 1, "max_new_words": 5, "max_cards": 60}
 LIMITS = {"first_interval_days": (1, 365), "max_new_words": (1, 20), "max_cards": (1, 200)}
 
@@ -68,6 +73,19 @@ def all_records(ctx, collection):
             break
         after = page["next_after"]
     return out
+
+
+def free_stale_claims(ctx):
+    """Delete the ``words`` records that claim a word but never got a card (the run stopped between
+    the claim and the card) and are older than ``CLAIM_TTL``, so the word can be claimed again."""
+    cutoff = ctx.at - CLAIM_TTL
+    stale = [
+        r.id
+        for r in all_records(ctx, "words")
+        if "card_id" not in r.data and datetime.fromisoformat(r.updated_at).astimezone(UTC) < cutoff
+    ]
+    for record_id in stale:
+        ctx.delete_record("words", record_id)
 
 
 def on_pulse(ctx, card_id):
@@ -154,6 +172,7 @@ def handle(ctx, trigger, payload):
         return {"commit": [move]}
     if room <= 0:  # the pulse filled up during this run: the notes wait
         return None
+    free_stale_claims(ctx)
     known = sorted({r.data["word"] for r in all_records(ctx, "words")})
     return {
         "commit": [move],
