@@ -1,0 +1,56 @@
+{
+  "id": "transcribe",
+  "name": "Transcribe",
+  "version": "0.1.0",
+  "description": "Writes down what you said in each voice capture, so search finds it by its words. Runs on this server with faster-whisper (installed separately), or sends the audio to a speech-to-text service you choose.",
+  "mode": "deterministic",
+  "triggers": [
+    { "type": "on_ingest", "media": ["audio"] }
+  ],
+  "capabilities": ["objects:read", "attachments:write_transcript"],
+  "config_schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "engine": {
+        "title": "Engine: local (on this server) or remote (a service)",
+        "type": "string",
+        "enum": ["local", "remote"],
+        "default": "local"
+      },
+      "language": {
+        "title": "Language code, such as es or en (blank: detect it)",
+        "type": "string",
+        "pattern": "^([a-z]{2,3})?$"
+      },
+      "model": {
+        "title": "Local model: tiny, base, small, medium or large-v3",
+        "type": "string",
+        "pattern": "^[A-Za-z0-9._/:-]+$",
+        "maxLength": 200,
+        "default": "small"
+      },
+      "remote_url": {
+        "title": "Service address, such as https://api.openai.com/v1",
+        "type": "string",
+        "pattern": "^https?://",
+        "maxLength": 500
+      },
+      "remote_key": {
+        "title": "Service key",
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 300,
+        "writeOnly": true
+      },
+      "remote_model": {
+        "title": "Service model: whisper-1 at OpenAI, whisper-large-v3 at Groq",
+        "type": "string",
+        "pattern": "^[A-Za-z0-9._/:-]+$",
+        "maxLength": 100,
+        "default": "whisper-1"
+      }
+    }
+  },
+  "entry": { "handler": "handler.py" }
+}
