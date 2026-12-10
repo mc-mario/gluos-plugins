@@ -1,0 +1,95 @@
+{
+  "id": "karakeep",
+  "name": "Karakeep",
+  "version": "0.1.0",
+  "description": "Lets the assistant keep a link in your Karakeep, with your note and tags, find bookmarks there, list the latest ones and read the text Karakeep stored of one.",
+  "mode": "deterministic",
+  "triggers": [
+    {
+      "type": "tool",
+      "name": "save_link",
+      "description": "Keep a link in the owner's Karakeep, their bookmarks and read-later list. Use it when the note is a link, or says to keep, save or read later a link it holds. note is only what the owner wrote about the link, in their words; tags only the ones they named. Never invent either. A link already in Karakeep is not saved twice: the note is added to it. Returns {done, saved, id}: done says in plain words what was done.",
+      "input_schema": {
+        "type": "object",
+        "required": ["url"],
+        "additionalProperties": false,
+        "properties": {
+          "url": { "type": "string", "pattern": "^https?://\\S+$", "maxLength": 2000, "description": "The link, as the owner wrote it" },
+          "note": { "type": "string", "minLength": 1, "maxLength": 5000, "description": "What the owner wrote about the link, when they wrote something" },
+          "tags": {
+            "type": "array",
+            "maxItems": 10,
+            "uniqueItems": true,
+            "items": { "type": "string", "minLength": 1, "maxLength": 100 },
+            "description": "Tags the owner named, such as recipes"
+          }
+        }
+      }
+    },
+    {
+      "type": "tool",
+      "name": "search",
+      "read_only": true,
+      "description": "Find bookmarks in the owner's Karakeep by words of their title, text, description or note. Changes nothing. Returns {done, bookmarks}: each has id, title, url, saved (YYYY-MM-DD), archived and tags, and the owner's note when there is one; at most 20.",
+      "input_schema": {
+        "type": "object",
+        "required": ["query"],
+        "additionalProperties": false,
+        "properties": {
+          "query": { "type": "string", "minLength": 1, "maxLength": 200, "description": "The words to look for" },
+          "limit": { "type": "integer", "minimum": 1, "maximum": 20, "default": 10, "description": "How many bookmarks at most" }
+        }
+      }
+    },
+    {
+      "type": "tool",
+      "name": "recent",
+      "read_only": true,
+      "description": "List the bookmarks the owner saved last in Karakeep, newest first. Changes nothing. Returns {done, bookmarks}, each as search gives it.",
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "limit": { "type": "integer", "minimum": 1, "maximum": 30, "default": 10, "description": "How many bookmarks at most" },
+          "archived": { "type": "boolean", "description": "Only archived (true) or only not archived (false) bookmarks; both when left out" }
+        }
+      }
+    },
+    {
+      "type": "tool",
+      "name": "read",
+      "read_only": true,
+      "description": "Read the text Karakeep stored of one bookmark (the page it crawled, or the bookmark's own text). Changes nothing. Returns {done, found, id, title, url, text, cut}: text is its first 20000 characters and cut says whether there was more; found is false when there is no such bookmark.",
+      "input_schema": {
+        "type": "object",
+        "required": ["id"],
+        "additionalProperties": false,
+        "properties": {
+          "id": { "type": "string", "minLength": 1, "maxLength": 100, "description": "The bookmark's id, as search or recent give it" }
+        }
+      }
+    }
+  ],
+  "capabilities": ["external:karakeep_write"],
+  "config_schema": {
+    "type": "object",
+    "required": ["base_url", "api_key"],
+    "additionalProperties": false,
+    "properties": {
+      "base_url": {
+        "title": "Karakeep address",
+        "type": "string",
+        "pattern": "^https?://",
+        "maxLength": 500
+      },
+      "api_key": {
+        "title": "API key (Karakeep: Settings, API Keys)",
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 500,
+        "writeOnly": true
+      }
+    }
+  },
+  "entry": { "handler": "handler.py" }
+}
