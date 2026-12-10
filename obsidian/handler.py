@@ -15,7 +15,9 @@ That Obsidian is the connector's own. Its configuration and its command-line soc
 containers that share the vault each keep their own. It gets only ``PATH``, ``HOME`` and
 ``XDG_RUNTIME_DIR``: none of the server's keys.
 
-The vault is the folder ``GLUEOS_VAULT_DIR`` (default ``vault/`` next to the database). Obsidian has
+The vault is the folder of the plugin's ``vault_dir`` setting (``ctx.config``, which reaches the
+handler wherever it runs), else ``GLUEOS_VAULT_DIR`` for an install that set it, else ``vault/``
+next to the database. Obsidian has
 no command that makes a vault: a vault is a folder its configuration names. So a start makes the
 folder and writes ``obsidian.json`` with that vault, the command line turned on and updates off (the
 installed Obsidian is the one that runs). Obsidian is looked for in ``GLUEOS_OBSIDIAN_DIR`` (default
@@ -104,19 +106,19 @@ class Setup(NamedTuple):
 
 def handle(ctx, trigger, payload):
     if trigger["name"] == "search":
-        return _search(payload)
+        return _search(ctx, payload)
     if trigger["name"] == "read":
-        return _read(payload)
+        return _read(ctx, payload)
     return _write_note(ctx, payload)
 
 
-def _search(payload):
+def _search(ctx, payload):
     query = " ".join(payload["query"].split())
     limit = min(int(payload.get("limit") or FOUND_DEFAULT), FOUND_MAX)
     if not query:
         return {"done": "Didn't search: there were no words to look for", "notes": []}
     command = ["search:context", f"query={query}", f"limit={limit}", "format=json"]
-    setup = _setup()
+    setup = _setup(ctx)
     if folder := payload.get("folder"):
         rel, problem = _relative(folder, note=False)
         if not problem and not (setup.vault / rel).resolve().is_relative_to(setup.vault):
@@ -143,11 +145,11 @@ def _search(payload):
     return {"done": f'Found {some} in your Obsidian vault for "{query}"', "notes": notes}
 
 
-def _read(payload):
+def _read(ctx, payload):
     rel, problem = _relative(payload["path"])
     if problem:
         return {"done": f"Didn't read {payload['path']}: {problem}", "path": None}
-    setup = _setup()
+    setup = _setup(ctx)
     if not (setup.vault / rel).resolve().is_relative_to(setup.vault):
         return {"done": f"Didn't read {rel}: it leads outside your Obsidian vault", "path": None}
     try:
@@ -180,7 +182,7 @@ def _write_note(ctx, payload):
     rel, problem = _relative(payload["path"])
     if problem:
         return {"done": f"Didn't write {payload['path']}: {problem}", "path": None}
-    setup = _setup()
+    setup = _setup(ctx)
     if not (setup.vault / rel).resolve().is_relative_to(setup.vault):
         return {"done": f"Didn't write {rel}: it leads outside your Obsidian vault", "path": None}
     verdict = ctx.gate(CLASS).verdict
@@ -202,11 +204,14 @@ def stop():
             _stop(setup)
 
 
-def _setup():
+def _setup(ctx=None):
+    """Where Obsidian is and which vault it opens. The vault is the plugin's setting; what the
+    environment says is only the fallback for an install that set it there first."""
     env = os.environ
     folder = Path(env.get("GLUEOS_OBSIDIAN_DIR") or "/opt/obsidian")
     database = Path(env.get("GLUEOS_DB") or "data/glueos.db")
-    vault = Path(env.get("GLUEOS_VAULT_DIR") or database.parent / "vault").resolve()
+    chosen = str(ctx.config.get("vault_dir") or "").strip() if ctx is not None else ""
+    vault = Path(chosen or env.get("GLUEOS_VAULT_DIR") or database.parent / "vault").resolve()
     home = Path(env.get("GLUEOS_OBSIDIAN_HOME") or Path.home() / ".local/state/glueos-obsidian")
     vault_id = hashlib.sha256(str(vault).encode()).hexdigest()[:16]
     return Setup(folder / "obsidian", folder / "obsidian-cli", vault, vault_id, home.resolve())

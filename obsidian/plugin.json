@@ -1,7 +1,7 @@
 {
   "id": "obsidian",
   "name": "Obsidian",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Lets the assistant find, read, write and add to notes in an Obsidian vault that GlueOS keeps on this server, through Obsidian itself. It never touches anything outside that vault.",
   "mode": "deterministic",
   "triggers": [
@@ -51,5 +51,17 @@
     }
   ],
   "capabilities": ["external:obsidian_write"],
+  "config_schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "vault_dir": {
+        "title": "Vault folder (an absolute folder on this server; empty: a vault folder next to the database)",
+        "type": "string",
+        "pattern": "^(/.*)?$",
+        "maxLength": 500
+      }
+    }
+  },
   "entry": { "handler": "handler.py" }
 }
