@@ -21,8 +21,8 @@ Floppy (a Yamtrack fork) documents its API at ``<base_url>/api/openapi.yaml``:
   tried again within Floppy's 24 hours.
 
 ``record`` reads the state first. A title already completed is not recorded again, and ``done``
-says so, unless the capture gives a date on which no completion ended: that is a rewatch. A capture
-with no date is taken as the same viewing.
+says so. A completion Floppy holds without an ``end_date`` may be the same viewing, so it always
+counts as one; with dated completions only, a capture on a day none of them ended on is a rewatch.
 
 Only ``record`` changes anything, so only it asks ``ctx.gate`` for ``floppy_record``, before any
 request; the two reads work whatever that class is set to. A failure only the owner can fix
@@ -80,10 +80,11 @@ def record(floppy, payload, media_type, matches):
         zone = _zone(floppy)
         days = [_day(c.get("end_date"), zone) for c in sorted(seen, key=_ended)]
         day = payload.get("date", days[-1])
-        if day in days:  # the same viewing; a date no completion ended on is a rewatch
+        # an undated completion may be this same viewing; a date no completion ended on is a rewatch
+        if None in days or day in days:
             already = f"{_named(match)} was already marked as {_finished(payload['kind'])}"
-            return {"done": f"{already} in Floppy" + (f" on {day}" if day else ""),
-                    "recorded": False}  # fmt: skip
+            dated = f" on {day}" if day is not None and day in days else ""
+            return {"done": f"{already} in Floppy{dated}", "recorded": False}  # fmt: skip
     body = {"source": match["source"], "media_id": match["media_id"], "status": COMPLETED}
     if "rating" in payload:
         body["score"] = payload["rating"]
