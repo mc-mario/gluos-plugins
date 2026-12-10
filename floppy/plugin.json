@@ -1,7 +1,7 @@
 {
   "id": "floppy",
   "name": "Floppy",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Lets the assistant look a film, a series or a game up in your Floppy history, list what you finished lately, and mark one as watched or played, with a rating and a date. A title Floppy cannot match is reported, never guessed.",
   "mode": "deterministic",
   "triggers": [
@@ -25,6 +25,7 @@
     {
       "type": "tool",
       "name": "lookup",
+      "read_only": true,
       "description": "Ask the owner's Floppy whether a film, series or game is in their history: have they seen or played it, when, and how they rated it. Changes nothing. Answers only when exactly one Floppy title matches; otherwise says so, and a year can narrow it. Returns {done, found, in_history} and, when in the history, title, year, status (planning, in progress, paused, completed or dropped), rating (0 to 10), started and finished (YYYY-MM-DD, of the last time) and times completed; a field Floppy does not hold is left out.",
       "input_schema": {
         "type": "object",
@@ -40,6 +41,7 @@
     {
       "type": "tool",
       "name": "recent",
+      "read_only": true,
       "description": "List what the owner finished lately in Floppy (films watched, series finished, games played), newest first. Changes nothing. Returns {done, items}: each item has kind and title, with year, date (YYYY-MM-DD, when it was finished) and rating (0 to 10) when Floppy holds them.",
       "input_schema": {
         "type": "object",

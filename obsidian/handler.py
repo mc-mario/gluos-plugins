@@ -1,11 +1,13 @@
-"""One assistant tool: write a note in the Obsidian vault this connector keeps, or add to its end.
-No model calls.
+"""Three assistant tools on the Obsidian vault this connector keeps: ``write_note`` writes a note
+or adds to its end, ``search`` finds notes by the words of their name and text, ``read`` returns a
+note's text. No model calls.
 
-Every note is written by Obsidian itself through its own command line (``obsidian-cli``, the binary
-Obsidian registers as ``obsidian``): ``append`` when the note exists, ``create`` when it does not.
-That command only talks to a running Obsidian, so the connector starts one where the handler runs,
-without a screen (``--ozone-platform=headless``), the first time it is needed, and leaves it running
-for the next call. A lock file keeps two calls from starting two.
+Every note is written, found and read by Obsidian itself through its own command line
+(``obsidian-cli``, the binary Obsidian registers as ``obsidian``): ``append`` when the note exists,
+``create`` when it does not, ``search:context`` and ``read``. That command only talks to a running
+Obsidian, so the connector starts one where the handler runs, without a screen
+(``--ozone-platform=headless``), the first time it is needed, and leaves it running for the next
+call. A lock file keeps two calls from starting two.
 
 That Obsidian is the connector's own. Its configuration and its command-line socket live in
 ``GLUEOS_OBSIDIAN_HOME`` (default ``~/.local/state/glueos-obsidian``), never in
@@ -21,9 +23,13 @@ installed Obsidian is the one that runs). Obsidian is looked for in ``GLUEOS_OBS
 
 A path the model picks must stay inside the vault: relative, no ``..``, no hidden part
 (``.obsidian``), ``.md`` added if missing, and once symlinks are resolved still under the vault.
-Nothing is written, made or started unless ``ctx.gate`` allows ``obsidian_write``. The answer
-carries ``done``, the one sentence the note shows; when Obsidian is missing, does not start or does
-not answer, ``done`` says so and nothing raises.
+A note whose path differs only by letter case is the same note (``films/blabla`` reads and adds to
+``Films/Blabla.md``), found in Obsidian's own list of notes. Nothing is written unless ``ctx.gate``
+allows ``obsidian_write``; ``search`` and ``read`` change nothing and ask no gate. They are capped:
+at most ``FOUND_MAX`` notes with an excerpt of ``EXCERPT_MAX`` characters each, and the first
+``READ_MAX`` characters of a note, saying when it was cut. Every answer carries ``done``, one
+sentence in plain words; when Obsidian is missing, does not start or does not answer, ``done`` says
+so and nothing raises.
 
 What the command line does that this file works around (seen in Obsidian 1.12.7 and 1.15.1):
 
@@ -31,7 +37,12 @@ What the command line does that this file works around (seen in Obsidian 1.12.7 
   ``Vault not found.``), and no text at all means the app ended before it answered; exit 1 means
   no app was there;
 - ``create`` on a note that exists writes ``Name 1.md`` beside it, so ``append`` is tried first and
-  the path Obsidian reports is the one ``done`` names;
+  the path Obsidian reports is the one ``done`` names; ``append`` and ``read`` match a path's
+  letter case exactly, so a path they do not find is looked up in ``files``;
+- a note with no text, and ``files`` with none to list, answer nothing, as an app that ended does:
+  the app is asked whether it knows the vault to tell the two apart;
+- ``search:context`` lists a note found only by its name with no matching lines, and a line once
+  for each word it matched;
 - ``append`` puts one line break before the text, so the text is sent with one more: a blank line
   parts it from what was there, and a note ends without a line break, as Obsidian writes them;
 - in ``content`` a backslash followed by ``n`` or ``t`` becomes a line break or a tab and cannot be
@@ -57,6 +68,12 @@ CLI_SECONDS = 15  # one command; a healthy Obsidian answers in milliseconds
 START_SECONDS = 30
 STOP_SECONDS = 5
 WRITE_SECONDS = 60  # one note, however many pieces
+FOUND_MAX = 20  # notes one search returns
+FOUND_DEFAULT = 10
+EXCERPT_MAX = 200  # characters of matching text shown for each note found
+READ_MAX = 20_000  # characters of a note read returns
+NOT_FOUND = re.compile(r'Error: File "(.*)" not found\.')
+NO_MATCH = "No matches found."
 FLAGS = ("--no-sandbox", "--disable-gpu", "--ozone-platform=headless", "--disable-dev-shm-usage")
 # A helper that exits at once starts the app, so the app is no child of this process: it outlives
 # the run that started it, and init reaps it when it ends. Its output is dropped: Obsidian prints
@@ -86,6 +103,80 @@ class Setup(NamedTuple):
 
 
 def handle(ctx, trigger, payload):
+    if trigger["name"] == "search":
+        return _search(payload)
+    if trigger["name"] == "read":
+        return _read(payload)
+    return _write_note(ctx, payload)
+
+
+def _search(payload):
+    query = " ".join(payload["query"].split())
+    limit = min(int(payload.get("limit") or FOUND_DEFAULT), FOUND_MAX)
+    if not query:
+        return {"done": "Didn't search: there were no words to look for", "notes": []}
+    command = ["search:context", f"query={query}", f"limit={limit}", "format=json"]
+    setup = _setup()
+    if folder := payload.get("folder"):
+        rel, problem = _relative(folder, note=False)
+        if not problem and not (setup.vault / rel).resolve().is_relative_to(setup.vault):
+            problem = "it leads outside your Obsidian vault"
+        if problem:
+            return {"done": f"Didn't search {folder}: {problem}", "notes": []}
+        command.append(f"path={rel}")
+    try:
+        said = _ask(setup, *command)
+    except Problem as exc:
+        return {"done": f"Couldn't search your Obsidian vault: {exc}", "notes": []}
+    try:
+        found = [] if said == NO_MATCH else json.loads(said)
+    except ValueError:
+        return {"done": f"Couldn't search your Obsidian vault: {_said(said)}", "notes": []}
+    notes = []
+    for hit in found[:limit] if isinstance(found, list) else []:
+        lines = [m.get("text") for m in hit.get("matches") or [] if isinstance(m, dict)]
+        lines = list(dict.fromkeys(" ".join(t.split()) for t in lines if isinstance(t, str)))
+        notes.append({"path": str(hit.get("file")), "excerpt": _cut(" … ".join(lines))})
+    if not notes:
+        return {"done": f'No note in your Obsidian vault matches "{query}"', "notes": []}
+    some = "1 note" if len(notes) == 1 else f"{len(notes)} notes"
+    return {"done": f'Found {some} in your Obsidian vault for "{query}"', "notes": notes}
+
+
+def _read(payload):
+    rel, problem = _relative(payload["path"])
+    if problem:
+        return {"done": f"Didn't read {payload['path']}: {problem}", "path": None}
+    setup = _setup()
+    if not (setup.vault / rel).resolve().is_relative_to(setup.vault):
+        return {"done": f"Didn't read {rel}: it leads outside your Obsidian vault", "path": None}
+    try:
+        said = _ask(setup, "read", f"path={rel}", empty_ok=True)
+        if NOT_FOUND.fullmatch(said) and (same := _same_note(setup, str(rel))):
+            rel, said = same, _ask(setup, "read", f"path={same}", empty_ok=True)
+    except Problem as exc:
+        return {"done": f"Couldn't read {rel}: {exc}", "path": None}
+    if NOT_FOUND.fullmatch(said):
+        return {"done": f"There is no note {rel} in your Obsidian vault", "path": None}
+    cut = len(said) > READ_MAX
+    done = f"Read {rel} from your Obsidian vault"
+    if cut:
+        done += f" (only its first {READ_MAX} characters: the note is longer)"
+    return {"done": done, "path": str(rel), "text": said[:READ_MAX], "cut": cut}
+
+
+def _cut(text):
+    return text if len(text) <= EXCERPT_MAX else text[: EXCERPT_MAX - 1] + "…"
+
+
+def _same_note(setup, path):
+    """The note whose path is ``path`` but for letter case, from Obsidian's list, or None."""
+    wanted = path.casefold()
+    listed = _ask(setup, "files", "ext=md", empty_ok=True).splitlines()
+    return next((p for p in listed if p.casefold() == wanted), None)
+
+
+def _write_note(ctx, payload):
     rel, problem = _relative(payload["path"])
     if problem:
         return {"done": f"Didn't write {payload['path']}: {problem}", "path": None}
@@ -121,14 +212,15 @@ def _setup():
     return Setup(folder / "obsidian", folder / "obsidian-cli", vault, vault_id, home.resolve())
 
 
-def _relative(path):
-    """The path inside the vault, or the reason it is refused, in plain words."""
+def _relative(path, note=True):
+    """The path inside the vault (a note's, ``.md`` added, unless ``note`` is false), or the
+    reason it is refused, in plain words."""
     rel = PurePosixPath(path.replace("\\", "/"))
     if not rel.parts or rel.is_absolute() or ":" in rel.parts[0]:
         return None, "only places inside your Obsidian vault are allowed"
     if any(part in ("", "..") or part.startswith(".") for part in rel.parts):
         return None, "only places inside your Obsidian vault are allowed"
-    if rel.suffix.lower() != ".md":
+    if note and rel.suffix.lower() != ".md":
         rel = rel.with_name(rel.name + ".md")
     return rel, None
 
@@ -142,7 +234,12 @@ def _write(setup, path, text):
     said = _ask(setup, "append", f"path={path}", "content=\n" + first)
     if said.startswith("Appended to: "):
         verb, path = "Added to", said.removeprefix("Appended to: ")
-    elif said.startswith("Error: File ") and said.endswith(" not found."):
+    elif NOT_FOUND.fullmatch(said) and (same := _same_note(setup, path)):
+        said = _ask(setup, "append", f"path={same}", "content=\n" + first)
+        if not said.startswith("Appended to: "):
+            raise Problem(_said(said))
+        verb, path = "Added to", said.removeprefix("Appended to: ")
+    elif NOT_FOUND.fullmatch(said):
         said = _ask(setup, "create", f"path={path}", "content=" + first)
         if not said.startswith("Created: "):
             raise Problem(_said(said))
@@ -161,13 +258,15 @@ def _said(answer):
     return f'Obsidian said "{words}"' if words else "Obsidian gave no answer"
 
 
-def _ask(setup, *command):
+def _ask(setup, *command, empty_ok=False):
     """Run one command on the vault and return Obsidian's answer, starting Obsidian (or starting
     it again when the one that runs does not know this vault, or ended before it answered) at
-    most once."""
+    most once. With ``empty_ok`` no answer is an answer when the app still knows the vault."""
     for started in (False, True):
         reached, said = _cli(setup, f"vault={setup.vault_id}", *command)
         if reached and said and not said.startswith(STALE):
+            return said
+        if reached and not said and empty_ok and _knows_vault(setup):
             return said
         if not started:
             _start(setup)
