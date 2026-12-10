@@ -11,12 +11,12 @@ authenticated with an API key in the ``x-api-key`` header:
    GIF or WebP up to 10 MB) sets that meal's photo, replacing any earlier one.
 
 ``client_id`` is derived from the attachment id, so every send of one photo names the same meal:
-a second press, a repeated tick or a crash between the two calls never logs it twice.
+a second press, a repeated answer or a crash between the two calls never logs it twice.
 
 Flow: ``on_ingest`` (photos only) puts the card on the capture; the button runs ``log_meal``,
 which checks ``ctx.gate("sparky_post")``: ``allow`` sends now, ``ask`` requests an approval and
-waits, ``deny`` sends nothing. Approving runs nothing by itself: the cron tick (every 2 minutes)
-reads open requests and sends once for each approved one. Each card state is kept in the ``meals``
+waits, ``deny`` sends nothing. Answering the request runs ``on_approval_decided``, which reads
+the open requests and sends once for each approved one. Each card state is kept in the ``meals``
 collection, each approval request in ``asks``. A failed send shows on the card and raises, so
 ``source_health`` is degraded; nothing is retried on its own. The API key is only ever put in a
 request header: never in a card, a record, an error or ``source_health``.
@@ -59,7 +59,7 @@ def handle(ctx, trigger, payload):
         return on_capture(ctx, payload)
     if trigger["type"] == "action":
         return on_press(ctx, payload)
-    return on_tick(ctx)
+    return on_answer(ctx)
 
 
 # --- the three triggers ---
@@ -127,8 +127,9 @@ def on_press(ctx, context):
     return {"state": "waiting"}
 
 
-def on_tick(ctx):
-    """Act once on each open approval request the person has answered."""
+def on_answer(ctx):
+    """Act once on each open approval request the person has answered: the one just decided, and
+    any earlier answer whose run was lost (a stopped queue)."""
     config = read_config(ctx.config)
     if config is None:  # nowhere to send yet: the requests stay open
         return {"sent": 0}
