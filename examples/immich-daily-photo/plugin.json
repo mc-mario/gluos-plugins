@@ -2,7 +2,7 @@
   "id": "immich-daily-photo",
   "name": "Photo of the day",
   "version": "0.1.2",
-  "description": "Each morning, shows one photo from an Immich album on the glance: one taken on this day in an earlier year when the album has one. Needs your Immich address, the album and an API key with the album.read, asset.read and asset.view permissions.",
+  "description": "Each morning, shows one photo from an Immich album on Home: one taken on this day in an earlier year when the album has one. Needs your Immich address, the album and an API key with the album.read, asset.read and asset.view permissions.",
   "mode": "deterministic",
   "triggers": [
     { "type": "cron", "expr": "0 7 * * *" },

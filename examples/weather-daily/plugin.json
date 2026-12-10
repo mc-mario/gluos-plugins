@@ -2,7 +2,7 @@
   "id": "weather-daily",
   "name": "Today's weather",
   "version": "0.1.1",
-  "description": "Shows today's forecast for one place on the glance: conditions, high and low, and the chance of rain. Uses the free Open-Meteo forecast service; no account needed.",
+  "description": "Shows today's forecast for one place on Home: conditions, high and low, and the chance of rain. Uses the free Open-Meteo forecast service; no account needed.",
   "mode": "deterministic",
   "triggers": [
     { "type": "cron", "expr": "0 6,12,18 * * *" },
