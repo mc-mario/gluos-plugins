@@ -7,7 +7,7 @@
   "triggers": [
     { "type": "on_ingest", "media": ["image"] },
     { "type": "action", "id": "log_meal" },
-    { "type": "cron", "expr": "*/2 * * * *" }
+    { "type": "on_approval_decided" }
   ],
   "capabilities": [
     "objects:read",
