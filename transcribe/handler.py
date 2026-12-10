@@ -15,7 +15,8 @@ Engines (``engine`` in the config):
   address is the owner's own choice, so it may be on their network.
 
 A missing engine, a service that fails or an answer that cannot be read raises
-:class:`TranscribeError` in plain words, so the runtime records it in ``source_health``. The words
+:class:`TranscribeError` in plain words (``for_owner``), so the runtime records it in
+``source_health`` and the plugin's page in Settings shows it. The words
 never quote the key or the service's address. Nothing is retried: the next capture is the retry.
 """
 
@@ -45,6 +46,8 @@ MISSING_LOCAL = (
 
 class TranscribeError(Exception):
     """A transcription that cannot be done; the message is for the owner, in plain words."""
+
+    for_owner = True  # the plugin's page in Settings shows it (#525)
 
 
 def handle(ctx, trigger, payload):
