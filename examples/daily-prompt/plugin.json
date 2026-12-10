@@ -1,13 +1,13 @@
 {
   "id": "daily-prompt",
   "name": "Daily prompt",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Once a day, asks one short question in a line under your greeting, such as what made you laugh. Write it down as a note, or let it pass: it goes away on its own after a few hours. Change the time it asks under Schedule.",
   "mode": "deterministic",
   "triggers": [
     { "type": "cron", "expr": "0 20 * * *" },
     { "type": "action", "id": "ask" },
-    { "type": "action", "id": "write" }
+    { "type": "action", "id": "write", "command": false }
   ],
   "capabilities": ["surfaces:ephemeral_window", "objects:create"],
   "config_schema": {

@@ -43,7 +43,7 @@ def ask(ctx):
 
 
 def write(ctx, payload):
-    """A note that starts with the question pressed (today's, from the command bar), and the
+    """A note that starts with the question pressed (today's when the press carries none), and the
     prompt retired: it expires now, so it leaves the greeting and the mascot at once."""
     question = payload.get("question") if isinstance(payload, dict) else None
     if not isinstance(question, str) or not 0 < len(question.strip()) <= QUESTION_MAX:
