@@ -1,9 +1,9 @@
 {
   "id": "karakeep",
   "name": "Karakeep",
-  "version": "0.1.0",
-  "description": "Lets the assistant keep a link in your Karakeep, with your note and tags, find bookmarks there, list the latest ones and read the text Karakeep stored of one.",
-  "mode": "deterministic",
+  "version": "0.2.0",
+  "description": "Lets the assistant keep a link in your Karakeep, with your note and tags, find bookmarks there, list the latest ones and read the text Karakeep stored of one. Every Sunday morning, and when you ask, it suggests three to five unread bookmarks that fit what you have been writing about, each with a line on why.",
+  "mode": "hybrid",
   "triggers": [
     {
       "type": "tool",
@@ -68,9 +68,65 @@
           "id": { "type": "string", "minLength": 1, "maxLength": 100, "description": "The bookmark's id, as search or recent give it" }
         }
       }
+    },
+    { "type": "cron", "expr": "0 9 * * 0" },
+    { "type": "action", "id": "suggest-something-to-read" },
+    { "type": "action", "id": "open", "command": false, "handler_only": true },
+    { "type": "action", "id": "mark-read", "command": false, "handler_only": true },
+    { "type": "action", "id": "not-interested", "command": false, "handler_only": true }
+  ],
+  "capabilities": [
+    "external:karakeep_write", "objects:read", "objects:create", "records:read", "records:write",
+    "surfaces:glance"
+  ],
+  "collections": {
+    "suggested": {
+      "type": "object",
+      "required": ["bookmark_id", "title", "why"],
+      "additionalProperties": false,
+      "properties": {
+        "bookmark_id": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "title": { "type": "string", "minLength": 1, "maxLength": 300 },
+        "why": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "context": { "type": "string", "maxLength": 120 }
+      }
+    },
+    "acted": {
+      "writer": "handler",
+      "type": "object",
+      "required": ["bookmark_id", "choice"],
+      "additionalProperties": false,
+      "properties": {
+        "bookmark_id": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "choice": { "enum": ["read", "not_interested"] }
+      }
+    },
+    "opened": {
+      "writer": "handler",
+      "type": "object",
+      "required": ["bookmark_id", "object_id"],
+      "additionalProperties": false,
+      "properties": {
+        "bookmark_id": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "object_id": { "type": "string", "minLength": 1, "maxLength": 64 }
+      }
+    }
+  },
+  "max_tool_calls": 30,
+  "home_blocks": [
+    {
+      "surface_id": "plugin:karakeep:glance",
+      "title": "Something to read",
+      "sizes": ["medium", "large", "wide"],
+      "default_size": "wide",
+      "show": "relevant"
     }
   ],
-  "capabilities": ["external:karakeep_write"],
+  "output_schema": {
+    "type": "object",
+    "required": ["suggested"],
+    "properties": { "suggested": { "type": "integer", "minimum": 0, "maximum": 5 } }
+  },
   "config_schema": {
     "type": "object",
     "required": ["base_url", "api_key"],
@@ -91,5 +147,5 @@
       }
     }
   },
-  "entry": { "handler": "handler.py" }
+  "entry": { "handler": "handler.py", "prompt": "prompt.md" }
 }
