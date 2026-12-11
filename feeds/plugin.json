@@ -2,7 +2,7 @@
   "id": "feeds",
   "name": "Feeds",
   "version": "0.1.0",
-  "description": "Keeps up to three cards of news on Home, each with a tab for every source you add: the Hacker News front page, Lobsters, a subreddit, or any RSS or Atom address. Every 30 minutes, and when you refresh a card, each source is read once and the newest 15 items show as rows with their age, points, comments and site. Reddit needs an app you register once at reddit.com/prefs/apps (see Settings). A source that cannot be read keeps its last items and says so on its tab. No assistant run.",
+  "description": "Keeps up to three cards of news on Home, each with a tab for every source you add: the Hacker News front page, Lobsters, a subreddit, or any RSS or Atom address. Every 30 minutes, and when you refresh a card, each source is read once and the newest 15 items show as rows with their age, points, comments and site. Reddit needs an app you register once at reddit.com/prefs/apps (see Settings). A source that cannot be read keeps its last items and says so on its tab. Keep on a row puts it in your Karakeep when that plugin is on, with the tags you give the card, or makes a note with its link and source. No assistant run.",
   "mode": "deterministic",
   "triggers": [
     {
@@ -12,12 +12,19 @@
     {
       "type": "action",
       "id": "refresh"
+    },
+    {
+      "type": "action",
+      "id": "keep",
+      "command": false
     }
   ],
   "capabilities": [
+    "objects:create",
     "records:read",
     "records:write",
-    "surfaces:glance"
+    "surfaces:glance",
+    "tools:karakeep.save_link"
   ],
   "collections": {
     "source": {
@@ -129,6 +136,46 @@
           "maxLength": 40
         }
       }
+    },
+    "kept": {
+      "type": "object",
+      "required": [
+        "address",
+        "title",
+        "to",
+        "at",
+        "object_id"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "address": {
+          "type": "string",
+          "maxLength": 2048
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 300
+        },
+        "to": {
+          "enum": [
+            "karakeep",
+            "note",
+            "failed"
+          ]
+        },
+        "at": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "object_id": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 100
+        }
+      }
     }
   },
   "home_blocks": [
@@ -211,6 +258,21 @@
         "maxLength": 300,
         "description": "One of: hn; lobsters; lobsters:rust (a tag); r/python (hot), r/python new, r/python top day, r/python top week; or an optional name then a web address (RSS or Atom)."
       },
+      "card1_keep": {
+        "title": "Card 1: keep rows in",
+        "type": "string",
+        "enum": [
+          "Karakeep",
+          "Notes"
+        ],
+        "default": "Karakeep",
+        "description": "Karakeep while that plugin is turned on (else a note), or always as a note."
+      },
+      "card1_tags": {
+        "title": "Card 1: Karakeep tags, separated by commas",
+        "type": "string",
+        "maxLength": 300
+      },
       "card2_name": {
         "title": "Card 2: name",
         "type": "string",
@@ -252,6 +314,21 @@
         "maxLength": 300,
         "description": "One of: hn; lobsters; lobsters:rust (a tag); r/python (hot), r/python new, r/python top day, r/python top week; or an optional name then a web address (RSS or Atom)."
       },
+      "card2_keep": {
+        "title": "Card 2: keep rows in",
+        "type": "string",
+        "enum": [
+          "Karakeep",
+          "Notes"
+        ],
+        "default": "Karakeep",
+        "description": "Karakeep while that plugin is turned on (else a note), or always as a note."
+      },
+      "card2_tags": {
+        "title": "Card 2: Karakeep tags, separated by commas",
+        "type": "string",
+        "maxLength": 300
+      },
       "card3_name": {
         "title": "Card 3: name",
         "type": "string",
@@ -292,6 +369,21 @@
         "type": "string",
         "maxLength": 300,
         "description": "One of: hn; lobsters; lobsters:rust (a tag); r/python (hot), r/python new, r/python top day, r/python top week; or an optional name then a web address (RSS or Atom)."
+      },
+      "card3_keep": {
+        "title": "Card 3: keep rows in",
+        "type": "string",
+        "enum": [
+          "Karakeep",
+          "Notes"
+        ],
+        "default": "Karakeep",
+        "description": "Karakeep while that plugin is turned on (else a note), or always as a note."
+      },
+      "card3_tags": {
+        "title": "Card 3: Karakeep tags, separated by commas",
+        "type": "string",
+        "maxLength": 300
       },
       "reddit_app_name": {
         "title": "Reddit, step 1: at reddit.com/prefs/apps create an app (type script or web app); its name goes here",
