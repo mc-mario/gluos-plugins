@@ -20,6 +20,12 @@ its rows. The secret only ever leaves in the one ``Authorization`` header of the
 which is never redirected; no error, step, record or card carries it. The plugin sends its own
 name (``<app name>/1.0``) and never imitates a browser.
 
+A card set to show pictures (``card<n>_pictures``) puts on each row the picture address its
+source itself gives for that item: Reddit's ``thumbnail``, a feed's ``media:thumbnail``, an
+image ``media:content`` or ``enclosure`` (Hacker News and Lobsters give none). Only an ``https``
+address goes on the row; the browser loads it from the source's own servers, lazily and without a
+referrer. Nothing is downloaded, resized or stored here: the address is all that is kept.
+
 Every 30 minutes and on ``refresh`` (every card, or one: ``{"card": "2"}``) each source is read
 once (a source two cards share is read once per run) with a timeout and a size cap. The newest
 15 items of a source are one ``source`` record (``card<n>-source<m>``), written only after the
@@ -499,6 +505,8 @@ def _posts(body):
                          else domain or _host(address))[:60]}  # fmt: skip
         if comments:
             item["comments_address"] = comments
+        if picture := _https(post.get("thumbnail")):  # "self", "default", "nsfw"... are not one
+            item["image"] = picture
         for key, field in (("published", "created_utc"), ("points", "score"),
                            ("comments", "num_comments")):  # fmt: skip
             value = post.get(field)
@@ -585,6 +593,8 @@ def _feed(body, base):
                       if k in found), None)  # fmt: skip
         if stamp is not None:
             item["published"] = stamp
+        if picture := _picture(node, base):
+            item["image"] = picture
         if "comments" in found and (
             comments := _web(urllib.parse.urljoin(base, _text(found["comments"].text)))
         ):
@@ -633,6 +643,42 @@ def _web(value):
     return value if len(value) <= 2048 and re.fullmatch(r"https?://[^\s]+", value) else None
 
 
+def _https(value):
+    """``value`` when it is a secure web address a row's picture may load from, else ``None``."""
+    value = value.strip() if isinstance(value, str) else ""
+    return value if len(value) <= 2048 and re.fullmatch(r"https://[^\s]+", value) else None
+
+
+def _picture(node, base):
+    """The picture an item of a feed names itself, as an ``https`` address, else ``None``.
+
+    ``media:thumbnail``, then ``media:content`` of an image (``medium`` or ``type``), then an
+    ``enclosure`` (or Atom's ``rel="enclosure"`` link) of an image type; the media elements may
+    sit in a ``media:group``. A relative address is read against the feed's.
+    """
+    found = {"thumbnail": [], "content": [], "enclosure": []}
+    for child in node:
+        for part in child if _local(child) == "group" else [child]:
+            name = _local(part)
+            kind = (part.get("type") or "").lower()
+            if name == "thumbnail":
+                found["thumbnail"].append(part.get("url"))
+            elif name == "content" and (
+                (part.get("medium") or "").lower() == "image" or kind.startswith("image/")
+            ):
+                found["content"].append(part.get("url"))
+            elif name == "enclosure" and kind.startswith("image/"):
+                found["enclosure"].append(part.get("url"))
+            elif name == "link" and part.get("rel") == "enclosure" and kind.startswith("image/"):
+                found["enclosure"].append(part.get("href"))
+    for address in (a for kind in found.values() for a in kind):
+        if isinstance(address, str) and (
+            picture := _https(urllib.parse.urljoin(base, address.strip()))
+        ):
+            return picture
+    return None
+
+
 def _host(address):
     return (urllib.parse.urlsplit(address).hostname or "").removeprefix("www.")
 
@@ -648,6 +694,7 @@ def surface(ctx, card, kept=None):
     """The components of one card: Tabs when it has two sources or more, a Column otherwise."""
     kept = kept or {}
     to, _ = _destination(ctx.config, card["n"])
+    pictures = ctx.config.get(f"card{card['n']}_pictures") is True
     parts, tabs = [], []
     for m, source in enumerate(card["sources"]):
         data = source["data"]
@@ -662,7 +709,7 @@ def surface(ctx, card, kept=None):
             children.append(badge)
         if data["items"]:
             title = None if len(card["sources"]) > 1 else data["name"]
-            children.append(_list(ctx, ids[1], data, title, (source["id"], to, kept)))
+            children.append(_list(ctx, ids[1], data, title, (source["id"], to, kept, pictures)))
         elif not data["error"]:
             children.append({"id": ids[1], "component": "Text", "variant": "caption",
                              "text": "Nothing in this feed right now"})  # fmt: skip
@@ -680,7 +727,7 @@ def surface(ctx, card, kept=None):
 
 
 def _list(ctx, cid, data, title, keeping):
-    source_id, to, kept = keeping
+    source_id, to, kept, pictures = keeping
     rows = []
     for item in data["items"]:
         figures = [_age(ctx.at, item["published"])] if "published" in item else []
@@ -693,6 +740,8 @@ def _list(ctx, cid, data, title, keeping):
         row = {"title": item["title"], "address": item["address"]}
         if figures:
             row["figures"] = figures[:4]
+        if pictures and item.get("image"):
+            row["image"] = {"url": item["image"]}
         rows.append(_keepable(row, source_id, to, kept.get(row_id(item["address"]))))
     return {"id": cid, "component": "List", "items": rows, **({"title": title} if title else {}),
             **({"showFirst": SHOW_FIRST} if len(rows) > SHOW_FIRST else {})}  # fmt: skip
