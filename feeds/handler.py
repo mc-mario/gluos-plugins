@@ -31,9 +31,24 @@ the owner removed, or one the plugin stopped refreshing, does not linger with ol
 
 A failing source never stops the others. A run in which every source failed publishes the cards
 (each tab says why) and then raises, so the run is recorded as failed.
+
+Keep (PLG.50). Every row carries the action ``keep`` with only ``{"source": <record id>, "item":
+<the row's id>}``, a hash of its address: the handler looks the item up in its own ``source``
+record, never trusting a row the client sent. Where it goes is the card's ``card<n>_keep``
+(``Karakeep``, the default, or ``Notes``). Karakeep: ``ctx.call_tool("karakeep", "save_link")``
+with the address and the card's ``card<n>_tags`` and no note (``tools:karakeep.save_link``, the
+one tool it may call); Karakeep's "already in Karakeep" is a save too, so both read *In Karakeep*.
+With Karakeep turned off or not installed (``ToolUnavailable`` ``off`` or ``missing``), or the
+card set to Notes, it writes a note itself (``objects:create``: a link card with the title and
+address, the source's name and the comments address), with no assistant and no model: *Kept*.
+What was kept is a ``kept`` record by the address's id, so the word survives a refresh and a
+second press does nothing; Karakeep refusing or down marks the row *Could not keep* with *Try
+again*, publishes the card and raises, so the run is recorded failed and nothing is saved twice.
+A kept record whose row left every feed is forgotten after :data:`KEPT_DAYS`.
 """
 
 import base64
+import hashlib
 import json
 import re
 import urllib.error
@@ -61,6 +76,11 @@ TOKEN_MARGIN = timedelta(minutes=1)  # a token about to run out is asked for aga
 REDDIT_NEEDS_APP = "Reddit needs an app: add its name, id and secret in this plugin's settings"
 REDDIT_SILENT = "Reddit is not answering"
 SOURCE_WORDS = "Write lobsters, lobsters:tag, or r/subreddit with hot, new, top day or top week"
+KEEP, KARAKEEP, NOTES = "keep", "Karakeep", "Notes"
+IN_KARAKEEP, KEPT, NOT_KEPT, TRY_AGAIN = "In Karakeep", "Kept", "Could not keep", "Try again"
+KEPT_DAYS = 30  # a kept row that left every feed is remembered this long, then forgotten
+ROW_ID = re.compile(r"[0-9a-f]{16}")
+SOURCE_ID = re.compile(r"card[1-3]-source[1-6]")
 
 
 class FeedsError(Exception):
@@ -73,7 +93,15 @@ class SourceError(Exception):
     """One source could not be read; the message is its tab's line, in plain words."""
 
 
+class KeepError(Exception):
+    """A row could not be kept; the words are for the owner (Karakeep's own, or why)."""
+
+    for_owner = True
+
+
 def handle(ctx, trigger, payload):
+    if trigger["type"] == "action" and trigger["id"] == KEEP:
+        return keep(ctx, payload)
     only = payload.get("card") if trigger["type"] == "action" else None
     only = None if only is None else str(only)
     cards = [c for c in read_cards(ctx.config) if only in (None, c["n"])]
@@ -84,20 +112,157 @@ def handle(ctx, trigger, payload):
         for source in card["sources"]:
             reads, failed = reads + 1, failed + _refresh(ctx, source, stored, live)
     if only is None:  # a source taken out of the settings leaves nothing behind
-        kept = {s["id"] for c in cards for s in c["sources"]}
-        for gone in stored.keys() - kept:
+        present = {s["id"] for c in cards for s in c["sources"]}
+        for gone in stored.keys() - present:
             ctx.delete_record("source", gone)
         reddit = any(s["kind"] == "reddit" for c in cards for s in c["sources"])
         if not (reddit and _app(ctx.config)):
             ctx.delete_record("token", "reddit")  # nothing to read Reddit for: nothing kept
-    for card in cards:
-        shown, at = surface(ctx, card), _stamp(ctx.at + STAY)
-        ctx.publish_surface(
-            "glance", shown, surface_id=f"plugin:feeds:card-{card['n']}", expires_at=at
-        )
+    kept = _kept(ctx)
+    if only is None:
+        _forget(ctx, kept, cards)
+    _publish(ctx, cards, kept)
     if reads and failed == reads:
         raise FeedsError("No source could be read: every tab says why")
     return {"cards": len(cards), "sources": reads, "failed": failed} if cards else None
+
+
+def _publish(ctx, cards, kept):
+    for card in cards:
+        shown, at = surface(ctx, card, kept), _stamp(ctx.at + STAY)
+        ctx.publish_surface(
+            "glance", shown, surface_id=f"plugin:feeds:card-{card['n']}", expires_at=at
+        )
+
+
+# --- keep ---
+
+
+def keep(ctx, payload):
+    """Keep one row: in Karakeep or as a note, once (see the module docstring)."""
+    source_id, row = payload.get("source"), payload.get("item")
+    if not (isinstance(source_id, str) and SOURCE_ID.fullmatch(source_id)) or not (
+        isinstance(row, str) and ROW_ID.fullmatch(row)
+    ):
+        raise KeepError("That row is not one of this plugin's")
+    cards = read_cards(ctx.config)
+    card = next((c for c in cards if any(s["id"] == source_id for s in c["sources"])), None)
+    stored = {r.id: r.data for r in ctx.query_records("source", limit=200)}
+    data = stored.get(source_id)
+    item = next((i for i in (data or {}).get("items", []) if row_id(i["address"]) == row), None)
+    if card is None or data is None or item is None:
+        raise KeepError("That row is no longer in its feed: refresh the card")
+    kept = _kept(ctx)
+    held = kept.get(row)
+    if held and held["to"] != "failed":
+        return {"done": _word(held)}  # a second press: already kept, nothing to do
+    to, tags = _destination(ctx.config, card["n"])
+    record = {"address": item["address"], "title": item["title"], "at": _stamp(ctx.at),
+              "object_id": None}  # fmt: skip
+    failure = None
+    if to == KARAKEEP:
+        try:
+            answer = ctx.call_tool("karakeep", "save_link", {"url": item["address"], **tags})
+        except Exception as error:
+            if getattr(error, "reason", None) in ("off", "missing"):
+                to = NOTES  # Karakeep is not there: the row becomes a note
+            else:
+                failure = _words(error)
+        else:
+            if isinstance(answer, dict) and answer.get("saved") is True:
+                record["to"] = "karakeep"
+            else:  # Karakeep's own gate said no (Autonomy): its words say why
+                said = answer.get("done") if isinstance(answer, dict) else None
+                failure = said if isinstance(said, str) and said else "Karakeep did not save it"
+    if to == NOTES and failure is None:
+        note = ctx.create_object("note", title=item["title"][:300],
+                                 blocks={"version": 1, "blocks": _note(item, data)})  # fmt: skip
+        record.update(to="note", object_id=note["id"])
+    if failure is not None:
+        record["to"] = "failed"
+    ctx.put_record("kept", record, record_id=f"kept-{row}")
+    kept[row] = record
+    for card_ in cards:
+        for source in card_["sources"]:
+            source["data"] = _shown_data(source, stored)
+    _publish(ctx, cards, kept)
+    if failure is not None:
+        raise KeepError(f"{NOT_KEPT}: {failure}")
+    return {"done": _word(record)}
+
+
+def row_id(address):
+    """A row's id: the first 16 hex digits of its address's SHA-256 (what a Keep press sends)."""
+    return hashlib.sha256(address.encode()).hexdigest()[:16]
+
+
+def _destination(config, n):
+    """``(Karakeep or Notes, {"tags": [...]} or {})`` from the card's settings."""
+    to = config.get(f"card{n}_keep")
+    to = NOTES if isinstance(to, str) and to.strip().lower() == "notes" else KARAKEEP
+    text = config.get(f"card{n}_tags")
+    tags = []
+    for tag in (text if isinstance(text, str) else "").split(","):
+        tag = " ".join(tag.split())[:100]
+        if tag and tag not in tags:
+            tags.append(tag)
+    return to, ({"tags": tags[:10]} if tags else {})
+
+
+def _note(item, data):
+    """The note a kept row becomes: its link card, then where it came from."""
+    lines = [f"From {data['name']}"]
+    if item.get("comments_address") and item["comments_address"] != item["address"]:
+        lines.append(f"[Comments]({item['comments_address']})")
+    card = {"type": "link_card", "url": item["address"], "title": item["title"][:300]}
+    return [card, {"type": "markdown", "text": " · ".join(lines)}]
+
+
+def _kept(ctx):
+    """``{row id: kept record}``, every kept row this plugin remembers."""
+    found, after = {}, None
+    while True:
+        page = ctx.query_page("kept", after=after, limit=200)
+        for r in page["records"]:
+            found[r.id.removeprefix("kept-")] = r.data
+        if not page["has_more"]:
+            return found
+        after = page["next_after"]
+
+
+def _forget(ctx, kept, cards):
+    """Forget a kept row that left every feed :data:`KEPT_DAYS` ago or more."""
+    shown = {row_id(i["address"]) for c in cards for s in c["sources"]
+             for i in s["data"]["items"]}  # fmt: skip
+    for row, held in list(kept.items()):
+        if row not in shown and _until(held["at"]) < ctx.at - timedelta(days=KEPT_DAYS):
+            ctx.delete_record("kept", f"kept-{row}")
+            del kept[row]
+
+
+def _word(held):
+    return IN_KARAKEEP if held["to"] == "karakeep" else KEPT
+
+
+def _words(error):
+    """Plain words for a failed call: a ``for_owner`` error's own, else a fixed line."""
+    if getattr(type(error), "for_owner", False) is True or type(error).__name__ == "KarakeepError":
+        return " ".join(str(error).split())[:200] or "Karakeep did not take it"
+    return "Karakeep did not take it"
+
+
+def _shown_data(source, stored):
+    """What a card shows for ``source`` without reading it again: its record, else why not."""
+    data = stored.get(source["id"])
+    if data and (data["kind"], data["address"]) == (source["kind"], source["address"]):
+        return data
+    why = source.get("why") or (
+        "Write hn, or a web address that starts with http:// or https://"
+        if source["kind"] == "bad" else "Not read yet"
+    )  # fmt: skip
+    return {"kind": source["kind"], "address": source["address"],
+            "name": source["name"] or _host(source["address"]) or "Feed", "read_at": None,
+            "error": why, "items": []}  # fmt: skip
 
 
 # --- settings ---
@@ -479,8 +644,10 @@ def _stamp(when):
 # --- the card ---
 
 
-def surface(ctx, card):
+def surface(ctx, card, kept=None):
     """The components of one card: Tabs when it has two sources or more, a Column otherwise."""
+    kept = kept or {}
+    to, _ = _destination(ctx.config, card["n"])
     parts, tabs = [], []
     for m, source in enumerate(card["sources"]):
         data = source["data"]
@@ -494,9 +661,8 @@ def surface(ctx, card):
                 badge["lastOkAt"] = data["read_at"]
             children.append(badge)
         if data["items"]:
-            children.append(
-                _list(ctx, ids[1], data, None if len(card["sources"]) > 1 else data["name"])
-            )
+            title = None if len(card["sources"]) > 1 else data["name"]
+            children.append(_list(ctx, ids[1], data, title, (source["id"], to, kept)))
         elif not data["error"]:
             children.append({"id": ids[1], "component": "Text", "variant": "caption",
                              "text": "Nothing in this feed right now"})  # fmt: skip
@@ -513,7 +679,8 @@ def surface(ctx, card):
     return [{"id": "root", "component": "Tabs", "tabs": entries}, *(t for _, t in tabs), *parts]
 
 
-def _list(ctx, cid, data, title):
+def _list(ctx, cid, data, title, keeping):
+    source_id, to, kept = keeping
     rows = []
     for item in data["items"]:
         figures = [_age(ctx.at, item["published"])] if "published" in item else []
@@ -526,9 +693,22 @@ def _list(ctx, cid, data, title):
         row = {"title": item["title"], "address": item["address"]}
         if figures:
             row["figures"] = figures[:4]
-        rows.append(row)
+        rows.append(_keepable(row, source_id, to, kept.get(row_id(item["address"]))))
     return {"id": cid, "component": "List", "items": rows, **({"title": title} if title else {}),
             **({"showFirst": SHOW_FIRST} if len(rows) > SHOW_FIRST else {})}  # fmt: skip
+
+
+def _keepable(row, source_id, to, held):
+    """``row`` with its Keep: the button, the done word once kept, or Try again after a failure."""
+    context = {"source": source_id, "item": row_id(row["address"])}
+    action = {"event": {"name": f"feeds.{KEEP}", "context": context}}
+    row = {**row, "action": {"label": "Keep", "action": action},
+           "doneLabel": IN_KARAKEEP if to == KARAKEEP else KEPT}  # fmt: skip
+    if held is None:
+        return row
+    if held["to"] == "failed":
+        return {**row, "caption": NOT_KEPT, "action": {"label": TRY_AGAIN, "action": action}}
+    return {**row, "doneLabel": _word(held), "done": True}
 
 
 def _detail(ctx, data):
