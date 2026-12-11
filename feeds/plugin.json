@@ -1,0 +1,258 @@
+{
+  "id": "feeds",
+  "name": "Feeds",
+  "version": "0.1.0",
+  "description": "Keeps up to three cards of news on Home, each with a tab for every source you add: the Hacker News front page, or any RSS or Atom address. Every 30 minutes, and when you refresh a card, each source is read once and the newest 15 items show as rows with their age and site. A source that cannot be read keeps its last items and says so on its tab. No account and no assistant run.",
+  "mode": "deterministic",
+  "triggers": [
+    {
+      "type": "cron",
+      "expr": "*/30 * * * *"
+    },
+    {
+      "type": "action",
+      "id": "refresh"
+    }
+  ],
+  "capabilities": [
+    "records:read",
+    "records:write",
+    "surfaces:glance"
+  ],
+  "collections": {
+    "source": {
+      "type": "object",
+      "required": [
+        "kind",
+        "address",
+        "name",
+        "read_at",
+        "error",
+        "items"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "enum": [
+            "hn",
+            "feed"
+          ]
+        },
+        "address": {
+          "type": "string",
+          "maxLength": 2048
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "read_at": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 40
+        },
+        "error": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 200
+        },
+        "items": {
+          "type": "array",
+          "maxItems": 15,
+          "items": {
+            "type": "object",
+            "required": [
+              "title",
+              "address"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "title": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 300
+              },
+              "address": {
+                "type": "string",
+                "maxLength": 2048
+              },
+              "comments_address": {
+                "type": "string",
+                "maxLength": 2048
+              },
+              "published": {
+                "type": "integer"
+              },
+              "points": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "comments": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "site": {
+                "type": "string",
+                "maxLength": 60
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "home_blocks": [
+    {
+      "surface_id": "plugin:feeds:card-1",
+      "title": "Feeds",
+      "sizes": [
+        "medium",
+        "large",
+        "wide"
+      ],
+      "default_size": "large",
+      "show": "relevant"
+    },
+    {
+      "surface_id": "plugin:feeds:card-2",
+      "title": "Feeds, second card",
+      "sizes": [
+        "medium",
+        "large",
+        "wide"
+      ],
+      "default_size": "large",
+      "show": "relevant"
+    },
+    {
+      "surface_id": "plugin:feeds:card-3",
+      "title": "Feeds, third card",
+      "sizes": [
+        "medium",
+        "large",
+        "wide"
+      ],
+      "default_size": "large",
+      "show": "relevant"
+    }
+  ],
+  "config_schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "card1_name": {
+        "title": "Card 1: name",
+        "type": "string",
+        "maxLength": 40
+      },
+      "card1_source1": {
+        "title": "Card 1, source 1: hn, or an optional name then a web address",
+        "type": "string",
+        "maxLength": 300
+      },
+      "card1_source2": {
+        "title": "Card 1, source 2: hn, or an optional name then a web address",
+        "type": "string",
+        "maxLength": 300
+      },
+      "card1_source3": {
+        "title": "Card 1, source 3: hn, or an optional name then a web address",
+        "type": "string",
+        "maxLength": 300
+      },
+      "card1_source4": {
+        "title": "Card 1, source 4: hn, or an optional name then a web address",
+        "type": "string",
+        "maxLength": 300
+      },
+      "card1_source5": {
+        "title": "Card 1, source 5: hn, or an optional name then a web address",
+        "type": "string",
+        "maxLength": 300
+      },
+      "card1_source6": {
+        "title": "Card 1, source 6: hn, or an optional name then a web address",
+        "type": "string",
+        "maxLength": 300
+      },
+      "card2_name": {
+        "title": "Card 2: name",
+        "type": "string",
+        "maxLength": 40
+      },
+      "card2_source1": {
+        "title": "Card 2, source 1: hn, or an optional name then a web address",
+        "type": "string",
+        "maxLength": 300
+      },
+      "card2_source2": {
+        "title": "Card 2, source 2: hn, or an optional name then a web address",
+        "type": "string",
+        "maxLength": 300
+      },
+      "card2_source3": {
+        "title": "Card 2, source 3: hn, or an optional name then a web address",
+        "type": "string",
+        "maxLength": 300
+      },
+      "card2_source4": {
+        "title": "Card 2, source 4: hn, or an optional name then a web address",
+        "type": "string",
+        "maxLength": 300
+      },
+      "card2_source5": {
+        "title": "Card 2, source 5: hn, or an optional name then a web address",
+        "type": "string",
+        "maxLength": 300
+      },
+      "card2_source6": {
+        "title": "Card 2, source 6: hn, or an optional name then a web address",
+        "type": "string",
+        "maxLength": 300
+      },
+      "card3_name": {
+        "title": "Card 3: name",
+        "type": "string",
+        "maxLength": 40
+      },
+      "card3_source1": {
+        "title": "Card 3, source 1: hn, or an optional name then a web address",
+        "type": "string",
+        "maxLength": 300
+      },
+      "card3_source2": {
+        "title": "Card 3, source 2: hn, or an optional name then a web address",
+        "type": "string",
+        "maxLength": 300
+      },
+      "card3_source3": {
+        "title": "Card 3, source 3: hn, or an optional name then a web address",
+        "type": "string",
+        "maxLength": 300
+      },
+      "card3_source4": {
+        "title": "Card 3, source 4: hn, or an optional name then a web address",
+        "type": "string",
+        "maxLength": 300
+      },
+      "card3_source5": {
+        "title": "Card 3, source 5: hn, or an optional name then a web address",
+        "type": "string",
+        "maxLength": 300
+      },
+      "card3_source6": {
+        "title": "Card 3, source 6: hn, or an optional name then a web address",
+        "type": "string",
+        "maxLength": 300
+      }
+    }
+  },
+  "entry": {
+    "handler": "handler.py"
+  }
+}
