@@ -1,7 +1,17 @@
-"""Four assistant tools on the owner's Karakeep (karakeep-app/karakeep, a self-hosted bookmark and
-read-later app): ``save_link`` keeps a link with the owner's note and tags, ``search`` finds
-bookmarks, ``recent`` lists the latest ones, ``read`` returns the text Karakeep stored of one.
-No model calls.
+"""The owner's Karakeep (karakeep-app/karakeep, a self-hosted bookmark and read-later app).
+
+Four assistant tools, no model calls: ``save_link`` keeps a link with the owner's note and tags,
+``search`` finds bookmarks, ``recent`` lists the latest ones, ``read`` returns the text Karakeep
+stored of one.
+
+A curator (PLG.43, #704), hybrid: on its Sunday cron or ``suggest-something-to-read`` this handler
+picks the candidates (unread, not marked *not interested*, not suggested in the last
+:data:`QUIET_DAYS`, at most :data:`CANDIDATES_MAX`) and the owner's latest notes, and
+``prompt.md`` chooses three to five that fit those notes, stores them in ``suggested`` and
+publishes the Home card. Its buttons are ``handler_only`` actions answered here at once:
+``open`` makes (or reopens) a note with the bookmark's link card and opens it, ``mark-read``
+archives the bookmark in Karakeep, ``not-interested`` keeps it out of every later suggestion;
+both take it off the card (:func:`_republish` draws what is left, as the prompt does).
 
 Karakeep's official API (``packages/open-api/karakeep-openapi-spec.json``, served at
 ``<address>/api/v1`` with ``Authorization: Bearer <API key>``):
@@ -21,15 +31,20 @@ Karakeep's official API (``packages/open-api/karakeep-openapi-spec.json``, serve
   ``htmlContent`` without its tags, a text bookmark's ``text``, an asset's ``content``.
 - 401 is the API key refused; 429 Karakeep asking to wait.
 
-Only ``save_link`` changes anything, so only it asks ``ctx.gate`` for ``karakeep_write``, before
-any request. A failure only the owner can fix (address, key, Karakeep down) raises, in plain words
-and never with the key in them.
+- ``PATCH /bookmarks/{id}`` with ``{"archived": true}`` marks it read (archived).
+
+``save_link`` and ``mark-read`` change Karakeep, so they ask ``ctx.gate`` for ``karakeep_write``
+before any request: ``save_link`` acts only on ``allow``; ``mark-read`` is the owner pressing a
+button, so it acts on ``ask`` too and stops only on ``deny``. A failure only the owner can fix
+(address, key, Karakeep down) raises, in plain words and never with the key in them.
 """
 
 import json
+import re
 import urllib.error
 import urllib.parse
 import urllib.request
+from datetime import datetime, timedelta
 from html.parser import HTMLParser
 
 CLASS = "karakeep_write"
@@ -38,6 +53,16 @@ LIMIT_DEFAULT = 10
 READ_MAX = 20_000
 TIMEOUT_SECONDS = 10
 MAX_BYTES = 8_000_000  # a bookmark with its crawled page can be a few MB
+
+SUGGEST = "suggest-something-to-read"
+SURFACE = "plugin:karakeep:glance"
+UNREAD_READ = 50  # the newest unread bookmarks the curator looks at
+CANDIDATES_MAX = 15  # what the prompt chooses from
+NOTES_MAX = 20  # the owner's latest notes the prompt is pointed at
+QUIET_DAYS = 28  # a bookmark suggested in the last four weeks is not suggested again
+BATCH = timedelta(hours=1)  # the picks one run stored, counted back from the newest
+EXCERPT_MAX = 300
+BOOKMARK_ID = re.compile(r"^[A-Za-z0-9_-]{1,100}$")
 
 
 class KarakeepError(Exception):
@@ -49,6 +74,8 @@ class NotFound(KarakeepError):
 
 
 def handle(ctx, trigger, payload):
+    if trigger["type"] != "tool":
+        return curate(ctx, trigger, payload)
     tool = trigger["name"]
     if tool not in READS:
         verdict = ctx.gate(CLASS).verdict
@@ -56,11 +83,17 @@ def handle(ctx, trigger, payload):
             why = "is turned off" if verdict == "deny" else "asks first"
             return {"done": f"Didn't save the link in Karakeep: Karakeep write {why} in Autonomy",
                     "saved": False}  # fmt: skip
-    base = ctx.config["base_url"].rstrip("/").removesuffix("/api/v1")
-    karakeep = (base + "/api/v1", ctx.config["api_key"])
     return {"save_link": save_link, "search": search, "recent": recent, "read": read}[tool](
-        karakeep, payload
+        _karakeep(ctx), payload
     )
+
+
+def _base(ctx):
+    return ctx.config["base_url"].rstrip("/").removesuffix("/api/v1")
+
+
+def _karakeep(ctx):
+    return (_base(ctx) + "/api/v1", ctx.config["api_key"])
 
 
 def save_link(karakeep, payload):
@@ -133,6 +166,190 @@ def read(karakeep, payload):
         said = f"Karakeep holds no text of {shown['title']} yet"
     return {"done": said, "found": True, "id": shown["id"], "title": shown["title"],
             "url": shown.get("url"), "text": text, "cut": cut}  # fmt: skip
+
+
+# --- the curator (PLG.43) ---
+
+
+def curate(ctx, trigger, payload):
+    if trigger["type"] == "cron" or trigger["id"] == SUGGEST:
+        return candidates(ctx, trigger)
+    bookmark_id = payload.get("id")
+    if not isinstance(bookmark_id, str) or not BOOKMARK_ID.fullmatch(bookmark_id):
+        return None  # not a press on one of our cards: nothing to do
+    act = {"open": open_note, "mark-read": mark_read, "not-interested": not_interested}
+    return act[trigger["id"]](ctx, bookmark_id)
+
+
+def candidates(ctx, trigger):
+    """What ``prompt.md`` chooses from: ``{bookmarks, recent_notes}``, or ``None`` (no model run)
+    when nothing unread is left to suggest; asked from the bar, the card then says so."""
+    asked = {"archived": "false", "sortOrder": "desc", "limit": UNREAD_READ,
+             "includeContent": "false"}  # fmt: skip
+    page = _call(_karakeep(ctx), "GET", f"/bookmarks?{_query(asked)}")
+    rows = page.get("bookmarks") if isinstance(page, dict) else None
+    if not isinstance(rows, list):
+        raise KarakeepError("Karakeep answered a list with something unexpected")
+    skip = _acted(ctx) | _recently_suggested(ctx)
+    found = []
+    for row in rows:
+        if isinstance(row, dict) and isinstance(row.get("id"), str) and row["id"] not in skip:
+            found.append(_candidate(row))
+        if len(found) == CANDIDATES_MAX:
+            break
+    if not found:
+        if trigger["type"] == "action":
+            ctx.publish_surface("glance", _card([], "Nothing unread in Karakeep to suggest"),
+                                surface_id=SURFACE)  # fmt: skip
+        return None
+    notes = [o for o in reversed(ctx.list_objects(limit=60)) if o["kind"] == "note"]
+    mine = [o for o in notes if o["created_by"] == "human"][:NOTES_MAX]
+    recent = [{"id": o["id"], "title": o["title"], "updated": (o["updated_at"] or "")[:10]}
+              for o in mine]  # fmt: skip
+    return {"bookmarks": found, "recent_notes": recent}
+
+
+def _candidate(bookmark):
+    shown = _shown(bookmark)
+    content = bookmark.get("content") if isinstance(bookmark.get("content"), dict) else {}
+    excerpt = bookmark.get("summary") or content.get("description") or ""
+    if isinstance(excerpt, str) and excerpt.strip():
+        shown["excerpt"] = " ".join(excerpt.split())[:EXCERPT_MAX]
+    host = urllib.parse.urlsplit(shown.get("url") or "").hostname or ""
+    saved = _date(shown.get("saved"))
+    parts = [host.removeprefix("www."), f"saved {saved.day} {saved:%b}" if saved else ""]
+    shown["context"] = " · ".join(p for p in parts if p)
+    shown.pop("archived", None)
+    return shown
+
+
+def _date(text):
+    try:
+        return datetime.fromisoformat(text) if text else None
+    except ValueError:
+        return None
+
+
+def _records(ctx, collection, newer_than=None):
+    """This plugin's ``collection`` rows, newest first, stopping at ``newer_than``."""
+    after = None
+    while True:
+        page = ctx.query_page(collection, after=after, limit=200)
+        for row in page["records"]:
+            if newer_than is not None and _date(row.updated_at) < newer_than:
+                return
+            yield row
+        if not page["has_more"]:
+            return
+        after = page["next_after"]
+
+
+def _acted(ctx):
+    return {r.data["bookmark_id"] for r in _records(ctx, "acted")}
+
+
+def _recently_suggested(ctx):
+    since = ctx.at - timedelta(days=QUIET_DAYS)
+    return {r.data["bookmark_id"] for r in _records(ctx, "suggested", since)}
+
+
+def _picks(ctx):
+    """The picks of the newest run (records stored within :data:`BATCH` of the newest one)."""
+    rows = list(_records(ctx, "suggested", ctx.at - timedelta(days=QUIET_DAYS)))
+    if not rows:
+        return []
+    newest = _date(rows[0].updated_at)
+    batch = [r for r in rows if _date(r.updated_at) >= newest - BATCH]
+    return [r.data for r in reversed(batch)]  # in the order they were picked
+
+
+def _card(picks, done="You went through these suggestions"):
+    """The Home card, as ``prompt.md`` draws it: one GlanceCard per pick, or one line when none
+    is left with a way to ask for more."""
+    if not picks:
+        more = {"event": {"name": f"karakeep.{SUGGEST}"}}
+        return [{"id": "root", "component": "GlanceCard", "title": done,
+                 "actions": [{"label": "Suggest more", "action": more}]}]  # fmt: skip
+    cards = []
+    for n, pick in enumerate(picks):
+        card = {"id": f"b{n}", "component": "GlanceCard", "title": pick["title"]}
+        if pick.get("context"):
+            card["context"] = pick["context"]
+        card["body"] = pick["why"]
+        card["actions"] = [
+            {"label": label, "action": {"event": {"name": f"karakeep.{action}",
+                                                   "context": {"id": pick["bookmark_id"]}}}}
+            for label, action in (("Open", "open"), ("Mark as read", "mark-read"),
+                                  ("Not interested", "not-interested"))
+        ]  # fmt: skip
+        cards.append(card)
+    root = {"id": "root", "component": "Column", "children": [c["id"] for c in cards]}
+    return [root, *cards]
+
+
+def _republish(ctx):
+    """Draw the card again without what the owner already acted on."""
+    picks = _picks(ctx)
+    if picks:
+        done = _acted(ctx)
+        left = [p for p in picks if p["bookmark_id"] not in done]
+        ctx.publish_surface("glance", _card(left), surface_id=SURFACE)
+
+
+def _act(ctx, bookmark_id, choice):
+    ctx.put_record("acted", {"bookmark_id": bookmark_id, "choice": choice},
+                   record_id=f"karakeep:acted:{bookmark_id}")  # fmt: skip
+    _republish(ctx)
+
+
+def open_note(ctx, bookmark_id):
+    """``{"open": <note>}``: the note of this bookmark, made the first time (its link card, then
+    why it was suggested), so the owner reads from GlueOS and can write about it there."""
+    for row in _records(ctx, "opened"):
+        if row.data["bookmark_id"] == bookmark_id:
+            note = ctx.get_object(row.data["object_id"])
+            if note is not None and not note.get("archived_at"):
+                return {"open": note["id"]}
+    path = f"/bookmarks/{urllib.parse.quote(bookmark_id, safe='')}?includeContent=false"
+    try:
+        bookmark = _call(_karakeep(ctx), "GET", path)
+    except NotFound:
+        _act(ctx, bookmark_id, "not_interested")  # gone from Karakeep: never suggest it again
+        return {"done": "That bookmark is no longer in Karakeep"}
+    shown = _shown(bookmark)
+    url = shown.get("url")
+    if not (isinstance(url, str) and url.startswith(("http://", "https://")) and len(url) <= 2048):
+        url = f"{_base(ctx)}/dashboard/preview/{urllib.parse.quote(bookmark_id, safe='')}"
+    title = shown["title"][:300]
+    content = bookmark.get("content") if isinstance(bookmark.get("content"), dict) else {}
+    card = {"type": "link_card", "url": url, "title": title}
+    if isinstance(content.get("description"), str) and content["description"].strip():
+        card["description"] = content["description"][:1000]
+    blocks = [card]
+    why = next((p["why"] for p in _picks(ctx) if p["bookmark_id"] == bookmark_id), None)
+    if why:
+        blocks.append({"type": "markdown", "text": f"Suggested because: {why}"})
+    note = ctx.create_object("note", title=title, blocks={"version": 1, "blocks": blocks})
+    ctx.put_record("opened", {"bookmark_id": bookmark_id, "object_id": note["id"]},
+                   record_id=f"karakeep:opened:{bookmark_id}")  # fmt: skip
+    return {"open": note["id"]}
+
+
+def mark_read(ctx, bookmark_id):
+    if ctx.gate(CLASS).verdict == "deny":  # a press is the owner's say-so: only "never" stops it
+        return {"done": "Didn't mark it read: Karakeep write is turned off in Autonomy"}
+    path = f"/bookmarks/{urllib.parse.quote(bookmark_id, safe='')}"
+    try:
+        _call(_karakeep(ctx), "PATCH", path, {"archived": True})
+    except NotFound:
+        pass  # gone from Karakeep: nothing left to read
+    _act(ctx, bookmark_id, "read")
+    return {"done": "Marked as read in Karakeep"}
+
+
+def not_interested(ctx, bookmark_id):
+    _act(ctx, bookmark_id, "not_interested")
+    return {"done": "Won't suggest it again"}
 
 
 def _id(bookmark):
