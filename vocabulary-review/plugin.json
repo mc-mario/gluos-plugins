@@ -6,7 +6,9 @@
   "mode": "hybrid",
   "triggers": [
     { "type": "cron", "expr": "0 6,18 * * *" },
-    { "type": "action", "id": "find-words" }
+    { "type": "cron", "expr": "0 9,12,15,21 * * *" },
+    { "type": "action", "id": "find-words" },
+    { "type": "action", "id": "open-card", "command": false, "handler_only": true }
   ],
   "capabilities": [
     "objects:read",
@@ -14,7 +16,20 @@
     "links:write",
     "records:read",
     "records:write",
-    "pulse:write"
+    "pulse:write",
+    "surfaces:screen"
+  ],
+  "screens": [
+    {
+      "id": "words",
+      "title": "Vocabulary",
+      "label": "Words",
+      "icon": "book",
+      "sections": [
+        { "id": "today", "column": "main" },
+        { "id": "numbers", "column": "side" }
+      ]
+    }
   ],
   "max_tool_calls": 40,
   "config_schema": {

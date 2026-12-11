@@ -25,6 +25,11 @@ are read once the person takes cards off the pulse (or archives them).
 
 The cursor move is proposed with ``commit``: the runtime writes it once the model run succeeded
 (at once when there is nothing for the model), and refuses it if another run moved it first.
+
+The Words screen (PLG.47) is filled here on every run, after the cards are checked: the words that
+come back now, each with its sentence and its note, and how many words there are. A refresh cron
+(``REFRESH``) only fills the screen and never reaches the model; opening the screen runs nothing.
+A row's Open (``open-card``, a ``handler_only`` action) opens the word's card.
 """
 
 import unicodedata
@@ -39,6 +44,13 @@ DAY = 86400
 CLAIM_TTL = timedelta(hours=24)  # a claimed word with no card after this long is freed (#394)
 DEFAULTS = {"first_interval_days": 1, "max_new_words": 5, "max_cards": 60}
 LIMITS = {"first_interval_days": (1, 365), "max_new_words": (1, 20), "max_cards": (1, 200)}
+ID = "vocabulary-review"
+REFRESH = "0 9,12,15,21 * * *"  # the cron that only fills the screen (manifest's expression)
+OPEN = "open-card"
+TODAY_MAX = 50  # words on the screen (a List's most there)
+SHOW_FIRST = 6  # of which shown before Show more
+WEEKS = 8  # weeks in the new-words line
+QUOTE_MAX = 140
 
 
 def word_key(word):
@@ -128,6 +140,18 @@ def check_card(ctx, card_id, cards, state):
 
 
 def handle(ctx, trigger, payload):
+    if trigger["type"] == "action" and trigger["id"] == OPEN:
+        return open_card(ctx, payload)
+    if trigger["type"] == "cron" and trigger.get("expr") == REFRESH:
+        publish_screen(ctx)
+        return None
+    result = review(ctx)
+    publish_screen(ctx)
+    return result
+
+
+def review(ctx):
+    """Check the cards made since the cursor and pick the notes for the model (module doc)."""
     config = ctx.config
     registered = all_records(ctx, "cards")
     cards = {}  # word -> its card; newest first from query_page, so the oldest record wins
@@ -182,3 +206,116 @@ def handle(ctx, trigger, payload):
         "language": text_setting(config, "language", "any"),
         "level": text_setting(config, "level", "intermediate"),
     }
+
+
+# --- the Words screen (PLG.47) ---
+
+
+def section_id(section):
+    return f"plugin:{ID}:screen:words:{section}"
+
+
+def publish_screen(ctx):
+    """Fill the Words screen: today's words with the command, and the numbers."""
+    for section, components in screen_sections(ctx).items():
+        ctx.publish_surface("screen", components, surface_id=section_id(section))
+
+
+def screen_sections(ctx):
+    cards = {}  # card id -> its cards record, the oldest per word (as in ``handle``)
+    for record in all_records(ctx, "cards"):
+        cards[record.data["card_id"]] = record
+    due = [d for d in ctx.list_due(limit=TODAY_MAX) if d["object_id"] in cards]
+    rows = [_word_row(ctx, d) for d in due]
+    if rows:
+        listed = {"id": "list", "component": "List", "title": "Today", "items": rows}
+        if len(rows) > SHOW_FIRST + 1:
+            listed["showFirst"] = SHOW_FIRST
+    else:
+        listed = {"id": "list", "component": "Text", "variant": "caption",
+                  "text": "No words come back now."}  # fmt: skip
+    find = {"id": "find", "component": "Button", "variant": "primary", "child": "find_label",
+            "action": {"event": {"name": f"{ID}.find-words"}}}  # fmt: skip
+    today = [
+        {"id": "root", "component": "Column", "children": ["list", "acts"]},
+        listed,
+        {"id": "acts", "component": "Row", "children": ["find"]},
+        find,
+        {"id": "find_label", "component": "Text", "text": "Find new words"},
+    ]
+    return {"today": today, "numbers": _numbers(ctx, list(cards.values()))}
+
+
+def _word_row(ctx, due):
+    """A word that comes back: the sentence it came from and its note, and Open for its card."""
+    found = ctx.query_records("words", target_object_id=due["object_id"], limit=1)
+    row = {"title": due["title"] or "A word"}
+    if found:
+        sentence = " ".join(found[0].data["sentence"].split())
+        if len(sentence) > QUOTE_MAX:
+            sentence = sentence[: QUOTE_MAX - 1].rstrip() + "…"
+        source = ctx.get_object(found[0].data["source_id"])
+        where = _label(source) if source and not source.get("archived_at") else None
+        row["caption"] = f"“{sentence}”" + (f" · {where}" if where else "")
+    event = {"name": f"{ID}.{OPEN}", "context": {"id": due["object_id"]}}
+    return {**row, "action": {"label": "Open", "action": {"event": event}}}
+
+
+def _label(note):
+    title = note.get("title")
+    if isinstance(title, str) and title.strip():
+        return title.strip()[:80]
+    blocks = note.get("blocks", {}).get("blocks") if isinstance(note.get("blocks"), dict) else None
+    for block in blocks or []:
+        if isinstance(block, dict) and isinstance(block.get("text"), str):
+            for line in block["text"].splitlines():
+                text = line.lstrip("#>-*0123456789. ").strip()
+                if text:
+                    return text[:80]
+    return None
+
+
+def _numbers(ctx, cards):
+    """How many words there are, how many came this month, and new words per week (8 weeks)."""
+    tz = ctx.policy.timezone
+    today = ctx.at.astimezone(tz).date()
+    monday = today - timedelta(days=today.weekday())
+    weeks = [monday - timedelta(weeks=n) for n in range(WEEKS - 1, -1, -1)]
+    per_week = [0] * WEEKS
+    this_month = 0
+    for record in cards:  # a cards record is written once, when its word's card is registered
+        day = datetime.fromisoformat(record.updated_at).astimezone(tz).date()
+        this_month += (day.year, day.month) == (today.year, today.month)
+        n = (day - weeks[0]).days // 7
+        if 0 <= n < WEEKS:
+            per_week[n] += 1
+    language = text_setting(ctx.config, "language", "")
+    level = text_setting(ctx.config, "level", "")
+    words = {"id": "words", "component": "Stat", "label": "Words", "value": str(len(cards))}
+    if language:
+        words["caption"] = f"{language}, {level}" if level else language
+    month = {"id": "month", "component": "Stat", "label": "New this month",
+             "value": str(this_month)}  # fmt: skip
+    line = {"id": "line", "component": "Chart", "kind": "sparkline",
+            "title": "New words per week", "labels": [_short(w) for w in weeks],
+            "series": [{"label": "New words", "values": per_week}]}  # fmt: skip
+    return [
+        {"id": "root", "component": "Column", "children": ["stats", "line"]},
+        {"id": "stats", "component": "Row", "children": ["words", "month"]},
+        words,
+        month,
+        line,
+    ]
+
+
+def _short(day):
+    return f"{day.day} {day:%b}"
+
+
+def open_card(ctx, payload):
+    """A row's Open: ``{"open": <id>}`` for a card that is still there."""
+    object_id = payload.get("id") if isinstance(payload, dict) else None
+    found = ctx.get_object(object_id) if isinstance(object_id, str) and object_id else None
+    if found is None or found.get("archived_at"):
+        return {"done": "That card is no longer here"}
+    return {"open": found["id"]}
