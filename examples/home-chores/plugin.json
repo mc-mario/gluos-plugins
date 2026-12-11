@@ -1,0 +1,47 @@
+{
+  "id": "home-chores",
+  "name": "Home chores",
+  "version": "0.1.0",
+  "description": "A Room field for your notes and an Around the house list that gathers every note with a room, grouped by room. The Add a chore command makes a note to fill in.",
+  "mode": "deterministic",
+  "triggers": [{ "type": "action", "id": "add-chore" }],
+  "capabilities": ["objects:create"],
+  "fields": [
+    {
+      "name": "room",
+      "kind": "choice",
+      "options": [
+        { "name": "Kitchen", "color": "1" },
+        { "name": "Bathroom", "color": "2" },
+        { "name": "Living room", "color": "3" },
+        { "name": "Garden", "color": "4" }
+      ]
+    }
+  ],
+  "lists": [
+    {
+      "id": "around-the-house",
+      "title": "Around the house",
+      "definition": {
+        "source": "notes",
+        "where": { "match": "all", "conditions": [{ "field": "room", "op": "is_not_empty" }] },
+        "views": [
+          {
+            "name": "By room",
+            "layout": "rows",
+            "sort": [{ "field": "$updated", "direction": "desc" }],
+            "group": "room",
+            "fields": [{ "field": "room" }]
+          },
+          {
+            "name": "Table",
+            "layout": "table",
+            "sort": [{ "field": "$title", "direction": "asc" }],
+            "fields": [{ "field": "room" }]
+          }
+        ]
+      }
+    }
+  ],
+  "entry": { "handler": "handler.py" }
+}
