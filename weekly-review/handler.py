@@ -19,27 +19,43 @@ owner's own words, saves the note and asks one or two questions about how the we
 
 The card's button is a ``handler_only`` action, answered here at once: *Skip the questions* stops
 the questions from the next review on, *Ask me again next week* brings them back (``settings``).
+
+The Week screen (PLG.47) is filled here too, section by section, on every run: the Sunday cron,
+*Write this week*, either button, and a refresh cron a few times a day (``REFRESH``: it only
+fills the screen, so it never reaches the model). Opening the screen runs nothing. Its rows open
+their note through ``open-note``, another ``handler_only`` action.
 """
 
-from datetime import UTC, datetime, time, timedelta
+from datetime import UTC, date, datetime, time, timedelta
 
 ID = "weekly-review"
 WRITE = "write-this-week"
-SKIP, ASK = "skip-questions", "ask-again"
+SKIP, ASK, OPEN = "skip-questions", "ask-again", "open-note"
+REFRESH = "0 8,12,16,20 * * *"  # the cron that only fills the screen (manifest's expression)
 SETTINGS = f"{ID}:settings"
 NOTES_MAX = 30  # first lines of the week's notes the prompt reads
 LINE_MAX = 160
 OPEN_MAX = 8  # rows of the card's List (the catalog's most)
 DUE_MAX = 6  # of which, at most, things coming back
+SCREEN_DUE = 20  # things coming back on the screen
+PAST_MAX = 8  # past weeks on the screen
 PAGE = 200
 DAY_NAMES = ("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
 KINDS = (("written", "Written"), ("voice", "Voice"), ("photo", "Photos"))
 
 
 def handle(ctx, trigger, payload):
+    if trigger["type"] == "action" and trigger["id"] == OPEN:
+        return open_note(ctx, payload)
     if trigger["type"] == "action" and trigger["id"] in (SKIP, ASK):
-        return set_asking(ctx, ask=trigger["id"] == ASK)
-    return gather(ctx, asked_by_owner=trigger["type"] == "action")
+        done = set_asking(ctx, ask=trigger["id"] == ASK)
+        publish_screen(ctx, this_week(ctx))
+        return done
+    week = this_week(ctx)
+    publish_screen(ctx, week)
+    if trigger["type"] == "cron" and trigger.get("expr") == REFRESH:
+        return None
+    return gather(ctx, asked_by_owner=trigger["type"] == "action", week=week)
 
 
 def week_of(moment, tz):
@@ -49,9 +65,8 @@ def week_of(moment, tz):
     return f"{year}-W{week:02d}", local.date() - timedelta(days=weekday - 1)
 
 
-def gather(ctx, asked_by_owner=False):
-    """What ``prompt.md`` writes from, or ``None`` (no model run) for a scheduled run on a week
-    with nothing in it at all."""
+def this_week(ctx):
+    """The week so far, counted in the owner's time zone: what the review and the screen show."""
     tz = ctx.policy.timezone
     key, monday = week_of(ctx.at, tz)
     today = ctx.at.astimezone(tz).date()
@@ -67,17 +82,28 @@ def gather(ctx, asked_by_owner=False):
         if len(notes) < NOTES_MAX:
             notes.append({"id": row["id"], "day": DAY_NAMES[day.weekday()],
                           "first_line": _first_line(row)})  # fmt: skip
-    due = ctx.list_due(limit=DUE_MAX)
+    due = [(d, _local_day(d, tz)) for d in ctx.list_due(limit=SCREEN_DUE)]
     asked = ctx.list_questions(start)
     waiting = [q for q in asked if q["status"] == "pending" and q["asked_by"] != f"plugin:{ID}"]
+    return {"key": key, "monday": monday, "today": today, "days": days, "counts": counts,
+            "notes": notes, "due": due, "asked": asked, "waiting": waiting}  # fmt: skip
+
+
+def gather(ctx, asked_by_owner=False, week=None):
+    """What ``prompt.md`` writes from, or ``None`` (no model run) for a scheduled run on a week
+    with nothing in it at all."""
+    week = week or this_week(ctx)
+    key, monday, today, days = week["key"], week["monday"], week["today"], week["days"]
+    counts, notes, waiting, asked = week["counts"], week["notes"], week["waiting"], week["asked"]
+    due = week["due"][:DUE_MAX]
     answered = sum(q["status"] == "answered" for q in asked)
     let_go = sum(q["status"] == "unanswered" for q in asked)
     captured = sum(sum(v) for v in counts.values())
     if not asked_by_owner and not (captured or due or asked):
         return None
     ask = _asking(ctx)
-    week = _week_record(ctx, key)
-    note = ctx.get_object(week["note_id"]) if week else None
+    record = _week_record(ctx, key)
+    note = ctx.get_object(record["note_id"]) if record else None
     if note is not None and note.get("archived_at"):
         note = None
     result = {
@@ -89,15 +115,14 @@ def gather(ctx, asked_by_owner=False):
         "notes": notes,
         "still_open": {
             "coming_back": [
-                {"title": d["title"] or "A note", "since": _local_day(d, tz).isoformat()}
-                for d in due
+                {"title": d["title"] or "A note", "since": day.isoformat()} for d, day in due
             ],
             "waiting_questions": [q["question"] for q in waiting],
         },
         "questions": {"answered": answered, "let_go": let_go},
-        "card": card(days, counts, [(d, _local_day(d, tz)) for d in due], waiting, ask),
+        "card": card(days, counts, due, waiting, ask),
         "record_id": f"{ID}:week:{key}",
-        "ask": ask and not (week and week.get("asked")),
+        "ask": ask and not (record and record.get("asked")),
     }
     if note is not None:
         blocks = note["blocks"].get("blocks", []) if isinstance(note["blocks"], dict) else []
@@ -211,3 +236,122 @@ def set_asking(ctx, *, ask):
     if ask:
         return {"done": "Your next weekly review will ask you again"}
     return {"done": "Your weekly reviews won't ask questions; the button brings them back"}
+
+
+# --- the Week screen (PLG.47) ---
+
+
+def section_id(section):
+    return f"plugin:{ID}:screen:week:{section}"
+
+
+def publish_screen(ctx, week):
+    """Fill the Week screen's four sections from ``week`` (:func:`this_week`)."""
+    for section, components in screen_sections(ctx, week).items():
+        ctx.publish_surface("screen", components, surface_id=section_id(section))
+
+
+def screen_sections(ctx, week):
+    """``{section: components}``: the week's captures with the commands, what is still open, the
+    week's numbers and the past weeks' reviews. A section with nothing to show is empty, so the
+    screen leaves it out."""
+    monday, counts, asked = week["monday"], week["counts"], week["asked"]
+    full = [monday + timedelta(days=n) for n in range(7)]  # the whole week, the rest still empty
+    pad = 7 - len(week["days"])
+    series = [{"label": name, "values": counts[kind] + [0] * pad}
+              for kind, name in KINDS if any(counts[kind])]  # fmt: skip
+    per_day = [sum(counts[kind][n] for kind, _ in KINDS) for n in range(len(week["days"]))]
+    captured = sum(per_day)
+    chart = {"id": "chart", "component": "Chart", "kind": "bar", "title": "What you captured",
+             "caption": _captured_caption(captured, per_day, week["days"]),
+             "labels": [DAY_NAMES[d.weekday()] for d in full],
+             "series": series or [{"label": "Captured", "values": [0] * 7}]}  # fmt: skip
+    ask = _asking(ctx)
+    action, label = (SKIP, "Skip the questions") if ask else (ASK, "Ask me again next week")
+    days = [
+        {"id": "root", "component": "Column", "children": ["chart", "acts"]},
+        chart,
+        {"id": "acts", "component": "Row", "children": ["write", "ask"]},
+        *_button("write", WRITE, "Write this week", "primary"),
+        *_button("ask", action, label, "default"),
+    ]
+    rows = [{"title": q["question"], "caption": "Waiting for your answer",
+             **_open_row(q.get("object_id"))} for q in week["waiting"]]  # fmt: skip
+    rows += [{"title": d["title"] or "A note", "caption": _due_caption(day, week["today"]),
+              **_open_row(d["object_id"])} for d, day in week["due"]]  # fmt: skip
+    still = {"id": "list", "component": "List", "title": "Still open", "items": rows[:50]}
+    stats = [{"id": "captures", "component": "Stat", "label": "Captures", "value": str(captured)}]
+    if asked:
+        answered = sum(q["status"] == "answered" for q in asked)
+        stats.append({"id": "answered", "component": "Stat", "label": "Questions answered",
+                      "value": f"{answered} of {len(asked)}"})  # fmt: skip
+    numbers = [{"id": "root", "component": "Row", "children": [s["id"] for s in stats]}, *stats]
+    past = _past_weeks(ctx, week["key"])
+    earlier = {"id": "list", "component": "List", "title": "Past weeks", "items": past}
+    return {
+        "days": days,
+        "open": _lone(still if rows else None),
+        "numbers": numbers,
+        "past": _lone(earlier if past else None),
+    }
+
+
+def _lone(component):
+    """A section holding ``component``, or an empty one (left out of the screen) for ``None``."""
+    if component is None:
+        return [{"id": "root", "component": "Column", "children": []}]
+    return [{"id": "root", "component": "Column", "children": [component["id"]]}, component]
+
+
+def _button(component_id, action, label, variant):
+    """A Button and its Text label."""
+    event = {"event": {"name": f"{ID}.{action}"}}
+    button = {"id": component_id, "component": "Button", "variant": variant,
+              "child": f"{component_id}_label", "action": event}  # fmt: skip
+    return [button, {"id": f"{component_id}_label", "component": "Text", "text": label}]
+
+
+def _open_row(object_id):
+    if not isinstance(object_id, str) or not object_id:
+        return {}
+    event = {"name": f"{ID}.{OPEN}", "context": {"id": object_id}}
+    return {"action": {"label": "Open", "action": {"event": event}}}
+
+
+def _captured_caption(captured, per_day, days):
+    if not captured:
+        return "Nothing captured yet this week"
+    words = "1 capture so far" if captured == 1 else f"{captured} captures so far"
+    most = max(per_day)
+    if per_day.count(most) == 1 and len(days) > 1:
+        words += f" · most on {days[per_day.index(most)]:%A}"
+    return words
+
+
+def _past_weeks(ctx, key):
+    """The reviews of earlier weeks, newest first: a row each that opens its note."""
+    weeks = sorted((r.data for r in ctx.query_records("weeks", limit=50)
+                    if r.data["week"] != key), key=lambda w: w["week"], reverse=True)  # fmt: skip
+    rows = []
+    for week in weeks:
+        note = ctx.get_object(week["note_id"])
+        if note is None or note.get("archived_at"):
+            continue
+        year, number = (int(part) for part in week["week"].split("-W"))
+        first = date.fromisocalendar(year, number, 1)
+        last = first + timedelta(days=6)
+        span = (f"{first.day} to {last.day} {last:%B}" if first.month == last.month
+                else f"{first.day} {first:%B} to {last.day} {last:%B}")  # fmt: skip
+        rows.append({"title": f"Week {number}", "caption": span, **_open_row(note["id"])})
+        if len(rows) == PAST_MAX:
+            break
+    return rows
+
+
+def open_note(ctx, payload):
+    """A row's Open: ``{"open": <id>}`` for a note that is still there."""
+    object_id = payload.get("id") if isinstance(payload, dict) else None
+    found = ctx.get_object(object_id) if isinstance(object_id, str) and object_id else None
+    if found is None or found.get("archived_at"):
+        return {"done": "That note is no longer here"}
+    return {"open": found["id"]}
