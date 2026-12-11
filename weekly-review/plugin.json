@@ -1,0 +1,46 @@
+{
+  "id": "weekly-review",
+  "name": "Weekly review",
+  "version": "0.1.0",
+  "description": "Every Sunday evening, and when you ask, writes a note on your week (what you captured each day, what is still open) and asks you one or two questions about how the week felt, whose answers join that note.",
+  "mode": "hybrid",
+  "triggers": [
+    { "type": "cron", "expr": "0 18 * * 0" },
+    { "type": "action", "id": "write-this-week" },
+    { "type": "action", "id": "skip-questions", "command": false, "handler_only": true },
+    { "type": "action", "id": "ask-again", "command": false, "handler_only": true }
+  ],
+  "capabilities": [
+    "objects:read", "objects:create", "objects:write_blocks", "records:read", "records:write",
+    "nodes:propose"
+  ],
+  "collections": {
+    "weeks": {
+      "type": "object",
+      "required": ["week", "note_id"],
+      "additionalProperties": false,
+      "properties": {
+        "week": { "type": "string", "pattern": "^[0-9]{4}-W[0-9]{2}$" },
+        "note_id": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "asked": { "type": "boolean" }
+      }
+    },
+    "settings": {
+      "writer": "handler",
+      "type": "object",
+      "required": ["ask"],
+      "additionalProperties": false,
+      "properties": { "ask": { "type": "boolean" } }
+    }
+  },
+  "max_tool_calls": 15,
+  "output_schema": {
+    "type": "object",
+    "required": ["note_id", "asked"],
+    "properties": {
+      "note_id": { "type": "string", "minLength": 1, "maxLength": 64 },
+      "asked": { "type": "integer", "minimum": 0, "maximum": 2 }
+    }
+  },
+  "entry": { "handler": "handler.py", "prompt": "prompt.md" }
+}
