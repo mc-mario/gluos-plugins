@@ -2,7 +2,7 @@
   "id": "feeds",
   "name": "Feeds",
   "version": "0.1.0",
-  "description": "Keeps up to three cards of news on Home, each with a tab for every source you add: the Hacker News front page, or any RSS or Atom address. Every 30 minutes, and when you refresh a card, each source is read once and the newest 15 items show as rows with their age and site. A source that cannot be read keeps its last items and says so on its tab. No account and no assistant run.",
+  "description": "Keeps up to three cards of news on Home, each with a tab for every source you add: the Hacker News front page, Lobsters, a subreddit, or any RSS or Atom address. Every 30 minutes, and when you refresh a card, each source is read once and the newest 15 items show as rows with their age, points, comments and site. Reddit needs an app you register once at reddit.com/prefs/apps (see Settings). A source that cannot be read keeps its last items and says so on its tab. No assistant run.",
   "mode": "deterministic",
   "triggers": [
     {
@@ -35,7 +35,9 @@
         "kind": {
           "enum": [
             "hn",
-            "feed"
+            "feed",
+            "lobsters",
+            "reddit"
           ]
         },
         "address": {
@@ -104,6 +106,29 @@
           }
         }
       }
+    },
+    "token": {
+      "type": "object",
+      "required": [
+        "client_id",
+        "token",
+        "expires_at"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "client_id": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "token": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "expires_at": {
+          "type": "string",
+          "maxLength": 40
+        }
+      }
     }
   },
   "home_blocks": [
@@ -151,34 +176,40 @@
         "maxLength": 40
       },
       "card1_source1": {
-        "title": "Card 1, source 1: hn, or an optional name then a web address",
+        "title": "Card 1, source 1: hn, lobsters, lobsters:tag, r/subreddit (then new, top day or top week), or a web address",
         "type": "string",
-        "maxLength": 300
+        "maxLength": 300,
+        "description": "One of: hn; lobsters; lobsters:rust (a tag); r/python (hot), r/python new, r/python top day, r/python top week; or an optional name then a web address (RSS or Atom)."
       },
       "card1_source2": {
-        "title": "Card 1, source 2: hn, or an optional name then a web address",
+        "title": "Card 1, source 2: hn, lobsters, lobsters:tag, r/subreddit (then new, top day or top week), or a web address",
         "type": "string",
-        "maxLength": 300
+        "maxLength": 300,
+        "description": "One of: hn; lobsters; lobsters:rust (a tag); r/python (hot), r/python new, r/python top day, r/python top week; or an optional name then a web address (RSS or Atom)."
       },
       "card1_source3": {
-        "title": "Card 1, source 3: hn, or an optional name then a web address",
+        "title": "Card 1, source 3: hn, lobsters, lobsters:tag, r/subreddit (then new, top day or top week), or a web address",
         "type": "string",
-        "maxLength": 300
+        "maxLength": 300,
+        "description": "One of: hn; lobsters; lobsters:rust (a tag); r/python (hot), r/python new, r/python top day, r/python top week; or an optional name then a web address (RSS or Atom)."
       },
       "card1_source4": {
-        "title": "Card 1, source 4: hn, or an optional name then a web address",
+        "title": "Card 1, source 4: hn, lobsters, lobsters:tag, r/subreddit (then new, top day or top week), or a web address",
         "type": "string",
-        "maxLength": 300
+        "maxLength": 300,
+        "description": "One of: hn; lobsters; lobsters:rust (a tag); r/python (hot), r/python new, r/python top day, r/python top week; or an optional name then a web address (RSS or Atom)."
       },
       "card1_source5": {
-        "title": "Card 1, source 5: hn, or an optional name then a web address",
+        "title": "Card 1, source 5: hn, lobsters, lobsters:tag, r/subreddit (then new, top day or top week), or a web address",
         "type": "string",
-        "maxLength": 300
+        "maxLength": 300,
+        "description": "One of: hn; lobsters; lobsters:rust (a tag); r/python (hot), r/python new, r/python top day, r/python top week; or an optional name then a web address (RSS or Atom)."
       },
       "card1_source6": {
-        "title": "Card 1, source 6: hn, or an optional name then a web address",
+        "title": "Card 1, source 6: hn, lobsters, lobsters:tag, r/subreddit (then new, top day or top week), or a web address",
         "type": "string",
-        "maxLength": 300
+        "maxLength": 300,
+        "description": "One of: hn; lobsters; lobsters:rust (a tag); r/python (hot), r/python new, r/python top day, r/python top week; or an optional name then a web address (RSS or Atom)."
       },
       "card2_name": {
         "title": "Card 2: name",
@@ -186,34 +217,40 @@
         "maxLength": 40
       },
       "card2_source1": {
-        "title": "Card 2, source 1: hn, or an optional name then a web address",
+        "title": "Card 2, source 1: hn, lobsters, lobsters:tag, r/subreddit (then new, top day or top week), or a web address",
         "type": "string",
-        "maxLength": 300
+        "maxLength": 300,
+        "description": "One of: hn; lobsters; lobsters:rust (a tag); r/python (hot), r/python new, r/python top day, r/python top week; or an optional name then a web address (RSS or Atom)."
       },
       "card2_source2": {
-        "title": "Card 2, source 2: hn, or an optional name then a web address",
+        "title": "Card 2, source 2: hn, lobsters, lobsters:tag, r/subreddit (then new, top day or top week), or a web address",
         "type": "string",
-        "maxLength": 300
+        "maxLength": 300,
+        "description": "One of: hn; lobsters; lobsters:rust (a tag); r/python (hot), r/python new, r/python top day, r/python top week; or an optional name then a web address (RSS or Atom)."
       },
       "card2_source3": {
-        "title": "Card 2, source 3: hn, or an optional name then a web address",
+        "title": "Card 2, source 3: hn, lobsters, lobsters:tag, r/subreddit (then new, top day or top week), or a web address",
         "type": "string",
-        "maxLength": 300
+        "maxLength": 300,
+        "description": "One of: hn; lobsters; lobsters:rust (a tag); r/python (hot), r/python new, r/python top day, r/python top week; or an optional name then a web address (RSS or Atom)."
       },
       "card2_source4": {
-        "title": "Card 2, source 4: hn, or an optional name then a web address",
+        "title": "Card 2, source 4: hn, lobsters, lobsters:tag, r/subreddit (then new, top day or top week), or a web address",
         "type": "string",
-        "maxLength": 300
+        "maxLength": 300,
+        "description": "One of: hn; lobsters; lobsters:rust (a tag); r/python (hot), r/python new, r/python top day, r/python top week; or an optional name then a web address (RSS or Atom)."
       },
       "card2_source5": {
-        "title": "Card 2, source 5: hn, or an optional name then a web address",
+        "title": "Card 2, source 5: hn, lobsters, lobsters:tag, r/subreddit (then new, top day or top week), or a web address",
         "type": "string",
-        "maxLength": 300
+        "maxLength": 300,
+        "description": "One of: hn; lobsters; lobsters:rust (a tag); r/python (hot), r/python new, r/python top day, r/python top week; or an optional name then a web address (RSS or Atom)."
       },
       "card2_source6": {
-        "title": "Card 2, source 6: hn, or an optional name then a web address",
+        "title": "Card 2, source 6: hn, lobsters, lobsters:tag, r/subreddit (then new, top day or top week), or a web address",
         "type": "string",
-        "maxLength": 300
+        "maxLength": 300,
+        "description": "One of: hn; lobsters; lobsters:rust (a tag); r/python (hot), r/python new, r/python top day, r/python top week; or an optional name then a web address (RSS or Atom)."
       },
       "card3_name": {
         "title": "Card 3: name",
@@ -221,34 +258,56 @@
         "maxLength": 40
       },
       "card3_source1": {
-        "title": "Card 3, source 1: hn, or an optional name then a web address",
+        "title": "Card 3, source 1: hn, lobsters, lobsters:tag, r/subreddit (then new, top day or top week), or a web address",
         "type": "string",
-        "maxLength": 300
+        "maxLength": 300,
+        "description": "One of: hn; lobsters; lobsters:rust (a tag); r/python (hot), r/python new, r/python top day, r/python top week; or an optional name then a web address (RSS or Atom)."
       },
       "card3_source2": {
-        "title": "Card 3, source 2: hn, or an optional name then a web address",
+        "title": "Card 3, source 2: hn, lobsters, lobsters:tag, r/subreddit (then new, top day or top week), or a web address",
         "type": "string",
-        "maxLength": 300
+        "maxLength": 300,
+        "description": "One of: hn; lobsters; lobsters:rust (a tag); r/python (hot), r/python new, r/python top day, r/python top week; or an optional name then a web address (RSS or Atom)."
       },
       "card3_source3": {
-        "title": "Card 3, source 3: hn, or an optional name then a web address",
+        "title": "Card 3, source 3: hn, lobsters, lobsters:tag, r/subreddit (then new, top day or top week), or a web address",
         "type": "string",
-        "maxLength": 300
+        "maxLength": 300,
+        "description": "One of: hn; lobsters; lobsters:rust (a tag); r/python (hot), r/python new, r/python top day, r/python top week; or an optional name then a web address (RSS or Atom)."
       },
       "card3_source4": {
-        "title": "Card 3, source 4: hn, or an optional name then a web address",
+        "title": "Card 3, source 4: hn, lobsters, lobsters:tag, r/subreddit (then new, top day or top week), or a web address",
         "type": "string",
-        "maxLength": 300
+        "maxLength": 300,
+        "description": "One of: hn; lobsters; lobsters:rust (a tag); r/python (hot), r/python new, r/python top day, r/python top week; or an optional name then a web address (RSS or Atom)."
       },
       "card3_source5": {
-        "title": "Card 3, source 5: hn, or an optional name then a web address",
+        "title": "Card 3, source 5: hn, lobsters, lobsters:tag, r/subreddit (then new, top day or top week), or a web address",
         "type": "string",
-        "maxLength": 300
+        "maxLength": 300,
+        "description": "One of: hn; lobsters; lobsters:rust (a tag); r/python (hot), r/python new, r/python top day, r/python top week; or an optional name then a web address (RSS or Atom)."
       },
       "card3_source6": {
-        "title": "Card 3, source 6: hn, or an optional name then a web address",
+        "title": "Card 3, source 6: hn, lobsters, lobsters:tag, r/subreddit (then new, top day or top week), or a web address",
         "type": "string",
-        "maxLength": 300
+        "maxLength": 300,
+        "description": "One of: hn; lobsters; lobsters:rust (a tag); r/python (hot), r/python new, r/python top day, r/python top week; or an optional name then a web address (RSS or Atom)."
+      },
+      "reddit_app_name": {
+        "title": "Reddit, step 1: at reddit.com/prefs/apps create an app (type script or web app); its name goes here",
+        "type": "string",
+        "maxLength": 40
+      },
+      "reddit_client_id": {
+        "title": "Reddit, step 2: the app's id, the short code under its name",
+        "type": "string",
+        "maxLength": 100
+      },
+      "reddit_client_secret": {
+        "title": "Reddit, step 3: the app's secret; it is kept, never shown again and never logged",
+        "type": "string",
+        "maxLength": 200,
+        "writeOnly": true
       }
     }
   },
