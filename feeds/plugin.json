@@ -192,7 +192,8 @@
         "wide"
       ],
       "default_size": "large",
-      "show": "relevant"
+      "show": "relevant",
+      "column": "list"
     },
     {
       "surface_id": "plugin:feeds:card-2",
@@ -203,7 +204,8 @@
         "wide"
       ],
       "default_size": "large",
-      "show": "relevant"
+      "show": "relevant",
+      "column": "list"
     },
     {
       "surface_id": "plugin:feeds:card-3",
@@ -214,7 +216,8 @@
         "wide"
       ],
       "default_size": "large",
-      "show": "relevant"
+      "show": "relevant",
+      "column": "list"
     }
   ],
   "config_schema": {
