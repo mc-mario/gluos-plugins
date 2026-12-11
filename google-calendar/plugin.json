@@ -1,0 +1,95 @@
+{
+  "id": "google-calendar",
+  "name": "Google Calendar",
+  "version": "0.1.0",
+  "description": "Lets the assistant put an event on your Google Calendar when a capture names a day and a time, list what is coming up and find an event by words. Times are read in your timezone, and one that cannot be read is reported, never guessed. Setup is in README.md in this plugin's folder.",
+  "mode": "deterministic",
+  "triggers": [
+    {
+      "type": "tool",
+      "name": "add_event",
+      "description": "Put an event on the owner's Google Calendar. Use it when the note names something to attend or do at a day and time (dinner with Ana on Friday at 21:00). start is the local wall time as YYYY-MM-DDTHH:MM, with no Z and no UTC offset (the plugin applies the owner's timezone), or a date YYYY-MM-DD for an all-day event; work the date out from today's date, never guess a missing day or time: leave the event out and say what is missing. Give end (same shape) or duration_minutes, not both; with neither it lasts one hour. summary is the event's title; location and description are only what the owner wrote, in their words. Never invent attendees or add any. The same event is not added twice. Returns {done, added, id}: done says in plain words what was done. A time that does not exist or happens twice because of a clock change is an error that says so: pass another time.",
+      "input_schema": {
+        "type": "object",
+        "required": ["summary", "start"],
+        "additionalProperties": false,
+        "properties": {
+          "summary": { "type": "string", "minLength": 1, "maxLength": 300, "description": "The event's title, short, in the owner's words" },
+          "start": { "type": "string", "maxLength": 40, "description": "Local start, YYYY-MM-DDTHH:MM without Z or offset; or YYYY-MM-DD for an all-day event" },
+          "end": { "type": "string", "maxLength": 40, "description": "Local end in the same shape as start; for an all-day event its last day (inclusive). Left out: start plus duration_minutes, or a single day" },
+          "duration_minutes": { "type": "integer", "minimum": 1, "maximum": 1440, "description": "How long it lasts, when the owner said so; default 60. Not for an all-day event" },
+          "location": { "type": "string", "minLength": 1, "maxLength": 500, "description": "Where, when the owner said so" },
+          "description": { "type": "string", "minLength": 1, "maxLength": 5000, "description": "What the owner wrote about it beyond the title, when they did" }
+        }
+      }
+    },
+    {
+      "type": "tool",
+      "name": "upcoming",
+      "read_only": true,
+      "description": "List the owner's coming events on Google Calendar, soonest first, from now. Changes nothing. Returns {done, events}: each has id, summary, when (in words, in the owner's timezone), start and end (local, YYYY-MM-DDTHH:MM, or a date for an all-day event), all_day and location when there is one.",
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "days": { "type": "integer", "minimum": 1, "maximum": 60, "default": 7, "description": "How many days ahead to look" },
+          "limit": { "type": "integer", "minimum": 1, "maximum": 50, "default": 20, "description": "How many events at most" }
+        }
+      }
+    },
+    {
+      "type": "tool",
+      "name": "find",
+      "read_only": true,
+      "description": "Find events on the owner's Google Calendar by words of their title, description or location, soonest first. Looks from today (or since) for 90 days (or days) ahead. Changes nothing. Returns {done, events}, each as upcoming gives it.",
+      "input_schema": {
+        "type": "object",
+        "required": ["query"],
+        "additionalProperties": false,
+        "properties": {
+          "query": { "type": "string", "minLength": 1, "maxLength": 200, "description": "The words to look for" },
+          "since": { "type": "string", "maxLength": 10, "description": "First day to look at, YYYY-MM-DD; today when left out" },
+          "days": { "type": "integer", "minimum": 1, "maximum": 366, "default": 90, "description": "How many days the window spans" },
+          "limit": { "type": "integer", "minimum": 1, "maximum": 30, "default": 10, "description": "How many events at most" }
+        }
+      }
+    }
+  ],
+  "capabilities": ["external:google_calendar_write"],
+  "config_schema": {
+    "type": "object",
+    "required": ["client_id", "client_secret", "refresh_token"],
+    "additionalProperties": false,
+    "properties": {
+      "client_id": {
+        "title": "OAuth client ID (Google Cloud: Credentials)",
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 500,
+        "writeOnly": true
+      },
+      "client_secret": {
+        "title": "OAuth client secret",
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 500,
+        "writeOnly": true
+      },
+      "refresh_token": {
+        "title": "Refresh token (see README.md in the plugin folder)",
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 1000,
+        "writeOnly": true
+      },
+      "calendar_id": {
+        "title": "Calendar (primary, or the calendar's ID)",
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 300,
+        "default": "primary"
+      }
+    }
+  },
+  "entry": { "handler": "handler.py" }
+}
