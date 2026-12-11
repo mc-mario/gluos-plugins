@@ -2,7 +2,7 @@
   "id": "feeds",
   "name": "Feeds",
   "version": "0.1.0",
-  "description": "Keeps up to three cards of news on Home, each with a tab for every source you add: the Hacker News front page, Lobsters, a subreddit, or any RSS or Atom address. Every 30 minutes, and when you refresh a card, each source is read once and the newest 15 items show as rows with their age, points, comments and site. Reddit needs an app you register once at reddit.com/prefs/apps (see Settings). A source that cannot be read keeps its last items and says so on its tab. Keep on a row puts it in your Karakeep when that plugin is on, with the tags you give the card, or makes a note with its link and source. No assistant run.",
+  "description": "Keeps up to three cards of news on Home, each with a tab for every source you add: the Hacker News front page, Lobsters, a subreddit, or any RSS or Atom address. Every 30 minutes, and when you refresh a card, each source is read once and the newest 15 items show as rows with their age, points, comments and site. Reddit needs an app you register once at reddit.com/prefs/apps (see Settings). A source that cannot be read keeps its last items and says so on its tab. A card may show each row's small picture when its source gives one (your browser loads it from the source's servers). Keep on a row puts it in your Karakeep when that plugin is on, with the tags you give the card, or makes a note with its link and source. No assistant run.",
   "mode": "deterministic",
   "triggers": [
     {
@@ -108,6 +108,10 @@
               "site": {
                 "type": "string",
                 "maxLength": 60
+              },
+              "image": {
+                "type": "string",
+                "maxLength": 2048
               }
             }
           }
@@ -273,6 +277,12 @@
         "type": "string",
         "maxLength": 300
       },
+      "card1_pictures": {
+        "title": "Card 1: show a small picture on rows that have one",
+        "type": "boolean",
+        "default": false,
+        "description": "Your browser loads each picture from the source's own servers, so they see that you read the feed; nothing is downloaded or kept here. Reddit and RSS or Atom feeds only."
+      },
       "card2_name": {
         "title": "Card 2: name",
         "type": "string",
@@ -329,6 +339,12 @@
         "type": "string",
         "maxLength": 300
       },
+      "card2_pictures": {
+        "title": "Card 2: show a small picture on rows that have one",
+        "type": "boolean",
+        "default": false,
+        "description": "Your browser loads each picture from the source's own servers, so they see that you read the feed; nothing is downloaded or kept here. Reddit and RSS or Atom feeds only."
+      },
       "card3_name": {
         "title": "Card 3: name",
         "type": "string",
@@ -384,6 +400,12 @@
         "title": "Card 3: Karakeep tags, separated by commas",
         "type": "string",
         "maxLength": 300
+      },
+      "card3_pictures": {
+        "title": "Card 3: show a small picture on rows that have one",
+        "type": "boolean",
+        "default": false,
+        "description": "Your browser loads each picture from the source's own servers, so they see that you read the feed; nothing is downloaded or kept here. Reddit and RSS or Atom feeds only."
       },
       "reddit_app_name": {
         "title": "Reddit, step 1: at reddit.com/prefs/apps create an app (type script or web app); its name goes here",
