@@ -37,7 +37,8 @@ NOTES_MAX = 30  # first lines of the week's notes the prompt reads
 LINE_MAX = 160
 OPEN_MAX = 8  # rows of the card's List (the catalog's most)
 DUE_MAX = 6  # of which, at most, things coming back
-SCREEN_DUE = 20  # things coming back on the screen
+SCREEN_DUE = 50  # things coming back, read for the screen
+OWN_KINDS = ("note", "canvas")  # what the screen lists of them: a plugin's cards have its own place
 PAST_MAX = 8  # past weeks on the screen
 PAGE = 200
 DAY_NAMES = ("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
@@ -278,7 +279,8 @@ def screen_sections(ctx, week):
     rows = [{"title": q["question"], "caption": "Waiting for your answer",
              **_open_row(q.get("object_id"))} for q in week["waiting"]]  # fmt: skip
     rows += [{"title": d["title"] or "A note", "caption": _due_caption(day, week["today"]),
-              **_open_row(d["object_id"])} for d, day in week["due"]]  # fmt: skip
+              **_open_row(d["object_id"])}
+             for d, day in week["due"] if d["kind"] in OWN_KINDS]  # fmt: skip
     still = {"id": "list", "component": "List", "title": "Still open", "items": rows[:50]}
     stats = [{"id": "captures", "component": "Stat", "label": "Captures", "value": str(captured)}]
     if asked:

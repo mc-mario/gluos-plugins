@@ -296,8 +296,9 @@ def _numbers(ctx, cards):
         words["caption"] = f"{language}, {level}" if level else language
     month = {"id": "month", "component": "Stat", "label": "New this month",
              "value": str(this_month)}  # fmt: skip
+    # no dates along it: the renderer's table for screen readers would widen a phone's page
     line = {"id": "line", "component": "Chart", "kind": "sparkline",
-            "title": "New words per week", "labels": [_short(w) for w in weeks],
+            "title": "New words per week", "caption": f"Last {WEEKS} weeks",
             "series": [{"label": "New words", "values": per_week}]}  # fmt: skip
     return [
         {"id": "root", "component": "Column", "children": ["stats", "line"]},
@@ -306,10 +307,6 @@ def _numbers(ctx, cards):
         month,
         line,
     ]
-
-
-def _short(day):
-    return f"{day.day} {day:%b}"
 
 
 def open_card(ctx, payload):
