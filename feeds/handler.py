@@ -1,10 +1,24 @@
-"""Hacker News and any RSS or Atom feed, as up to three cards of tabs on Home. No model calls.
+"""Hacker News, Lobsters, subreddits and any RSS or Atom feed, as up to three cards of tabs on
+Home. No model calls.
 
 Settings (flat, because the settings page draws text, number and yes/no fields only): for each
 card ``card<n>_name`` and ``card<n>_source1`` to ``card<n>_source6``. A source is ``hn`` (the
 Hacker News front page) or a web address with an optional name before it: ``Dev blog
-https://example.com/feed.xml``. A card needs two or more sources to show tabs; with one it is a
-plain list.
+https://example.com/feed.xml``. ``lobsters`` is the Lobsters front page, ``lobsters:rust`` one of
+its tags. ``r/python`` is a subreddit (hot); ``r/python new``, ``r/python top day`` and
+``r/python top week`` are its other lists (``top`` alone is ``top day``). A card needs two or more
+sources to show tabs; with one it is a plain list.
+
+Reddit is read the way its API allows a server to: an app the owner registers once (settings
+``reddit_app_name``, ``reddit_client_id`` and the write-only ``reddit_client_secret``). A token
+comes from ``/api/v1/access_token`` (client-credentials grant, HTTP basic with the id and secret)
+and is kept in the ``token`` record until it expires: handlers load afresh on every run, so a
+module-level cache would be gone before the next one, and the token (read-only, a day at most,
+the app's own) is harmless in a record where the secret would not be. A listing that answers 401
+or 403 gets one new token and one more try; then the tab says Reddit is not answering and keeps
+its rows. The secret only ever leaves in the one ``Authorization`` header of the token request,
+which is never redirected; no error, step, record or card carries it. The plugin sends its own
+name (``<app name>/1.0``) and never imitates a browser.
 
 Every 30 minutes and on ``refresh`` (every card, or one: ``{"card": "2"}``) each source is read
 once (a source two cards share is read once per run) with a timeout and a size cap. The newest
@@ -19,6 +33,7 @@ A failing source never stops the others. A run in which every source failed publ
 (each tab says why) and then raises, so the run is recorded as failed.
 """
 
+import base64
 import json
 import re
 import urllib.error
@@ -37,6 +52,15 @@ HN_COMMENTS = "https://news.ycombinator.com/item?id="
 STAY = timedelta(hours=3)
 COLOURS = ["1", "3", "4", "5", "6"]  # Hacker News is "2"; the others in this order
 ADDRESS = re.compile(r"https?://[^\s]+")
+LOBSTERS = re.compile(r"lobsters(?::([\w+.-]{1,30}))?", re.IGNORECASE)
+SUBREDDIT = re.compile(r"r/(\w{2,21})(?:\s+(hot|new|top)(?:\s+(day|week))?)?", re.IGNORECASE)
+LOBSTERS_SITE = "https://lobste.rs"
+REDDIT_API, REDDIT_TOKEN = "https://oauth.reddit.com", "https://www.reddit.com/api/v1/access_token"
+REDDIT_WEB = "https://www.reddit.com"
+TOKEN_MARGIN = timedelta(minutes=1)  # a token about to run out is asked for again
+REDDIT_NEEDS_APP = "Reddit needs an app: add its name, id and secret in this plugin's settings"
+REDDIT_SILENT = "Reddit is not answering"
+SOURCE_WORDS = "Write lobsters, lobsters:tag, or r/subreddit with hot, new, top day or top week"
 
 
 class FeedsError(Exception):
@@ -63,6 +87,9 @@ def handle(ctx, trigger, payload):
         kept = {s["id"] for c in cards for s in c["sources"]}
         for gone in stored.keys() - kept:
             ctx.delete_record("source", gone)
+        reddit = any(s["kind"] == "reddit" for c in cards for s in c["sources"])
+        if not (reddit and _app(ctx.config)):
+            ctx.delete_record("token", "reddit")  # nothing to read Reddit for: nothing kept
     for card in cards:
         shown, at = surface(ctx, card), _stamp(ctx.at + STAY)
         ctx.publish_surface(
@@ -95,9 +122,26 @@ def read_cards(config):
 def _source(text):
     if text.lower() == "hn":
         return {"kind": "hn", "address": HN_ADDRESS, "name": "Hacker News"}
+    if found := LOBSTERS.fullmatch(text):
+        tag = found.group(1)
+        path = f"/t/{urllib.parse.quote(tag, safe='+')}" if tag else "/hottest"
+        name = f"Lobsters: {found.group(1)}" if found.group(1) else "Lobsters"
+        return {"kind": "lobsters", "address": f"{LOBSTERS_SITE}{path}.json", "name": name}
+    if found := SUBREDDIT.fullmatch(text):
+        sub, sort, span = found.group(1), (found.group(2) or "hot").lower(), None
+        shown = sub
+        if sort == "top":
+            span = (found.group(3) or "day").lower()
+        elif found.group(3):
+            return {"kind": "bad", "address": "", "name": text[:40], "why": SOURCE_WORDS}
+        query = (f"t={span}&" if span else "") + "limit=25&raw_json=1"
+        name = f"r/{shown}" + ("" if sort == "hot" else f" {sort}") + (f" {span}" if span else "")
+        return {"kind": "reddit", "address": f"{REDDIT_API}/r/{sub.lower()}/{sort}.json?{query}",
+                "name": name}  # fmt: skip
     found = ADDRESS.search(text)
     if found is None or text[found.end() :].strip() or len(found.group()) > 2048:
-        return {"kind": "bad", "address": "", "name": text[:40]}  # fails on its tab, says why
+        words = SOURCE_WORDS if re.match(r"(lobsters|r/)", text, re.IGNORECASE) else None
+        return {"kind": "bad", "address": "", "name": text[:40], "why": words}
     return {"kind": "feed", "address": found.group(), "name": text[: found.start()].strip()[:80]}
 
 
@@ -113,7 +157,7 @@ def _refresh(ctx, source, stored, live):
         key = (source["kind"], source["address"])
         if key not in live:
             try:
-                live[key] = _read(source)
+                live[key] = _read(ctx, source, live)
             except SourceError as error:
                 live[key] = error
         if isinstance(live[key], SourceError):
@@ -136,23 +180,44 @@ def _refresh(ctx, source, stored, live):
     return failed
 
 
-def _read(source):
+def _read(ctx, source, live):
     """``(items, feed title)``; raises :class:`SourceError`."""
-    if source["kind"] == "bad":
-        raise SourceError("Write hn, or a web address that starts with http:// or https://")
+    kind = source["kind"]
+    if kind == "bad":
+        raise SourceError(
+            source.get("why") or "Write hn, or a web address that starts with http:// or https://"
+        )
+    if kind == "reddit":
+        return _reddit(ctx, source, live), None
     body = _get(source["address"])
-    if source["kind"] == "hn":
+    if kind == "hn":
         return _hacker_news(body), None
+    if kind == "lobsters":
+        return _lobsters(body), None
     return _feed(body, source["address"])
 
 
-def _get(address):
-    request = urllib.request.Request(address, headers={"User-Agent": USER_AGENT, "Accept": "*/*"})
+class Refused(SourceError):
+    """The answer was HTTP 401 or 403."""
+
+
+def _get(address, headers=None, data=None, follow=True):
+    """The body of ``address`` (a POST when ``data`` is given). ``follow=False`` refuses to be
+    redirected: a request that carries a password never goes anywhere it was not sent."""
+    request = urllib.request.Request(
+        address, data=data, headers={"User-Agent": USER_AGENT, "Accept": "*/*", **(headers or {})}
+    )
     try:
-        with urllib.request.urlopen(request, timeout=TIMEOUT_SECONDS) as response:
+        if follow:
+            response = urllib.request.urlopen(request, timeout=TIMEOUT_SECONDS)
+        else:
+            response = urllib.request.build_opener(_Stay).open(request, timeout=TIMEOUT_SECONDS)
+        with response:
             body = response.read(MAX_BYTES + 1)
     except urllib.error.HTTPError as error:
-        raise SourceError(f"Answered HTTP {error.code}") from None
+        raise (Refused if error.code in (401, 403) else SourceError)(
+            f"Answered HTTP {error.code}"
+        ) from None
     except TimeoutError:
         raise SourceError("Took too long to answer") from None
     except (urllib.error.URLError, OSError) as error:
@@ -162,6 +227,148 @@ def _get(address):
     if len(body) > MAX_BYTES:
         raise SourceError("Its answer is too large")
     return body
+
+
+class _Stay(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *args, **kwargs):
+        return None  # the 3xx then reaches _get as an HTTPError
+
+
+# --- Reddit: an app the owner registered, a token, oauth.reddit.com ---
+
+
+def _reddit(ctx, source, live):
+    app = _app(ctx.config)
+    if app is None:
+        raise SourceError(REDDIT_NEEDS_APP)
+    token, fresh = _token(ctx, app, live)
+    for again in (False, True):
+        try:
+            body = _get(source["address"], {"Authorization": f"Bearer {token}",
+                                            "User-Agent": app["agent"]}, follow=False)  # fmt: skip
+            break
+        except Refused:
+            if again or fresh:  # a token asked for in this run was refused: Reddit says no
+                raise SourceError(REDDIT_SILENT) from None
+            token, fresh = _token(ctx, app, live, renew=True)
+    return _posts(body)
+
+
+def _app(config):
+    """``{id, secret, agent}`` of the owner's Reddit app, or ``None`` while one is not set."""
+    got = [config.get(k) for k in ("reddit_app_name", "reddit_client_id", "reddit_client_secret")]
+    if not all(isinstance(v, str) and v.strip() for v in got):
+        return None
+    name = re.sub(r"[^\w .-]", "", got[0]).strip()[:40]  # what a header may carry
+    if not name:
+        return None
+    return {"id": got[1].strip(), "secret": got[2].strip(), "agent": f"{name}/1.0"}
+
+
+def _token(ctx, app, live, renew=False):
+    """``(token, asked for in this run)``: the kept one while it lasts, else a new one."""
+    key = ("token", app["id"])
+    if key in live and not (renew and not live[key][1]):
+        return live[key]
+    kept = next((r.data for r in ctx.query_records("token", limit=5) if r.id == "reddit"), None)
+    if (
+        kept
+        and not renew
+        and kept["client_id"] == app["id"]
+        and _until(kept["expires_at"]) > ctx.at
+    ):
+        live[key] = (kept["token"], False)
+        return live[key]
+    login = base64.b64encode(f"{app['id']}:{app['secret']}".encode()).decode()
+    try:
+        body = _get(REDDIT_TOKEN, {"Authorization": f"Basic {login}", "User-Agent": app["agent"],
+                                   "Content-Type": "application/x-www-form-urlencoded"},
+                    b"grant_type=client_credentials", follow=False)  # fmt: skip
+        answer = json.loads(body)
+    except Refused:
+        raise SourceError("Reddit did not accept the app's id and secret") from None
+    except (SourceError, ValueError):
+        raise SourceError(REDDIT_SILENT) from None
+    token = answer.get("access_token") if isinstance(answer, dict) else None
+    lasts = answer.get("expires_in") if isinstance(answer, dict) else None
+    if not isinstance(token, str) or not token or len(token) > 500:
+        raise SourceError(REDDIT_SILENT)
+    lasts = lasts if isinstance(lasts, int) and not isinstance(lasts, bool) and lasts > 0 else 3600
+    expires = _stamp(ctx.at + timedelta(seconds=lasts) - TOKEN_MARGIN)
+    ctx.put_record(
+        "token", {"client_id": app["id"], "token": token, "expires_at": expires}, record_id="reddit"
+    )
+    live[key] = (token, True)
+    return live[key]
+
+
+def _until(stamp):
+    return datetime.fromisoformat(stamp.replace("Z", "+00:00"))
+
+
+def _posts(body):
+    try:
+        children = json.loads(body)["data"]["children"]
+    except (ValueError, KeyError, TypeError):
+        children = None
+    if not isinstance(children, list):
+        raise SourceError("Did not answer with a list of posts")
+    items = []
+    for child in children:
+        post = child.get("data") if isinstance(child, dict) else None
+        if not isinstance(post, dict) or post.get("stickied") or not _text(post.get("title")):
+            continue
+        permalink = post.get("permalink")
+        comments = (
+            REDDIT_WEB + permalink
+            if isinstance(permalink, str) and (permalink.startswith("/r/"))
+            else None
+        )
+        comments = _web(comments)
+        address = _web(post.get("url")) or comments
+        if address is None:
+            continue
+        domain = _text(post.get("domain"))
+        item = {"title": _text(post["title"])[:300], "address": address,
+                "site": ("r/" + _text(post.get("subreddit")) if domain.startswith("self.")
+                         else domain or _host(address))[:60]}  # fmt: skip
+        if comments:
+            item["comments_address"] = comments
+        for key, field in (("published", "created_utc"), ("points", "score"),
+                           ("comments", "num_comments")):  # fmt: skip
+            value = post.get(field)
+            if isinstance(value, int | float) and not isinstance(value, bool):
+                item[key] = max(int(value), 0)
+        items.append(item)
+    return items[:ITEMS]
+
+
+def _lobsters(body):
+    try:
+        stories = json.loads(body)
+    except ValueError:
+        stories = None
+    if not isinstance(stories, list):
+        raise SourceError("Did not answer with a list of stories")
+    items = []
+    for story in stories:
+        if not isinstance(story, dict) or not _text(story.get("title")):
+            continue
+        comments = _web(story.get("comments_url"))
+        address = _web(story.get("url")) or comments
+        if address is None:
+            continue
+        item = {"title": _text(story["title"])[:300], "address": address,
+                "site": _host(address)[:60]}  # fmt: skip
+        if comments:
+            item["comments_address"] = comments
+        if (stamp := _date(story.get("created_at"))) is not None:
+            item["published"] = stamp
+        for key, field in (("points", "score"), ("comments", "comment_count")):
+            if isinstance(story.get(field), int) and not isinstance(story[field], bool):
+                item[key] = max(story[field], 0)
+        items.append(item)
+    return items[:ITEMS]
 
 
 def _hacker_news(body):
