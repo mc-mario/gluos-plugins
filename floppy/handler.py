@@ -1,5 +1,6 @@
-"""Three assistant tools on the owner's Floppy: ``lookup`` says whether a title is in the history,
-``recent`` lists what was finished lately, ``record`` marks one as completed. No model calls.
+"""Four assistant tools on the owner's Floppy: ``lookup`` says whether a title is in the history,
+``recent`` lists what was finished lately, ``record`` marks one as completed and ``plan`` puts one
+on the list of what to watch or play (FOL.6). No model calls.
 
 Floppy (a Yamtrack fork) documents its API at ``<base_url>/api/openapi.yaml``:
 
@@ -17,16 +18,22 @@ Floppy (a Yamtrack fork) documents its API at ``<base_url>/api/openapi.yaml``:
 - ``GET /api/v1/info/`` names the server's timezone. Floppy stores a day as that zone's midnight
   and answers in UTC, so every date is read back in that zone (UTC when it names none).
 - ``POST /api/v1/media/<media_type>/`` (``watchlist:write``) adds one consumption with ``status``
-  3, ``score`` and ``end_date``. The ``Idempotency-Key`` is the body's hash, which covers a capture
-  tried again within Floppy's 24 hours.
+  3, ``score`` and ``end_date`` (``record``), or ``status`` 0 (``plan``). The ``Idempotency-Key``
+  is the body's hash, which covers a capture tried again within Floppy's 24 hours.
+- ``PATCH /api/v1/media/<media_type>/<source>/<media_id>/history/<consumption_id>/``
+  (``updateMediaConsumption``) changes one exact entry: ``record`` on a planned title marks that
+  same entry completed, with its ``score`` and ``end_date``, rather than adding a second.
 
 ``record`` reads the state first. A title already completed is not recorded again, and ``done``
 says so. A completion Floppy holds without an ``end_date`` may be the same viewing, so it always
 counts as one; with dated completions only, a capture on a day none of them ended on is a rewatch.
 
-Only ``record`` changes anything, so only it asks ``ctx.gate`` for ``floppy_record``, before any
-request; the two reads work whatever that class is set to. A failure only the owner can fix
-(address, token, Floppy down) raises, without the token in its words.
+``plan`` adds nothing for a title Floppy already holds as planned, in progress or completed, and
+``done`` says what it holds.
+
+Only ``record`` and ``plan`` change anything, so only they ask ``ctx.gate`` for ``floppy_record``,
+before any request; the two reads work whatever that class is set to. A failure only the owner
+can fix (address, token, Floppy down) raises, without the token in its words.
 """
 
 import hashlib
@@ -41,7 +48,7 @@ from zoneinfo import ZoneInfo
 CLASS = "floppy_record"
 MEDIA = {"film": "movie", "series": "tv", "game": "game"}
 STATUS = {0: "planning", 1: "in progress", 2: "paused", 3: "completed", 4: "dropped"}
-COMPLETED = 3
+PLANNING, IN_PROGRESS, COMPLETED = 0, 1, 3
 READS = ("lookup", "recent")  # anything else changes Floppy, so it asks the gate first
 RECENT_DEFAULT = 10
 TIMEOUT_SECONDS = 10
@@ -58,8 +65,12 @@ def handle(ctx, trigger, payload):
         verdict = ctx.gate(CLASS).verdict
         if verdict != "allow":
             why = "is turned off" if verdict == "deny" else "asks first"
-            return {"done": f"Didn't record {payload['title']} in Floppy: Floppy record {why} in"
-                            " Autonomy", "recorded": False}  # fmt: skip
+            said = f"Floppy record {why} in Autonomy"
+            if tool == "plan":
+                return {"done": f"Didn't add {payload['title']} to your Floppy list: {said}",
+                        "planned": False}  # fmt: skip
+            return {"done": f"Didn't record {payload['title']} in Floppy: {said}",
+                    "recorded": False}  # fmt: skip
     floppy = (ctx.config["base_url"].rstrip("/"), ctx.config["token"])
     if tool == "recent":
         return recent(floppy, payload)
@@ -67,7 +78,8 @@ def handle(ctx, trigger, payload):
     query = urllib.parse.urlencode({"search": title, "limit": 20})
     found = _call(floppy, "GET", f"/api/v1/search/{media_type}/?{query}")
     matches = _matches(found, title, payload.get("year"))
-    return (lookup if tool == "lookup" else record)(floppy, payload, media_type, matches)
+    act = {"lookup": lookup, "plan": plan}.get(tool, record)
+    return act(floppy, payload, media_type, matches)
 
 
 def record(floppy, payload, media_type, matches):
@@ -75,7 +87,8 @@ def record(floppy, payload, media_type, matches):
         return {"done": f"Didn't record {payload['title']} in Floppy: {_unmatched(matches)}",
                 "recorded": False}  # fmt: skip
     (match,) = matches
-    seen = [c for c in _consumptions(floppy, media_type, match) if _completed(c)]
+    consumptions = _consumptions(floppy, media_type, match)
+    seen = [c for c in consumptions if _completed(c)]
     if seen:
         zone = _zone(floppy)
         days = [_day(c.get("end_date"), zone) for c in sorted(seen, key=_ended)]
@@ -90,9 +103,38 @@ def record(floppy, payload, media_type, matches):
         body["score"] = payload["rating"]
     if "date" in payload:
         body["end_date"] = payload["date"]
-    _call(floppy, "POST", f"/api/v1/media/{media_type}/", body)
+    planned = [c for c in consumptions if c.get("status") == PLANNING and _id(c) is not None]
+    if planned:  # it was on the list: that same entry is now completed
+        entry = urllib.parse.quote(str(_id(planned[-1])), safe="")
+        changes = {k: v for k, v in body.items() if k not in ("source", "media_id")}
+        _call(floppy, "PATCH", f"{_title_path(media_type, match)}/history/{entry}/", changes)
+    else:
+        _call(floppy, "POST", f"/api/v1/media/{media_type}/", body)
     return {"done": f"Marked {_named(match)} as {_finished(payload['kind'])} in Floppy",
             "recorded": True}  # fmt: skip
+
+
+def plan(floppy, payload, media_type, matches):
+    """``{done, planned}``: the title on the owner's list of what to watch or play (status 0),
+    unless Floppy already holds it as planned, in progress or completed."""
+    if len(matches) != 1:
+        return {"done": f"Didn't add {payload['title']} to your Floppy list:"
+                        f" {_unmatched(matches)}", "planned": False}  # fmt: skip
+    (match,) = matches
+    held = _consumptions(floppy, media_type, match)
+    if any(_completed(c) for c in held):
+        said = f"already marked as {_finished(payload['kind'])}"
+    elif any(c.get("status") == IN_PROGRESS for c in held):
+        said = "already in progress"
+    elif any(c.get("status") == PLANNING for c in held):
+        said = "already on your list"
+    else:
+        body = {"source": match["source"], "media_id": match["media_id"], "status": PLANNING}
+        _call(floppy, "POST", f"/api/v1/media/{media_type}/", body)
+        what = "play" if payload["kind"] == "game" else "watch"
+        return {"done": f"Added {_named(match)} to your Floppy list of what to {what}",
+                "planned": True}  # fmt: skip
+    return {"done": f"{_named(match)} is {said} in Floppy", "planned": False}
 
 
 def lookup(floppy, payload, media_type, matches):
@@ -166,10 +208,19 @@ def recent(floppy, payload):
     return {"done": f"Read the last {count} finished in Floppy{since}", "items": items}
 
 
-def _consumptions(floppy, media_type, match):
+def _title_path(media_type, match):
     source = urllib.parse.quote(match["source"], safe="")
     media_id = urllib.parse.quote(str(match["media_id"]), safe="")
-    state = _call(floppy, "GET", f"/api/v1/media/{media_type}/{source}/{media_id}/state/")
+    return f"/api/v1/media/{media_type}/{source}/{media_id}"
+
+
+def _id(consumption):
+    found = consumption.get("consumption_id")
+    return found if isinstance(found, int) and not isinstance(found, bool) else None
+
+
+def _consumptions(floppy, media_type, match):
+    state = _call(floppy, "GET", f"{_title_path(media_type, match)}/state/")
     consumptions = state.get("consumptions") if isinstance(state, dict) else None
     if not isinstance(consumptions, list):
         raise FloppyError("Floppy answered a title's history with something unexpected")

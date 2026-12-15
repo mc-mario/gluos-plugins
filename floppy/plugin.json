@@ -1,14 +1,14 @@
 {
   "id": "floppy",
   "name": "Floppy",
-  "version": "0.2.1",
-  "description": "Lets the assistant look a film, a series or a game up in your Floppy history, list what you finished lately, and mark one as watched or played, with a rating and a date. A title Floppy cannot match is reported, never guessed.",
+  "version": "0.3.0",
+  "description": "Lets the assistant look a film, a series or a game up in your Floppy history, list what you finished lately, mark one as watched or played, with a rating and a date, and put one on your list of what to watch or play. A title Floppy cannot match is reported, never guessed.",
   "mode": "deterministic",
   "triggers": [
     {
       "type": "tool",
       "name": "record",
-      "description": "Mark a film, series or game as watched or played (completed) in the owner's Floppy. Records only when exactly one Floppy title matches; otherwise says so, and a year can narrow it. A title already marked as completed is not recorded twice: only a date it was not completed on records it again (a rewatch). Returns {done, recorded}: done says in plain words what happened.",
+      "description": "Mark a film, series or game as watched or played (completed) in the owner's Floppy. Records only when exactly one Floppy title matches; otherwise says so, and a year can narrow it. A title already marked as completed is not recorded twice: only a date it was not completed on records it again (a rewatch). A title on the owner's list (planned) becomes that same entry, completed. Returns {done, recorded}: done says in plain words what happened.",
       "input_schema": {
         "type": "object",
         "required": ["kind", "title"],
@@ -19,6 +19,21 @@
           "year": { "type": "integer", "minimum": 1870, "maximum": 2100, "description": "Release year, when the owner gave it" },
           "rating": { "type": "number", "minimum": 0, "maximum": 10, "multipleOf": 0.5, "description": "Floppy's 0 to 10 scale; a 5 out of 5 is 10" },
           "date": { "type": "string", "format": "date", "pattern": "^\\d{4}-\\d{2}-\\d{2}$", "description": "When it was finished, YYYY-MM-DD" }
+        }
+      }
+    },
+    {
+      "type": "tool",
+      "name": "plan",
+      "description": "Put a film, series or game on the owner's list of what to watch or play in their Floppy (planned). For when the owner says they want to watch, read or play something, not that they did: that is record. Adds only when exactly one Floppy title matches; otherwise says so, and a year can narrow it. A title Floppy already holds as planned, in progress or completed is not added again: done says what it holds. Returns {done, planned}: done says in plain words what happened.",
+      "input_schema": {
+        "type": "object",
+        "required": ["kind", "title"],
+        "additionalProperties": false,
+        "properties": {
+          "kind": { "type": "string", "enum": ["film", "series", "game"] },
+          "title": { "type": "string", "minLength": 1, "maxLength": 200, "description": "The title as the owner wrote it" },
+          "year": { "type": "integer", "minimum": 1870, "maximum": 2100, "description": "Release year, when the owner gave it" }
         }
       }
     },
