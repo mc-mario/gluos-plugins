@@ -276,37 +276,37 @@ def _label(note):
 
 
 def _numbers(ctx, cards):
-    """How many words there are, how many came this month, and new words per week (8 weeks)."""
+    """The words that came this month against last month, and new words per week (8 weeks). A
+    figure says how it compares with itself or is left out (docs/UI_GUIDELINES.md §2.11): the total
+    only grows, so it is not shown, and a line of zeros is not drawn."""
     tz = ctx.policy.timezone
     today = ctx.at.astimezone(tz).date()
     monday = today - timedelta(days=today.weekday())
     weeks = [monday - timedelta(weeks=n) for n in range(WEEKS - 1, -1, -1)]
+    last = today.replace(day=1) - timedelta(days=1)
     per_week = [0] * WEEKS
-    this_month = 0
+    this_month = last_month = 0
     for record in cards:  # a cards record is written once, when its word's card is registered
         day = datetime.fromisoformat(record.updated_at).astimezone(tz).date()
         this_month += (day.year, day.month) == (today.year, today.month)
+        last_month += (day.year, day.month) == (last.year, last.month)
         n = (day - weeks[0]).days // 7
         if 0 <= n < WEEKS:
             per_week[n] += 1
-    language = text_setting(ctx.config, "language", "")
-    level = text_setting(ctx.config, "level", "")
-    words = {"id": "words", "component": "Stat", "label": "Words", "value": str(len(cards))}
-    if language:
-        words["caption"] = f"{language}, {level}" if level else language
+    if not (this_month or last_month or any(per_week)):
+        return [{"id": "root", "component": "Column", "children": []}]
     month = {"id": "month", "component": "Stat", "label": "New this month",
-             "value": str(this_month)}  # fmt: skip
-    # no dates along it: the renderer's table for screen readers would widen a phone's page
-    line = {"id": "line", "component": "Chart", "kind": "sparkline",
-            "title": "New words per week", "caption": f"Last {WEEKS} weeks",
-            "series": [{"label": "New words", "values": per_week}]}  # fmt: skip
-    return [
-        {"id": "root", "component": "Column", "children": ["stats", "line"]},
-        {"id": "stats", "component": "Row", "children": ["words", "month"]},
-        words,
-        month,
-        line,
-    ]
+             "value": str(this_month),
+             "caption": f"Last month: {last_month}" if last_month else "None last month"}  # fmt: skip
+    children = ["month"]
+    parts = [month]
+    if any(per_week):
+        # no dates along it: the renderer's table for screen readers would widen a phone's page
+        parts.append({"id": "line", "component": "Chart", "kind": "sparkline",
+                      "title": "New words per week", "caption": f"Last {WEEKS} weeks",
+                      "series": [{"label": "New words", "values": per_week}]})  # fmt: skip
+        children.append("line")
+    return [{"id": "root", "component": "Column", "children": children}, *parts]
 
 
 def open_card(ctx, payload):

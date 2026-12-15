@@ -75,8 +75,12 @@ def this_week(ctx):
     days = [monday + timedelta(days=n) for n in range((today - monday).days + 1)]
     counts = {kind: [0] * len(days) for kind, _ in KINDS}
     notes = []
-    for row in _week_notes(ctx, start):
+    previous = 0  # captured the week before: the figure's comparison with itself
+    for row in _week_notes(ctx, start - timedelta(days=7)):
         day = datetime.fromisoformat(row["created_at"]).astimezone(tz).date()
+        if monday - timedelta(days=7) <= day < monday:
+            previous += 1
+            continue
         if not monday <= day <= today:
             continue
         counts[_kind(row)][(day - monday).days] += 1
@@ -87,7 +91,8 @@ def this_week(ctx):
     asked = ctx.list_questions(start)
     waiting = [q for q in asked if q["status"] == "pending" and q["asked_by"] != f"plugin:{ID}"]
     return {"key": key, "monday": monday, "today": today, "days": days, "counts": counts,
-            "notes": notes, "due": due, "asked": asked, "waiting": waiting}  # fmt: skip
+            "notes": notes, "due": due, "asked": asked, "waiting": waiting,
+            "previous": previous}  # fmt: skip
 
 
 def gather(ctx, asked_by_owner=False, week=None):
@@ -282,12 +287,21 @@ def screen_sections(ctx, week):
               **_open_row(d["object_id"])}
              for d, day in week["due"] if d["kind"] in OWN_KINDS]  # fmt: skip
     still = {"id": "list", "component": "List", "title": "Still open", "items": rows[:50]}
-    stats = [{"id": "captures", "component": "Stat", "label": "Captures", "value": str(captured)}]
+    stats = []
+    if captured or week["previous"]:  # no figure without its comparison; none, none
+        last = week["previous"]
+        stats.append({"id": "captures", "component": "Stat", "label": "Captures",
+                      "value": str(captured),
+                      "caption": f"Last week: {last}" if last else "None last week"})  # fmt: skip
     if asked:
         answered = sum(q["status"] == "answered" for q in asked)
         stats.append({"id": "answered", "component": "Stat", "label": "Questions answered",
                       "value": f"{answered} of {len(asked)}"})  # fmt: skip
-    numbers = [{"id": "root", "component": "Row", "children": [s["id"] for s in stats]}, *stats]
+    numbers = (
+        [{"id": "root", "component": "Row", "children": [s["id"] for s in stats]}, *stats]
+        if stats
+        else [{"id": "root", "component": "Column", "children": []}]
+    )
     past = _past_weeks(ctx, week["key"])
     earlier = {"id": "list", "component": "List", "title": "Past weeks", "items": past}
     return {
