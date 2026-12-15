@@ -19,7 +19,7 @@
   "screens": [
     {
       "id": "week",
-      "title": "Weekly review",
+      "title": "Week",
       "label": "Week",
       "icon": "calendar",
       "sections": [

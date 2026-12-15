@@ -22,7 +22,7 @@
   "screens": [
     {
       "id": "words",
-      "title": "Vocabulary",
+      "title": "Words",
       "label": "Words",
       "icon": "book",
       "sections": [
