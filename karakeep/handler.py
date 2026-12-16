@@ -8,10 +8,12 @@ A curator (PLG.43, #704), hybrid: on its Sunday cron or ``suggest-something-to-r
 picks the candidates (unread, not marked *not interested*, not suggested in the last
 :data:`QUIET_DAYS`, at most :data:`CANDIDATES_MAX`) and the owner's latest notes, and
 ``prompt.md`` chooses three to five that fit those notes, stores them in ``suggested`` and
-publishes the Home card. Its buttons are ``handler_only`` actions answered here at once:
-``open`` makes (or reopens) a note with the bookmark's link card and opens it, ``mark-read``
-archives the bookmark in Karakeep, ``not-interested`` keeps it out of every later suggestion;
-both take it off the card (:func:`_republish` draws what is left, as the prompt does).
+publishes the Home card. The handler draws the same card from those records on its
+:data:`PUBLISH` cron and after every press (:func:`draw`), so the card keeps one shape whatever
+the model drew. Its buttons are ``handler_only`` actions answered here at once: ``open`` makes
+(or reopens) a note with the bookmark's link card and opens it, ``mark-read`` tags the bookmark
+``read`` in Karakeep (it stays where it is, unarchived), ``not-interested`` keeps it out of every
+later suggestion; both take it off the card.
 
 Karakeep's official API (``packages/open-api/karakeep-openapi-spec.json``, served at
 ``<address>/api/v1`` with ``Authorization: Bearer <API key>``):
@@ -31,7 +33,9 @@ Karakeep's official API (``packages/open-api/karakeep-openapi-spec.json``, serve
   ``htmlContent`` without its tags, a text bookmark's ``text``, an asset's ``content``.
 - 401 is the API key refused; 429 Karakeep asking to wait.
 
-- ``PATCH /bookmarks/{id}`` with ``{"archived": true}`` marks it read (archived).
+- A bookmark the owner is done with is tagged ``read`` (``POST /bookmarks/{id}/tags``) and stays
+  unarchived; the curator suggests neither a bookmark it acted on nor one that already carries
+  that tag.
 
 ``save_link`` and ``mark-read`` change Karakeep, so they ask ``ctx.gate`` for ``karakeep_write``
 before any request: ``save_link`` acts only on ``allow``; ``mark-read`` is the owner pressing a
@@ -55,6 +59,8 @@ TIMEOUT_SECONDS = 10
 MAX_BYTES = 8_000_000  # a bookmark with its crawled page can be a few MB
 
 SUGGEST = "suggest-something-to-read"
+PUBLISH = "*/30 * * * *"  # upkeep cron: draws the Home card from the picks the prompt stored
+READ_TAG = "read"  # the Karakeep tag mark-read puts on a bookmark, and what keeps it unsuggested
 SURFACE = "plugin:karakeep:glance"
 UNREAD_READ = 50  # the newest unread bookmarks the curator looks at
 CANDIDATES_MAX = 15  # what the prompt chooses from
@@ -74,6 +80,9 @@ class NotFound(KarakeepError):
 
 
 def handle(ctx, trigger, payload):
+    if trigger["type"] == "cron" and trigger.get("expr") == PUBLISH:
+        draw(ctx)
+        return None  # upkeep only: the card is redrawn, no prompt run follows
     if trigger["type"] != "tool":
         return curate(ctx, trigger, payload)
     tool = trigger["name"]
@@ -193,7 +202,8 @@ def candidates(ctx, trigger):
     skip = _acted(ctx) | _recently_suggested(ctx)
     found = []
     for row in rows:
-        if isinstance(row, dict) and isinstance(row.get("id"), str) and row["id"] not in skip:
+        fresh = isinstance(row, dict) and isinstance(row.get("id"), str)
+        if fresh and row["id"] not in skip and not _tagged_read(row):
             found.append(_candidate(row))
         if len(found) == CANDIDATES_MAX:
             break
@@ -248,6 +258,13 @@ def _acted(ctx):
     return {r.data["bookmark_id"] for r in _records(ctx, "acted")}
 
 
+def _tagged_read(bookmark):
+    """Whether the bookmark carries the ``read`` tag in Karakeep (mark-read puts it there)."""
+    tags = bookmark.get("tags") if isinstance(bookmark, dict) else None
+    names = [t.get("name") for t in tags or [] if isinstance(t, dict)]
+    return any(isinstance(n, str) and n.strip().lower() == READ_TAG for n in names)
+
+
 def _recently_suggested(ctx):
     since = ctx.at - timedelta(days=QUIET_DAYS)
     return {r.data["bookmark_id"] for r in _records(ctx, "suggested", since)}
@@ -291,19 +308,22 @@ def _card(picks, done="You went through these suggestions"):
             {"id": "picks", "component": "List", "items": rows}]  # fmt: skip
 
 
-def _republish(ctx):
-    """Draw the card again without what the owner already acted on."""
+def draw(ctx):
+    """Draw the Home card from the picks ``prompt.md`` stored (collection ``suggested``), less
+    what the owner already acted on: on the :data:`PUBLISH` cron and after every press."""
     picks = _picks(ctx)
-    if picks:
-        done = _acted(ctx)
-        left = [p for p in picks if p["bookmark_id"] not in done]
-        ctx.publish_surface("glance", _card(left), surface_id=SURFACE)
+    if not picks:
+        ctx.publish_surface("glance", _card([], "Nothing suggested yet"), surface_id=SURFACE)
+        return
+    done = _acted(ctx)
+    left = [p for p in picks if p["bookmark_id"] not in done]
+    ctx.publish_surface("glance", _card(left), surface_id=SURFACE)
 
 
 def _act(ctx, bookmark_id, choice):
     ctx.put_record("acted", {"bookmark_id": bookmark_id, "choice": choice},
                    record_id=f"karakeep:acted:{bookmark_id}")  # fmt: skip
-    _republish(ctx)
+    draw(ctx)
 
 
 def open_note(ctx, bookmark_id):
@@ -344,11 +364,11 @@ def mark_read(ctx, bookmark_id):
         return {"done": "Didn't mark it read: Karakeep write is turned off in Autonomy"}
     path = f"/bookmarks/{urllib.parse.quote(bookmark_id, safe='')}"
     try:
-        _call(_karakeep(ctx), "PATCH", path, {"archived": True})
+        _call(_karakeep(ctx), "POST", f"{path}/tags", {"tags": [{"tagName": READ_TAG}]})
     except NotFound:
-        pass  # gone from Karakeep: nothing left to read
+        pass  # gone from Karakeep: nothing left to tag
     _act(ctx, bookmark_id, "read")
-    return {"done": "Marked as read in Karakeep"}
+    return {"done": f"Tagged {READ_TAG} in Karakeep"}
 
 
 def not_interested(ctx, bookmark_id):
