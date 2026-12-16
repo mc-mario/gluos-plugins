@@ -264,22 +264,26 @@ def _picks(ctx):
 
 
 def _card(picks, done="You went through these suggestions"):
-    """The Home card, as ``prompt.md`` draws it: one List, a row per pick (its title, why under it
-    and its three actions), as Feeds draws its rows (WEB.167); or one line when none is left with a
-    way to ask for more."""
+    """The Home card, as ``prompt.md`` draws it: one List, a row per pick drawn as Feeds draws its
+    rows (WEB.167): its title opens the bookmark, one quiet line says where it is from, when it was
+    saved and why it was picked, and the other ways to answer (as a note, read, not interested)
+    stand behind the row's "more" button; or one line when none is left with a way to ask for
+    more."""
     if not picks:
         more = {"event": {"name": f"karakeep.{SUGGEST}"}}
         return [{"id": "root", "component": "GlanceCard", "title": done,
                  "actions": [{"label": "Suggest more", "action": more}]}]  # fmt: skip
     rows = []
     for pick in picks:
-        row = {"title": pick["title"], "caption": pick["why"]}
-        if pick.get("context"):
-            row["figures"] = [pick["context"]]
+        row = {"title": pick["title"]}
+        url = pick.get("url")
+        if isinstance(url, str) and url.startswith(("http://", "https://")):
+            row["address"] = url
+        row["caption"] = " · ".join(p for p in (pick.get("context"), pick["why"]) if p)
         row["actions"] = [
             {"label": label, "action": {"event": {"name": f"karakeep.{action}",
                                                    "context": {"id": pick["bookmark_id"]}}}}
-            for label, action in (("Open", "open"), ("Mark as read", "mark-read"),
+            for label, action in (("Open as a note", "open"), ("Mark as read", "mark-read"),
                                   ("Not interested", "not-interested"))
         ]  # fmt: skip
         rows.append(row)
