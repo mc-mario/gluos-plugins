@@ -1,0 +1,92 @@
+{
+  "id": "projects",
+  "name": "Projects",
+  "version": "0.1.0",
+  "description": "Make notes into projects and let what you capture find its project. A project is a note tagged project; New project in the Command Bar makes one, with your To do and the project's notes placed in it. A note's Project field points to it, and once a note is finished the assistant picks the project it is for, or offers one.",
+  "mode": "deterministic",
+  "triggers": [{ "type": "action", "id": "new-project", "takes_text": true }],
+  "capabilities": ["objects:create"],
+  "fields": [
+    { "name": "Project", "kind": "note" },
+    { "name": "Goes here", "kind": "text" }
+  ],
+  "lists": [
+    {
+      "id": "projects",
+      "title": "Projects",
+      "definition": {
+        "source": "notes",
+        "where": {
+          "match": "all",
+          "conditions": [
+            { "field": "$kind", "op": "is", "value": "note" },
+            { "field": "$tag", "op": "is", "value": "project" }
+          ]
+        },
+        "views": [
+          {
+            "name": "Projects",
+            "layout": "table",
+            "sort": [{ "field": "$title", "direction": "asc" }],
+            "fields": [{ "field": "Goes here", "width": 380 }]
+          }
+        ]
+      }
+    },
+    {
+      "id": "unsorted",
+      "title": "Unsorted",
+      "definition": {
+        "source": "notes",
+        "where": {
+          "match": "all",
+          "conditions": [
+            { "field": "$kind", "op": "is", "value": "note" },
+            { "field": "$made_by", "op": "is", "value": "human" },
+            { "field": "$tag", "op": "is_not", "value": "project" },
+            { "field": "Project", "op": "is_empty" }
+          ]
+        },
+        "views": [
+          {
+            "name": "Unsorted",
+            "layout": "rows",
+            "sort": [{ "field": "$created", "direction": "desc" }]
+          }
+        ]
+      }
+    },
+    {
+      "id": "project-notes",
+      "title": "Project notes",
+      "definition": {
+        "source": "notes",
+        "where": {
+          "match": "all",
+          "conditions": [
+            { "field": "$kind", "op": "is", "value": "note" },
+            { "field": "Project", "op": "is_not_empty" }
+          ]
+        },
+        "views": [
+          {
+            "name": "Notes",
+            "layout": "rows",
+            "sort": [{ "field": "$updated", "direction": "desc" }]
+          }
+        ]
+      }
+    }
+  ],
+  "questions": [
+    {
+      "id": "which-project",
+      "name": "Which project is this for?",
+      "type": "choice",
+      "instructions": "Which of the owner's projects is this note for? Each option is a project, followed by a line saying what belongs to it. Pick a project only when the note is clearly about it or part of its work. If the note fits none of them, or you cannot tell, pick None of these.",
+      "threshold": 0.8,
+      "options_from": { "list": "projects", "describe": "Goes here", "set": "Project" }
+    }
+  ],
+  "entry": { "handler": "handler.py" }
+}
