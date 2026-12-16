@@ -264,27 +264,27 @@ def _picks(ctx):
 
 
 def _card(picks, done="You went through these suggestions"):
-    """The Home card, as ``prompt.md`` draws it: one GlanceCard per pick, or one line when none
-    is left with a way to ask for more."""
+    """The Home card, as ``prompt.md`` draws it: one List, a row per pick (its title, why under it
+    and its three actions), as Feeds draws its rows (WEB.167); or one line when none is left with a
+    way to ask for more."""
     if not picks:
         more = {"event": {"name": f"karakeep.{SUGGEST}"}}
         return [{"id": "root", "component": "GlanceCard", "title": done,
                  "actions": [{"label": "Suggest more", "action": more}]}]  # fmt: skip
-    cards = []
-    for n, pick in enumerate(picks):
-        card = {"id": f"b{n}", "component": "GlanceCard", "title": pick["title"]}
+    rows = []
+    for pick in picks:
+        row = {"title": pick["title"], "caption": pick["why"]}
         if pick.get("context"):
-            card["context"] = pick["context"]
-        card["body"] = pick["why"]
-        card["actions"] = [
+            row["figures"] = [pick["context"]]
+        row["actions"] = [
             {"label": label, "action": {"event": {"name": f"karakeep.{action}",
                                                    "context": {"id": pick["bookmark_id"]}}}}
             for label, action in (("Open", "open"), ("Mark as read", "mark-read"),
                                   ("Not interested", "not-interested"))
         ]  # fmt: skip
-        cards.append(card)
-    root = {"id": "root", "component": "Column", "children": [c["id"] for c in cards]}
-    return [root, *cards]
+        rows.append(row)
+    return [{"id": "root", "component": "Column", "children": ["picks"]},
+            {"id": "picks", "component": "List", "items": rows}]  # fmt: skip
 
 
 def _republish(ctx):
