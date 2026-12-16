@@ -32,16 +32,18 @@ record of its own: everything it brings is a field, a list or a question of the 
 ## How a capture is sorted
 
 When a note you wrote is finished, System 1 reads it once against your projects and picks the one
-it is for, or *None of these* (its threshold starts at 80 %; change it under Settings › Assistant
-› Classifications):
+it is for, or *None of these* (its threshold starts at 80 %, the lowest that made no wrong mark on
+the owner's notes and a day of captures, PRJ.6; change it under Settings › Assistant ›
+Classifications):
 
 - sure enough: *Project* is set by itself, and a line in *What was done* says "Project set to
   <project>", with Undo;
 - close: the note offers the choice and waits for your answer (a correction teaches it);
 - not close, or *None of these*: nothing happens, and the note shows in *Unsorted*.
 
-You may also set *Project* by hand on any note. The project note itself is a note you wrote, so it
-is asked the question too (it is never one of its own options).
+You may also set *Project* by hand on any note; a note that already holds one (set by hand, or made
+inside a project) is not asked. A project made with *New project* is the plugin's note, so it is
+never asked; one you tagged yourself is, and is never one of its own options.
 
 Turning the plugin off archives its lists and removes its question; the fields and every value
 stay.
