@@ -30,11 +30,18 @@ The Words screen (PLG.47) is filled here on every run, after the cards are check
 come back now, each with its sentence and its note, and how many words there are. A refresh cron
 (``REFRESH``) only fills the screen and never reaches the model; opening the screen runs nothing.
 A row's Open (``open-card``, a ``handler_only`` action) opens the word's card.
+
+Make a card (``make-card``, an action on words selected in a note, HLT.2) makes the card at once,
+with no model: the selected words are the word and the sentence around them in the note is its
+sentence. It claims the word as the model does, so a word with a card is not carded twice, and
+says on the highlight what came of it, opening the card. The next run registers and schedules it.
 """
 
+import re
 import unicodedata
 from datetime import UTC, datetime, timedelta
 
+from glueos.domain.highlights import locate
 from glueos.mcp_tools import ToolError
 
 BATCH = 5  # notes per run, so one model run fits the harness timeout
@@ -47,6 +54,10 @@ LIMITS = {"first_interval_days": (1, 365), "max_new_words": (1, 20), "max_cards"
 ID = "vocabulary-review"
 REFRESH = "0 9,12,15,21 * * *"  # the cron that only fills the screen (manifest's expression)
 OPEN = "open-card"
+MAKE = "make-card"
+WORD_MAX = 40
+SENTENCE_MAX = 600
+SENTENCE_END = re.compile(r"(?<=[.!?…])\s+|\n\s*\n|\n(?=\s*[-*>#])")
 TODAY_MAX = 50  # words on the screen (a List's most there)
 SHOW_FIRST = 6  # of which shown before Show more
 WEEKS = 8  # weeks in the new-words line
@@ -142,6 +153,8 @@ def check_card(ctx, card_id, cards, state):
 def handle(ctx, trigger, payload):
     if trigger["type"] == "action" and trigger["id"] == OPEN:
         return open_card(ctx, payload)
+    if trigger["type"] == "action" and trigger["id"] == MAKE:
+        return make_card(ctx, payload)
     if trigger["type"] == "cron" and trigger.get("expr") == REFRESH:
         publish_screen(ctx)
         return None
@@ -316,3 +329,54 @@ def open_card(ctx, payload):
     if found is None or found.get("archived_at"):
         return {"done": "That card is no longer here"}
     return {"open": found["id"]}
+
+
+# --- Make a card, on words selected in a note (HLT.2) ---
+
+
+def make_card(ctx, payload):
+    """The selected words as a card: ``{"done": ...}``, the card's line put on the highlight."""
+    highlight_id = payload.get("highlight_id") if isinstance(payload, dict) else None
+    found = ctx.highlight(highlight_id) if isinstance(highlight_id, str) else None
+    if found is None:
+        return {"done": "Those words are no longer highlighted"}
+    word = " ".join(found["quote"].split())
+    if len(word) > WORD_MAX:
+        return {"done": "Select a word or a few words to make a card"}
+    note = ctx.get_object(found["object_id"])
+    sentence = _sentence(_text(note), found) or word
+    record_id = word_record_id(ctx.plugin_id, word)
+    known = [r for r in all_records(ctx, "words") if r.id == record_id and r.data.get("card_id")]
+    if known:
+        card_id = known[0].data["card_id"]
+        ctx.add_outcome(found["id"], f"Card made: {word}"[:120], object_id=card_id)
+        return {"done": f"{word} has a card already"}
+    blocks = {"version": 1, "blocks": [{"id": "b0", "type": "markdown", "text": f"> {sentence}"}]}
+    card = ctx.create_object("vocab.card", title=word, blocks=blocks)
+    data = {"word": word, "sentence": sentence, "source_id": found["object_id"],
+            "card_id": card["id"]}  # fmt: skip
+    ctx.put_record("words", data, target_object_id=card["id"], record_id=record_id)
+    ctx.add_outcome(found["id"], f"Card made: {word}"[:120], object_id=card["id"])
+    return {"done": f"Card made: {word}"}
+
+
+def _text(note):
+    blocks = note.get("blocks", {}).get("blocks") if isinstance(note, dict) else None
+    texts = [
+        b["text"] for b in blocks or []
+        if isinstance(b, dict) and b.get("type") == "markdown" and isinstance(b.get("text"), str)
+    ]  # fmt: skip
+    return "\n\n".join(texts)
+
+
+def _sentence(text, found):
+    """The sentence of ``text`` the highlighted words are in, as written, or None when lost."""
+    place = locate(text, found["quote"], found["prefix"], found["suffix"])
+    if place is None:
+        return None
+    text = unicodedata.normalize("NFC", text)
+    start, end = place
+    starts = [0] + [m.end() for m in SENTENCE_END.finditer(text) if m.end() <= start]
+    ends = [m.start() for m in SENTENCE_END.finditer(text) if m.start() >= end] + [len(text)]
+    sentence = " ".join(text[starts[-1] : ends[0]].lstrip("#>-* ").split())
+    return sentence[:SENTENCE_MAX] or None
