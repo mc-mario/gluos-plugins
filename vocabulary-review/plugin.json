@@ -8,7 +8,8 @@
     { "type": "cron", "expr": "0 6,18 * * *" },
     { "type": "cron", "expr": "0 9,12,15,21 * * *" },
     { "type": "action", "id": "find-words" },
-    { "type": "action", "id": "open-card", "command": false, "handler_only": true }
+    { "type": "action", "id": "open-card", "command": false, "handler_only": true },
+    { "type": "action", "id": "make-card", "on": "selection", "label": "Make a card", "handler_only": true }
   ],
   "capabilities": [
     "objects:read",
@@ -17,7 +18,8 @@
     "records:read",
     "records:write",
     "pulse:write",
-    "surfaces:screen"
+    "surfaces:screen",
+    "highlights:read"
   ],
   "screens": [
     {
