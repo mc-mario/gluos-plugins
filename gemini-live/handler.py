@@ -67,6 +67,19 @@ def handle(ctx, trigger, payload):
     return None
 
 
+def _gemini_schema(schema):
+    """Strip JSON Schema keys Gemini's Schema proto rejects (such as ``additionalProperties``)."""
+    if isinstance(schema, dict):
+        return {
+            k: _gemini_schema(v)
+            for k, v in schema.items()
+            if k not in ("additionalProperties", "$schema")
+        }
+    if isinstance(schema, list):
+        return [_gemini_schema(item) for item in schema]
+    return schema
+
+
 def setup(config, instructions, tools, handle_=None):
     """The first message of a session: the model, its voice, the call's instructions and tools,
     transcription both ways, the owner always interrupting, resumption and a sliding window."""
@@ -76,7 +89,7 @@ def setup(config, instructions, tools, handle_=None):
         {
             "name": t["name"],
             "description": t["description"],
-            "parameters": t["parameters"],
+            "parameters": _gemini_schema(t["parameters"]),
             "behavior": "BLOCKING" if t.get("blocking", True) else "NON_BLOCKING",
         }
         for t in tools
