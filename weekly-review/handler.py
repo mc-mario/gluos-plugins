@@ -22,8 +22,9 @@ the questions from the next review on, *Ask me again next week* brings them back
 
 The Week screen (PLG.47) is filled here too, section by section, on every run: the Sunday cron,
 *Write this week*, either button, and a refresh cron a few times a day (``REFRESH``: it only
-fills the screen, so it never reaches the model). Opening the screen runs nothing. Its rows open
-their note through ``open-note``, another ``handler_only`` action.
+fills the screen, so it never reaches the model). Opening the screen runs nothing. Its rows, and
+the card's, open their note through ``open-note``, another ``handler_only`` action; a question
+about no note opens Now on Home with that question in view, where it is answered.
 """
 
 from datetime import UTC, date, datetime, time, timedelta
@@ -194,9 +195,10 @@ def card(days, counts, due, waiting, ask):
     chart = {"id": "chart", "component": "Chart", "kind": "bar", "title": "Captured each day",
              "labels": [DAY_NAMES[d.weekday()] for d in days],
              "series": series or [{"label": "Captured", "values": [0] * len(days)}]}  # fmt: skip
-    rows = [{"title": d["title"] or "A note", "caption": _due_caption(day, days[-1])}
-            for d, day in due]  # fmt: skip
-    rows += [{"title": q["question"], "caption": "Waiting for your answer"} for q in waiting]
+    rows = [{"title": d["title"] or "A note", "caption": _due_caption(day, days[-1]),
+             **_open_row(d["object_id"])} for d, day in due]  # fmt: skip
+    rows += [{"title": q["question"], "caption": "Waiting for your answer", **_question_row(q)}
+             for q in waiting]  # fmt: skip
     if rows:
         still = {"id": "open", "component": "List", "title": "Still open", "items": rows[:OPEN_MAX]}
     else:
@@ -281,8 +283,8 @@ def screen_sections(ctx, week):
         *_button("write", WRITE, "Write this week", "primary"),
         *_button("ask", action, label, "default"),
     ]
-    rows = [{"title": q["question"], "caption": "Waiting for your answer",
-             **_open_row(q.get("object_id"))} for q in week["waiting"]]  # fmt: skip
+    rows = [{"title": q["question"], "caption": "Waiting for your answer", **_question_row(q)}
+            for q in week["waiting"]]  # fmt: skip
     rows += [{"title": d["title"] or "A note", "caption": _due_caption(day, week["today"]),
               **_open_row(d["object_id"])}
              for d, day in week["due"] if d["kind"] in OWN_KINDS]  # fmt: skip
@@ -327,11 +329,16 @@ def _button(component_id, action, label, variant):
     return [button, {"id": f"{component_id}_label", "component": "Text", "text": label}]
 
 
-def _open_row(object_id):
+def _open_row(object_id, key="id"):
     if not isinstance(object_id, str) or not object_id:
         return {}
-    event = {"name": f"{ID}.{OPEN}", "context": {"id": object_id}}
+    event = {"name": f"{ID}.{OPEN}", "context": {key: object_id}}
     return {"action": {"label": "Open", "action": {"event": event}}}
+
+
+def _question_row(question):
+    """A waiting question's Open: its note, else the question itself on Now."""
+    return _open_row(question.get("object_id")) or _open_row(question["node_id"], key="node")
 
 
 def _captured_caption(captured, per_day, days):
@@ -365,8 +372,16 @@ def _past_weeks(ctx, key):
 
 
 def open_note(ctx, payload):
-    """A row's Open: ``{"open": <id>}`` for a note that is still there."""
-    object_id = payload.get("id") if isinstance(payload, dict) else None
+    """A row's Open: ``{"open": <id>}`` for a note that is still there; for a question about no
+    note (``{"node": <id>}``), ``{"open": "now", "node": <id>}`` while it still waits."""
+    payload = payload if isinstance(payload, dict) else {}
+    if "node" in payload:
+        week_ago = ctx.at - timedelta(days=7)  # this week's questions, however late the week is
+        waiting = {q["node_id"] for q in ctx.list_questions(week_ago) if q["status"] == "pending"}
+        if payload["node"] not in waiting:
+            return {"done": "That question is no longer waiting"}
+        return {"open": "now", "node": payload["node"]}
+    object_id = payload.get("id")
     found = ctx.get_object(object_id) if isinstance(object_id, str) and object_id else None
     if found is None or found.get("archived_at"):
         return {"done": "That note is no longer here"}
