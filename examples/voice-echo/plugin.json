@@ -1,0 +1,10 @@
+{
+  "id": "voice-echo",
+  "name": "Voice echo",
+  "version": "0.1.0",
+  "description": "An example voice for trying a call without a provider: it plays back what it hears and says back what you type. It calls one of GlueOS's tools when you type tool and its name.",
+  "mode": "deterministic",
+  "triggers": [{ "type": "voice" }],
+  "capabilities": [],
+  "entry": { "handler": "handler.py" }
+}
