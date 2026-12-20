@@ -1,0 +1,44 @@
+{
+  "id": "gemini-live",
+  "name": "Gemini Live",
+  "version": "0.1.0",
+  "description": "Talk to GlueOS by voice through Google's Gemini Live. Your voice goes from this server to Google with your Gemini API key; the key never reaches your phone or browser. Gemini hears you, answers aloud and uses GlueOS's tools on the call.",
+  "mode": "deterministic",
+  "triggers": [{ "type": "voice" }],
+  "capabilities": ["external:gemini_live"],
+  "config_schema": {
+    "type": "object",
+    "required": ["api_key"],
+    "additionalProperties": false,
+    "properties": {
+      "api_key": {
+        "title": "Gemini API key (Google AI Studio: Get API key)",
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 300,
+        "writeOnly": true
+      },
+      "model": {
+        "title": "Live model, a fixed version such as gemini-live-1 (never a latest alias)",
+        "type": "string",
+        "pattern": "^(models/)?(?!.*latest)[a-z0-9][a-z0-9.-]*$",
+        "maxLength": 100,
+        "default": "gemini-live-1"
+      },
+      "api_version": {
+        "title": "API version: v1beta, or v1alpha for features still in preview",
+        "type": "string",
+        "enum": ["v1beta", "v1alpha"],
+        "default": "v1beta"
+      },
+      "voice": {
+        "title": "Voice name, such as Zephyr, Kore or Puck",
+        "type": "string",
+        "pattern": "^[A-Za-z][A-Za-z0-9_-]*$",
+        "maxLength": 50,
+        "default": "Zephyr"
+      }
+    }
+  },
+  "entry": { "handler": "handler.py" }
+}
