@@ -788,7 +788,7 @@ def _keepable(row, source_id, to, held):
     """``row`` with its Keep: the button, the done word once kept, or Try again after a failure."""
     context = {"source": source_id, "item": row_id(row["address"])}
     action = {"event": {"name": f"feeds.{KEEP}", "context": context}}
-    row = {**row, "action": {"label": "Keep", "action": action},
+    row = {**row, "action": {"label": "Keep", "icon": "bookmark", "action": action},
            "doneLabel": IN_KARAKEEP if to == KARAKEEP else KEPT}  # fmt: skip
     if held is None:
         return row
