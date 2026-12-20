@@ -5,6 +5,8 @@ A provider plugin declares a ``voice`` trigger; ``handle`` then serves one call 
 owner's audio back, and treats each typed line as a heard turn, which it says back. Typed:
 
 - ``tool <name> [<JSON arguments>]`` runs one of GlueOS's tools and says its result;
+- a line starting with ``!`` is not heard: it is the voice's own retry of the turn before, under
+  the same call id (``!tool answer {"confirm_id": ...}`` without the owner speaking again);
 - ``bye`` says goodbye and hangs up; ``refuse`` refuses the call; ``fail`` raises.
 """
 
@@ -25,6 +27,8 @@ def handle(ctx, trigger, payload):
             call.play(item.pcm)
         elif item.kind == "tool_result":
             call.said(f"{item.name} came back: {json.dumps(item.result)}", final=True)
+        elif item.kind == "text" and item.text.startswith("!"):
+            act(call, item.text[1:].strip(), max(turn, 1))
         elif item.kind == "text":
             turn += 1
             if not answer(call, item.text.strip(), turn):
@@ -42,10 +46,7 @@ def answer(call, text, turn):
         return False
     call.state("speaking")
     if text.startswith("tool "):
-        name, _, raw = text[len("tool ") :].partition(" ")
-        args = json.loads(raw) if raw.strip() else {}
-        result = call.run_tool(name, args, f"echo-{turn}")
-        call.said(f"{name}: {json.dumps(result, sort_keys=True)}", final=True)
+        act(call, text, turn)
     elif text == "bye":
         call.said("Bye.", final=True)
         return False
@@ -53,3 +54,11 @@ def answer(call, text, turn):
         call.said(f"You said: {text}", final=True)
     call.state("listening")
     return True
+
+
+def act(call, text, turn):
+    """Run the tool a ``tool <name> [<JSON>]`` line names and say its result."""
+    name, _, raw = text[len("tool ") :].partition(" ")
+    args = json.loads(raw) if raw.strip() else {}
+    result = call.run_tool(name, args, f"echo-{turn}")
+    call.said(f"{name}: {json.dumps(result, sort_keys=True)}", final=True)
