@@ -13,9 +13,10 @@ authenticated with an API key in the ``x-api-key`` header:
 ``client_id`` is derived from the attachment id, so every send of one photo names the same meal:
 a second press, a repeated answer or a crash between the two calls never logs it twice.
 
-Flow: ``on_ingest`` (photos only) puts the card on the capture; the button runs ``log_meal``,
-which checks ``ctx.gate("sparky_post")``: ``allow`` sends now, ``ask`` requests an approval and
-waits, ``deny`` sends nothing. Answering the request runs ``on_approval_decided``, which reads
+Flow: ``on_ingest`` (photos only; with the ``tag`` setting, only captures whose text holds that
+``#tag``) puts the card on the capture; the button runs ``log_meal``, which checks
+``ctx.gate("sparky_post")``: ``allow`` sends now, ``ask`` requests an approval and waits,
+``deny`` sends nothing. Answering the request runs ``on_approval_decided``, which reads
 the open requests and sends once for each approved one. Each card state is kept in the ``meals``
 collection, each approval request in ``asks``. A failed send shows on the card and raises, so
 ``source_health`` is degraded; nothing is retried on its own. The API key is only ever put in a
@@ -72,7 +73,7 @@ def on_capture(ctx, event):
         a for a in event.get("attachments", [])
         if a.get("kind") == "image" and a.get("mime_type") in PHOTO_TYPES
     ]  # fmt: skip
-    if not isinstance(object_id, str) or not found:
+    if not isinstance(object_id, str) or not found or not tagged(ctx, object_id):
         return {"card": False}
     photo = find_photo(ctx, object_id, found[0].get("id"))
     meal = load_meal(ctx, photo)
@@ -81,6 +82,17 @@ def on_capture(ctx, event):
         meal = save_meal(ctx, photo, state="offered")
     publish(ctx, photo, meal, config)
     return {"card": True, "state": meal["state"]}
+
+
+def tagged(ctx, object_id):
+    """With the ``tag`` setting, whether the capture's text holds that tag (``#meal``: the core's
+    own tags of the text, lowercase); without it, every photo is."""
+    tag = ctx.config.get("tag")
+    if not isinstance(tag, str) or not tag.strip(" #"):
+        return True
+    capture = ctx.get_object(object_id) or {}
+    tags = (capture.get("props") or {}).get("tags") or []
+    return tag.strip(" #").casefold() in tags
 
 
 def on_press(ctx, context):
