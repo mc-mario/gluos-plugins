@@ -66,6 +66,12 @@
         "title": "Meal (leave empty to choose by the time of the photo)",
         "type": "string",
         "enum": ["breakfast", "lunch", "dinner", "snacks"]
+      },
+      "tag": {
+        "title": "Only photos with this tag (leave empty for every photo)",
+        "description": "A tag such as meal: only a photo captured with #meal in its text gets Log meal.",
+        "type": "string",
+        "maxLength": 100
       }
     }
   },
