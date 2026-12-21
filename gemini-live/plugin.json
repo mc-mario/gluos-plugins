@@ -37,6 +37,12 @@
         "pattern": "^[A-Za-z][A-Za-z0-9_-]*$",
         "maxLength": 50,
         "default": "Zephyr"
+      },
+      "language": {
+        "title": "Language the voice speaks, a locale such as es-ES or en-GB (empty: Gemini picks)",
+        "type": "string",
+        "pattern": "^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$",
+        "maxLength": 35
       }
     }
   },
