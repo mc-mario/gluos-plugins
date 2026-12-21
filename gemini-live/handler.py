@@ -41,6 +41,9 @@ SETTINGS = (
 )
 QUOTA = "Gemini Live says the key has no quota left. Try again later, or change the key in Plugins."
 OFF = "Talking through Gemini Live is turned off in Autonomy. Turn it back on there to talk."
+# languageCode alone left gemini-4-live's Spanish neutral (tested 2026-12-21, #1622): the accent
+# and words of Spain came only with this line in the instructions
+ACCENTS = {"es-ES": "Habla español de España (castellano peninsular), con su acento y su léxico."}
 
 
 class Refused(Exception):
@@ -81,10 +84,12 @@ def _gemini_schema(schema):
 
 
 def setup(config, instructions, tools, handle_=None):
-    """The first message of a session: the model, its voice, the call's instructions and tools,
-    transcription both ways, the owner always interrupting, resumption and a sliding window."""
+    """The first message of a session: the model, its voice and language, the call's instructions
+    and tools, transcription both ways, the owner always interrupting, resumption and a sliding
+    window."""
     model = str(config.get("model") or MODEL)
     voice = str(config.get("voice") or VOICE)
+    language = str(config.get("language") or "")
     declarations = [
         {
             "name": t["name"],
@@ -95,11 +100,16 @@ def setup(config, instructions, tools, handle_=None):
         for t in tools
     ]
     resumption = {"handle": handle_} if handle_ else {}
+    speech = {"voiceConfig": {"prebuiltVoiceConfig": {"voiceName": voice}}}
+    if language:
+        speech["languageCode"] = language
+    if accent := ACCENTS.get(language):
+        instructions = f"{instructions}\n\n{accent}"
     message = {
         "model": model if model.startswith("models/") else f"models/{model}",
         "generationConfig": {
             "responseModalities": ["AUDIO"],
-            "speechConfig": {"voiceConfig": {"prebuiltVoiceConfig": {"voiceName": voice}}},
+            "speechConfig": speech,
         },
         "systemInstruction": {"parts": [{"text": instructions}]},
         "realtimeInputConfig": {
