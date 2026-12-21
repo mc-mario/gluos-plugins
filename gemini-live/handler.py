@@ -70,17 +70,54 @@ def handle(ctx, trigger, payload):
     return None
 
 
-def _gemini_schema(schema):
-    """Strip JSON Schema keys Gemini's Schema proto rejects (such as ``additionalProperties``)."""
-    if isinstance(schema, dict):
-        return {
-            k: _gemini_schema(v)
-            for k, v in schema.items()
-            if k not in ("additionalProperties", "$schema")
-        }
+# the keys of Gemini's Schema proto; a JSON Schema key outside them is refused, so it is dropped
+KEYS = {
+    "type", "format", "title", "description", "nullable", "enum", "maxItems", "minItems",
+    "properties", "required", "minProperties", "maxProperties", "minLength", "maxLength",
+    "pattern", "example", "anyOf", "propertyOrdering", "default", "items", "minimum", "maximum",
+}  # fmt: skip
+ANY = [{"type": t} for t in ("string", "number", "boolean", "object")]  # a value of any type
+
+
+def _gemini_schema(schema, defs=None, seen=()):
+    """A tool's JSON Schema as Gemini's Schema proto takes it: ``$ref`` inlined from ``$defs``
+    (a recursive one becomes an object), ``oneOf`` as ``anyOf``, a string ``const`` as an
+    ``enum``, a list of types as the first with ``nullable``, a schema of no type as ``anyOf``
+    the plain types, and every other key it rejects (``additionalProperties``, ``$schema``...)
+    dropped."""
     if isinstance(schema, list):
-        return [_gemini_schema(item) for item in schema]
-    return schema
+        return [_gemini_schema(item, defs, seen) for item in schema]
+    if not isinstance(schema, dict):
+        return schema
+    if defs is None:
+        defs = schema.get("$defs") or {}
+    ref = schema.get("$ref")
+    if isinstance(ref, str):
+        name = ref.rsplit("/", 1)[-1]
+        if name in seen or name not in defs:
+            return {"type": "object"}
+        rest = {k: v for k, v in schema.items() if k != "$ref"}
+        return _gemini_schema({**defs[name], **rest}, defs, (*seen, name))
+    out = {}
+    for key, value in schema.items():
+        if key == "properties" and isinstance(value, dict):
+            out[key] = {name: _gemini_schema(v, defs, seen) for name, v in value.items()}
+        elif key in ("anyOf", "oneOf") and isinstance(value, list):
+            out["anyOf"] = _gemini_schema(value, defs, seen)
+        elif key == "items":
+            out[key] = _gemini_schema(value, defs, seen)
+        elif key == "const" and isinstance(value, str):
+            out["enum"] = [value]
+        elif key in KEYS:
+            out[key] = value
+    if isinstance(out.get("type"), list):
+        types = [t for t in out["type"] if t != "null"]
+        out["type"] = types[0] if types else "string"
+        if len(types) < len(schema["type"]):
+            out["nullable"] = True
+    if not any(k in out for k in ("type", "anyOf", "enum")):
+        out["anyOf"] = ANY
+    return out
 
 
 def setup(config, instructions, tools, handle_=None):
