@@ -55,8 +55,9 @@ record, never trusting a row the client sent. Where it goes is the card's ``card
 with the address and the card's ``card1_tags`` and no note (``tools:karakeep.save_link``, the
 one tool it may call); Karakeep's "already in Karakeep" is a save too, so both read *In Karakeep*.
 With Karakeep turned off or not installed (``ToolUnavailable`` ``off`` or ``missing``), or the
-card set to Notes, it writes a note itself (``objects:create``: a link card with the title and
-address, the source's name and the comments address), with no assistant and no model: *Kept*.
+card set to Notes, it writes a note itself (``objects:create``: the row's title as the note's,
+a link card with the address alone, so the title shows once, the source's name and the comments
+address), with no assistant and no model: *Kept*.
 What was kept is a ``kept`` record by the address's id, so the word survives a refresh and a
 second press does nothing; Karakeep refusing or down marks the row *Could not keep* with *Try
 again*, publishes the card and raises, so the run is recorded failed and nothing is saved twice.
@@ -250,11 +251,11 @@ def _destination(config):
 
 
 def _note(item, data):
-    """The note a kept row becomes: its link card, then where it came from."""
+    """The note a kept row becomes: the address alone (the title is the note's), then its source."""
     lines = [f"From {data['name']}"]
     if item.get("comments_address") and item["comments_address"] != item["address"]:
         lines.append(f"[Comments]({item['comments_address']})")
-    card = {"type": "link_card", "url": item["address"], "title": item["title"][:300]}
+    card = {"type": "link_card", "url": item["address"]}
     return [card, {"type": "markdown", "text": " · ".join(lines)}]
 
 
@@ -793,7 +794,8 @@ def _keepable(row, source_id, to, held):
     if held is None:
         return row
     if held["to"] == "failed":
-        return {**row, "caption": NOT_KEPT, "action": {"label": TRY_AGAIN, "action": action}}
+        return {**row, "caption": NOT_KEPT, "failed": True,
+                "action": {"label": TRY_AGAIN, "action": action}}  # fmt: skip
     return {**row, "doneLabel": _word(held), "done": True}
 
 
