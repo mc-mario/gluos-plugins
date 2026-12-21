@@ -10,7 +10,15 @@ thread: it opens Gemini Live's ``BidiGenerateContent`` WebSocket from the server
   the later result of a tool that does not hold the line is answered scheduled ``WHEN_IDLE``;
 - ``goAway`` or a dropped socket is ``reconnecting``, then the session resumed with its last
   handle; a refused key ends the call with ``call.refuse`` and words the owner can act on;
-- the tokens Gemini reports are summed per turn and put on the call's run (``call.usage``).
+- the tokens Gemini reports are summed per turn and put on the call's run (``call.usage``);
+- when each turn's chunks and signals arrived (``stamps``) goes on the run as offsets in ms, never
+  as text, so a call can be read afterwards (``call.timing``, VOX.9).
+
+Gemini's transcription of the owner can come after the model has answered, so a turn whose answer
+ended with no transcription yet is *owed* its heard line: the chunks that come next are that
+turn's, and its said line waits behind them, so the lines reach the client and the note in the
+order they were spoken (VOX.9). The chunks are told apart by quiet (``SETTLE_SEC``), the wait is
+bounded (``HOLD_SEC``).
 
 Everything runs on one asyncio loop on the call's thread, so a tool runs on the call's own
 database connection. Nothing here logs what the owner or Gemini said.
@@ -18,8 +26,11 @@ database connection. Nothing here logs what the owner or Gemini said.
 
 import asyncio
 import base64
+import collections
 import contextlib
+import dataclasses
 import json
+import time
 
 import websockets.asyncio.client
 import websockets.exceptions
@@ -32,6 +43,10 @@ IN_MIME = "audio/pcm;rate=16000"
 OPEN_SEC = 15.0  # the socket and Gemini's setupComplete must come this soon
 TRIES = 3  # failed connections in a row before the call ends as the voice failing
 WAIT_SEC = 0.25  # how long the pump waits on call.receive, so an end is seen soon
+SETTLE_SEC = 0.8  # quiet after the last late chunk that closes an owed turn's heard line
+HOLD_SEC = 4.0  # the longest an owed turn waits for a transcription that never comes
+TICK_SEC = 0.1  # how often the owed turns are looked at
+TURNS_STAMPED = 40  # turns of a call whose timing goes on its run (a long call keeps its first)
 
 KEY_REFUSED = "Gemini Live refused the API key. Change it in Plugins, Gemini Live."
 REFUSED = "Gemini Live refused the call. Check the API key and the model in Plugins, Gemini Live."
@@ -44,6 +59,19 @@ OFF = "Talking through Gemini Live is turned off in Autonomy. Turn it back on th
 # languageCode alone left gemini-4-live's Spanish neutral (tested 2026-12-21, #1622): the accent
 # and words of Spain came only with this line in the instructions
 ACCENTS = {"es-ES": "Habla español de España (castellano peninsular), con su acento y su léxico."}
+
+
+@dataclasses.dataclass
+class Owed:
+    """A turn Gemini answered before it sent what the owner said: ``k`` is Gemini's turn
+    number, ``said`` the answer held back, ``at`` when the answer ended, ``opened`` how many
+    read-backs the call had made when the turn began (``Call.heard``'s ``since``)."""
+
+    k: int
+    said: str
+    at: float
+    opened: int
+    wait: bool = True  # False: a turn no owner's words are owed to (a tool's later answer)
 
 
 class Refused(Exception):
@@ -184,6 +212,16 @@ class Session:
         self.turn_usage = None  # the last usageMetadata of the turn going on
         self.inbox = None
         self.heard_from = False  # Gemini sent something on this connection after its setup
+        self.t0 = time.monotonic()
+        self.k = 0  # Gemini's turn number: the turns ended so far (turnComplete, interrupted)
+        self.stamps: dict[int, dict[str, int]] = {}  # per turn: name -> ms (or a count)
+        self.owed: collections.deque[Owed] = collections.deque()
+        self.opened = call.readbacks  # read-backs made when the turn going on began
+        self.answered = False  # the model has played or said something in this turn
+        self.had_heard = False  # this turn's heard line is out (a final, or typed)
+        self.asked_by_tool = False  # this turn answers a tool's later result, not the owner
+        self.audio_sent = False  # the owner's audio went to Gemini in this turn
+        self.heard_at = 0.0  # when the last chunk of the owner's transcription came
 
     async def run(self):
         if not self.key:
@@ -218,6 +256,7 @@ class Session:
         finally:
             feeder.cancel()
             self.count_turn()
+            self.put_stamps()
 
     async def feed(self):
         """Hand what comes from the owner (a blocking queue) to the loop."""
@@ -265,8 +304,9 @@ class Session:
         """Relay until the call ends ("end") or the connection does (``Reconnect``, "again")."""
         sender = asyncio.create_task(self.send(ws))
         reader = asyncio.create_task(self.read(ws))
+        ticker = asyncio.create_task(self.tick())
         done, _ = await asyncio.wait({sender, reader}, return_when=asyncio.FIRST_COMPLETED)
-        for task in (sender, reader):
+        for task in (sender, reader, ticker):
             if task not in done:
                 task.cancel()
                 with contextlib.suppress(asyncio.CancelledError, Exception):
@@ -280,6 +320,12 @@ class Session:
             refused(closed, setting_up=False)
             return "again"
 
+    async def tick(self):
+        """Close the owed turns whose transcription has settled or is not coming."""
+        while True:
+            await asyncio.sleep(TICK_SEC)
+            self.settle()
+
     async def send(self, ws):
         """What the owner does, to Gemini; "end" when the call is over."""
         while True:
@@ -287,16 +333,20 @@ class Session:
             if item.kind == "end":
                 return "end"
             if item.kind == "audio":
+                self.audio_sent = True
                 data = base64.b64encode(item.pcm).decode("ascii")
                 await ws.send(json.dumps({"realtimeInput": {"audio": {"mimeType": IN_MIME,
                                                                       "data": data}}}))  # fmt: skip
             elif item.kind == "text":
+                self.settle(force=True)
                 self.flush_heard()
                 self.call.heard(item.text, final=True)
+                self.had_heard = True
                 await ws.send(json.dumps({"realtimeInput": {"text": item.text}}))
             elif item.kind == "mute" and item.muted:
                 await ws.send(json.dumps({"realtimeInput": {"audioStreamEnd": True}}))
             elif item.kind == "tool_result":
+                self.asked_by_tool = not self.had_heard  # its answer is not an owner's turn
                 response = tool_response(item.call_id, item.name, item.result, "WHEN_IDLE")
                 await ws.send(json.dumps(response))
 
@@ -325,28 +375,43 @@ class Session:
         for part in (content.get("modelTurn") or {}).get("parts") or []:
             inline = part.get("inlineData") or {}
             if str(inline.get("mimeType", "")).startswith("audio/pcm") and inline.get("data"):
+                self.answered = True
+                self.stamp(self.k, "audio_first")
                 if not self.speaking:
                     self.speaking = True
                     call.state("speaking")
                 call.play(base64.b64decode(inline["data"]))
         heard = (content.get("inputTranscription") or {}).get("text")
         if heard:
+            # a turn owed its heard line gets the chunks, by Gemini's turn order, not arrival
+            target = self.owed[0].k if self.owed else self.k
+            self.stamp(target, "in_first")
+            self.stamp(target, "in_last", first=False)
+            self.count(target, "in_n")
             self.heard += heard
+            self.heard_at = time.monotonic()
             call.heard(self.heard.strip(), final=False)
         said = (content.get("outputTranscription") or {}).get("text")
         if said:
+            self.answered = True
+            self.stamp(self.k, "out_first")
             self.said += said
             call.said(self.said.strip(), final=False)
         if content.get("interrupted"):
+            self.stamp(self.k, "interrupted")
             call.interrupted()
-            self.flush()
+            self.close_turn()
+            self.end_turn()
             self.speaking = False
             call.state("listening")
         if content.get("generationComplete"):
-            self.flush()
+            self.stamp(self.k, "gen")
+            self.close_turn()
         if content.get("turnComplete"):
-            self.flush()
+            self.stamp(self.k, "done")
+            self.close_turn()
             self.count_turn()
+            self.end_turn()
             if self.speaking:
                 self.speaking = False
                 call.state("listening")
@@ -354,22 +419,101 @@ class Session:
     async def tool(self, ws, fc):
         name, call_id = str(fc.get("name") or ""), str(fc.get("id") or "")
         args = fc.get("args") if isinstance(fc.get("args"), dict) else {}
-        self.flush_heard()  # the owner's turn ended with what asked for the tool
+        if not self.owed:  # else what came is a turn owed's, and waits for it
+            self.flush_heard()  # the owner's turn ended with what asked for the tool
         result = self.call.run_tool(name, args, call_id)
         held = self.blocking.get(name, True)
         await ws.send(json.dumps(tool_response(call_id, name, result, None if held else "SILENT")))
 
-    def flush_heard(self):
-        if self.heard.strip():
-            self.call.heard(self.heard.strip(), final=True)
+    def stamp(self, k, name, *, first=True):
+        """When ``name`` happened in turn ``k``, in ms since the call began (the first time, or the
+        last with ``first=False``). Offsets only: nothing said is kept."""
+        if k >= TURNS_STAMPED:
+            return
+        ms = round((time.monotonic() - self.t0) * 1000)
+        turn = self.stamps.setdefault(k, {})
+        if not first or name not in turn:
+            turn[name] = ms
+
+    def count(self, k, name):
+        if k < TURNS_STAMPED:
+            turn = self.stamps.setdefault(k, {})
+            turn[name] = turn.get(name, 0) + 1
+
+    def put_stamps(self):
+        """The turns' timing on the call's run, as counts (``t3_done`` is ms into the call)."""
+        counts = {f"t{k}_{name}": ms for k, turn in sorted(self.stamps.items())
+                  for name, ms in turn.items()}  # fmt: skip
+        if counts:
+            self.call.timing(counts)
+
+    def flush_heard(self, since=None):
+        """The owner's words so far are their turn's final heard line (``since``: the read-backs
+        its turn began after, when it comes late)."""
+        words = self.heard.strip()
         self.heard = ""
+        if words:
+            self.call.heard(words, final=True, since=since)
+            if since is None:
+                self.had_heard = True
+        return words
+
+    def close_turn(self):
+        """The model finished answering (generationComplete, turnComplete, interrupted): the
+        owner's heard line, then the model's said line. A voice turn with no transcription yet is
+        owed it: the answer waits (``Owed``) behind every turn owed before it."""
+        said, self.said = self.said.strip(), ""
+        answered, self.answered = self.answered, False
+        if not self.owed and (self.heard.strip() or not answered):
+            self.flush_heard()
+            if said:
+                self.call.said(said, final=True)
+            return
+        if not answered and not said:
+            return
+        owner = self.audio_sent and not self.had_heard and not self.asked_by_tool
+        if not self.owed and not owner:
+            if said:
+                self.call.said(said, final=True)
+            return
+        self.owed.append(Owed(self.k, said, time.monotonic(), self.opened, wait=owner))
+        self.stamp(self.k, "owed")
+
+    def settle(self, *, force=False):
+        """Close owed turns, oldest first: the chunks that came are the first one's heard line once
+        they have been quiet (``SETTLE_SEC``), or ``HOLD_SEC`` passed with none; ``force`` closes
+        them all now. Each is its heard line (if any), then its said line."""
+        while self.owed:
+            now = time.monotonic()
+            entry = self.owed[0]
+            has = bool(self.heard.strip())
+            if entry.wait and not (force or (has and now - self.heard_at >= SETTLE_SEC)
+                                   or (not has and now - entry.at >= HOLD_SEC)):  # fmt: skip
+                return
+            self.owed.popleft()
+            if entry.wait and self.flush_heard(since=entry.opened):
+                self.stamp(entry.k, "heard")
+            if entry.said:
+                self.call.said(entry.said, final=True)
+                self.stamp(entry.k, "said")
+
+    def end_turn(self):
+        """Gemini's turn ended: the next one is numbered after it."""
+        if any(name in self.stamps.get(self.k, ()) for name in ("in_first", "audio_first", "out_first")):
+            self.k += 1
+        self.answered = False
+        self.had_heard = False
+        self.asked_by_tool = False
+        self.audio_sent = False
+        self.opened = self.call.readbacks
+        self.put_stamps()
 
     def flush(self):
-        """End the turns going on: the owner's first, then what Gemini said."""
+        """End every turn going on, as the connection ends: the owed first, then the owner's, then
+        what Gemini said."""
+        self.close_turn()
+        self.settle(force=True)
         self.flush_heard()
-        if self.said.strip():
-            self.call.said(self.said.strip(), final=True)
-        self.said = ""
 
     def count_turn(self):
         """Add the finished turn's tokens to the call's and put the totals on the run."""
