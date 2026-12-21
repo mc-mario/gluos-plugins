@@ -1,5 +1,6 @@
 """Three assistant tools on the owner's Google Calendar: ``add_event`` puts an event on it,
-``upcoming`` lists the coming ones, ``find`` looks one up by words. No model calls.
+``upcoming`` lists the coming ones, ``find`` looks one up by words; and ``calendar_events``, which
+gives Notes the events of a range of days, past ones too (PLG.53). No model calls.
 
 Google's Calendar API v3 (``https://www.googleapis.com/calendar/v3``), with plain ``httpx``:
 
@@ -12,7 +13,8 @@ Google's Calendar API v3 (``https://www.googleapis.com/calendar/v3``), with plai
 - ``POST /calendars/{id}/events`` inserts. The event id is made of the event's own details (Google
   takes 5 to 1024 characters of ``0-9a-v``), so the same capture tried again is a 409 and not a
   second event; the 409 is read, and an event the owner deleted meanwhile is restored.
-- ``GET /calendars/{id}/events?singleEvents=true&orderBy=startTime&timeMin&timeMax&q`` lists.
+- ``GET /calendars/{id}/events?singleEvents=true&orderBy=startTime&timeMin&timeMax&q`` lists;
+  ``calendar_events`` follows ``nextPageToken`` for up to ``PAGES`` pages of ``PAGE`` events.
 
 Times: the assistant passes the owner's wall time (``2026-12-12T21:00``, or a date for an
 all-day event); it becomes RFC 3339 with the offset of ``GLUEOS_TIMEZONE`` (``ctx.policy``). A time
@@ -20,8 +22,8 @@ the clocks skip or repeat, or one that carries its own offset, is refused in wor
 can act on, never guessed.
 
 Only ``add_event`` changes anything, so only it asks ``ctx.gate`` for ``google_calendar_write``,
-before any request. A failure only the owner can fix raises a ``for_owner`` error, without a
-secret in its words.
+before any request; the scope ``calendar.events`` it was given lets it read events too. A failure
+only the owner can fix raises a ``for_owner`` error, without a secret in its words.
 """
 
 import base64
@@ -42,6 +44,7 @@ READS = ("upcoming", "find")  # anything else changes the calendar, so it asks t
 API = "https://www.googleapis.com/calendar/v3"
 TOKEN_URL = "https://oauth2.googleapis.com/token"
 TIMEOUT_SECONDS = 10
+PAGE, PAGES = 250, 10  # calendar_events reads at most 2,500 events of a range
 DEFAULT_MINUTES = 60
 WEEKDAYS = ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday")
 MONTHS = ("January", "February", "March", "April", "May", "June", "July", "August", "September",
@@ -63,6 +66,8 @@ class BadRequest(ValueError):
 
 
 def handle(ctx, trigger, payload):
+    if trigger["type"] == "calendar_events":
+        return calendar_events(_google(ctx.config), payload, ctx.policy.timezone)
     tool = trigger["name"]
     if tool not in READS:
         verdict = ctx.gate(CLASS).verdict
@@ -70,16 +75,56 @@ def handle(ctx, trigger, payload):
             why = "is turned off" if verdict == "deny" else "asks first"
             return {"done": f"Didn't add the event to Google Calendar: Google Calendar write {why}"
                             " in Autonomy", "added": False}  # fmt: skip
-    config = ctx.config
-    calendar = config.get("calendar_id") or "primary"
-    google = _Google(config["client_id"], config["client_secret"], config["refresh_token"],
-                     calendar)  # fmt: skip
+    google = _google(ctx.config)
     tz, now = ctx.policy.timezone, ctx.at.astimezone(ctx.policy.timezone)
     if tool == "add_event":
         return add_event(google, payload, tz, now)
     if tool == "upcoming":
         return upcoming(google, payload, tz, now)
     return find(google, payload, tz, now)
+
+
+def _google(config):
+    calendar = config.get("calendar_id") or "primary"
+    return _Google(config["client_id"], config["client_secret"], config["refresh_token"],
+                   calendar)  # fmt: skip
+
+
+def calendar_events(google, payload, tz):
+    """The events from ``from`` to ``to`` (days, inclusive, in ``tz``) as
+    schemas/calendar-event.json says: the owner's wall time, a date for an all-day event."""
+    first, last = _day(payload["from"], "from"), _day(payload["to"], "to") + timedelta(days=1)
+    begin, until = (datetime(d.year, d.month, d.day, tzinfo=tz) for d in (first, last))
+    asked = {"singleEvents": "true", "orderBy": "startTime", "maxResults": PAGE,
+             "timeMin": begin.isoformat(), "timeMax": until.isoformat()}  # fmt: skip
+    found = []
+    for _ in range(PAGES):
+        _, page = google.call("GET", "/events", params=asked)
+        rows = page.get("items") if isinstance(page, dict) else None
+        if not isinstance(rows, list):
+            raise CalendarError("Google answered a list of events with something unexpected")
+        found += [_event(row, tz) for row in rows
+                  if isinstance(row, dict) and row.get("status") != "cancelled"]  # fmt: skip
+        if not page.get("nextPageToken"):
+            break
+        asked["pageToken"] = page["nextPageToken"]
+    return found
+
+
+def _event(row, tz):
+    start, end = _read(row.get("start"), tz), _read(row.get("end"), tz)
+    if start is None or end is None or not row.get("id"):
+        raise CalendarError("Google answered an event with something unexpected")
+    if not isinstance(start, datetime):  # all-day: Google's end is the day after the last one
+        end = end - timedelta(days=1)
+    title = (row.get("summary") or "").strip()[:1000] or "(no title)"
+    event = {"id": row["id"], "title": title, "start": _iso(start), "end": _iso(end),
+             "all_day": not isinstance(start, datetime)}  # fmt: skip
+    if isinstance(row.get("location"), str) and row["location"].strip():
+        event["location"] = row["location"].strip()[:1000]
+    if isinstance(row.get("htmlLink"), str) and row["htmlLink"].startswith("https://"):
+        event["url"] = row["htmlLink"][:2000]
+    return event
 
 
 def add_event(google, payload, tz, now):
