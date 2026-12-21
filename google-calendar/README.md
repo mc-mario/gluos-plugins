@@ -4,8 +4,13 @@ Lets the assistant add an event to your Google Calendar from a capture ("Cena co
 21:00"), list what is coming up and find an event by words. The note then shows one line, such as
 *Event added to Google Calendar, Friday 12 December, 21:00*.
 
+Turned on, it also puts your calendar's events on the days of Notes' calendar, past days too: pressing
+a day lists them first, and **Note** on one makes a note linked to it. Notes reads them when it shows a
+day or a month, and keeps what Google answered for a minute.
+
 Times are read in the timezone GlueOS runs in (`GLUEOS_TIMEZONE`). Nothing leaves GlueOS except the
-calls to Google, and the plugin only asks to add events: it never deletes or changes one.
+calls to Google, and the plugin only adds and reads events: it never deletes or changes one. The
+scope below, `calendar.events`, already allows reading them.
 
 ## Connect it (once, about ten minutes)
 

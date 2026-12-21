@@ -2,9 +2,10 @@
   "id": "google-calendar",
   "name": "Google Calendar",
   "version": "0.1.0",
-  "description": "Lets the assistant put an event on your Google Calendar when a capture names a day and a time, list what is coming up and find an event by words. Times are read in your timezone, and one that cannot be read is reported, never guessed. Setup is in README.md in this plugin's folder.",
+  "description": "Lets the assistant put an event on your Google Calendar when a capture names a day and a time, list what is coming up and find an event by words; Notes shows the calendar's events on each day. Times are read in your timezone, and one that cannot be read is reported, never guessed. Setup is in README.md in this plugin's folder.",
   "mode": "deterministic",
   "triggers": [
+    { "type": "calendar_events" },
     {
       "type": "tool",
       "name": "add_event",
