@@ -1,7 +1,7 @@
 {
   "id": "vocabulary-review",
   "name": "Vocabulary review",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Finds words you may not know in your notes and makes one card per word, with the sentence you read it in. Each card comes back when it is time to look at it again. It never edits your notes.",
   "mode": "hybrid",
   "triggers": [

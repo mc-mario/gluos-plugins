@@ -27,7 +27,8 @@ The cursor move is proposed with ``commit``: the runtime writes it once the mode
 (at once when there is nothing for the model), and refuses it if another run moved it first.
 
 The Words screen (PLG.47) is filled here on every run, after the cards are checked: the words that
-come back now, each with its sentence and its note, and how many words there are. A refresh cron
+come back now, each with its sentence and its note, and how many words there are. With none due
+it says what the page holds, how words get there and when the next one comes back. A refresh cron
 (``REFRESH``) only fills the screen and never reaches the model; opening the screen runs nothing.
 A row's Open (``open-card``, a ``handler_only`` action) opens the word's card.
 
@@ -241,22 +242,60 @@ def screen_sections(ctx):
     due = [d for d in ctx.list_due(limit=TODAY_MAX) if d["object_id"] in cards]
     rows = [_word_row(ctx, d) for d in due]
     if rows:
-        listed = {"id": "list", "component": "List", "title": "Today", "items": rows}
+        listed = [{"id": "list", "component": "List", "title": "Today", "items": rows}]
         if len(rows) > SHOW_FIRST + 1:
-            listed["showFirst"] = SHOW_FIRST
+            listed[0]["showFirst"] = SHOW_FIRST
     else:
-        listed = {"id": "list", "component": "Text", "variant": "caption",
-                  "text": "No words come back now."}  # fmt: skip
-    find = {"id": "find", "component": "Button", "variant": "primary", "child": "find_label",
-            "action": {"event": {"name": f"{ID}.find-words"}}}  # fmt: skip
-    today = [
-        {"id": "root", "component": "Column", "children": ["list", "acts"]},
-        listed,
-        {"id": "acts", "component": "Row", "children": ["find"]},
-        find,
-        {"id": "find_label", "component": "Text", "text": "Find new words"},
-    ]
+        later = _next_due(ctx, cards)
+        listed = [
+            {"id": "about", "component": "Text",
+             "text": "Words you may not know from your notes come back here, one card each. "
+                     "Or select a word in a note and press Make a card."},
+            {"id": "list", "component": "Text", "variant": "caption",
+             "text": f"The next one comes back {_when(ctx, later)}." if later
+                     else "No words come back now."},
+        ]  # fmt: skip
+    children = [c["id"] for c in listed]
+    parts = list(listed)
+    # with as many words coming back as the settings allow, a search adds none: no button
+    if sum(on_pulse(ctx, card_id) for card_id in cards) < setting(ctx.config, "max_cards"):
+        find = {"id": "find", "component": "Button", "variant": "primary", "child": "find_label",
+                "action": {"event": {"name": f"{ID}.find-words"}}}  # fmt: skip
+        children.append("acts")
+        parts += [
+            {"id": "acts", "component": "Row", "children": ["find"]},
+            find,
+            {"id": "find_label", "component": "Text", "text": "Find new words"},
+        ]
+    today = [{"id": "root", "component": "Column", "children": children}, *parts]
     return {"today": today, "numbers": _numbers(ctx, list(cards.values()))}
+
+
+def _next_due(ctx, cards):
+    """The first time after now one of ``cards`` comes back, or None."""
+    dates = []
+    for card_id in cards:
+        try:
+            found = ctx.get_pulse(card_id)
+        except ToolError:  # archived or gone
+            continue
+        if found:
+            due = datetime.fromisoformat(found["next_due_at"])
+            if due > ctx.at:
+                dates.append(due)
+    return min(dates, default=None)
+
+
+def _when(ctx, due):
+    """``due`` in the owner's words and time zone: later today, on Thursday, on 3 February."""
+    tz = ctx.policy.timezone
+    day = due.astimezone(tz).date()
+    days = (day - ctx.at.astimezone(tz).date()).days
+    if days == 0:
+        return "later today"
+    if days == 1:
+        return "tomorrow"
+    return f"on {day:%A}" if days < 7 else f"on {day.day} {day:%B}"
 
 
 def _word_row(ctx, due):

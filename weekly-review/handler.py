@@ -264,6 +264,8 @@ def screen_sections(ctx, week):
     week's numbers and the past weeks' reviews. A section with nothing to show is empty, so the
     screen leaves it out."""
     monday, counts, asked = week["monday"], week["counts"], week["asked"]
+    # the review's own questions: what *Skip the questions* skips, so it is offered beside them
+    own = [q for q in asked if q["status"] == "pending" and q["asked_by"] == f"plugin:{ID}"]
     full = [monday + timedelta(days=n) for n in range(7)]  # the whole week, the rest still empty
     pad = 7 - len(week["days"])
     series = [{"label": name, "values": counts[kind] + [0] * pad}
@@ -275,16 +277,33 @@ def screen_sections(ctx, week):
              "labels": [DAY_NAMES[d.weekday()] for d in full],
              "series": series or [{"label": "Captured", "values": [0] * 7}]}  # fmt: skip
     ask = _asking(ctx)
-    action, label = (SKIP, "Skip the questions") if ask else (ASK, "Ask me again next week")
+    record = _week_record(ctx, week["key"])
+    note = ctx.get_object(record["note_id"]) if record else None
+    said = []  # what the buttons under it do, only where the page does not show it
+    if note is None or note.get("archived_at"):
+        said.append("Write this week makes a note of what you captured and what is still open.")
+    if not ask:
+        said.append("Your weekly reviews don't ask you questions.")
+    elif said:
+        said.append("It may ask you a question or two about your week.")
+    buttons = _button("write", WRITE, "Write this week", "primary")
+    if not ask:
+        buttons += _button("ask", ASK, "Ask me again next week", "default")
+    elif own:
+        buttons += _button("ask", SKIP, "Skip the questions", "default")
+    about = [{"id": "about", "component": "Text", "variant": "caption", "text": " ".join(said)}]
+    about = about if said else []
+    acts = [b["id"] for b in buttons if b["component"] == "Button"]
     days = [
-        {"id": "root", "component": "Column", "children": ["chart", "acts"]},
+        {"id": "root", "component": "Column",
+         "children": ["chart", *(a["id"] for a in about), "acts"]},
         chart,
-        {"id": "acts", "component": "Row", "children": ["write", "ask"]},
-        *_button("write", WRITE, "Write this week", "primary"),
-        *_button("ask", action, label, "default"),
-    ]
+        *about,
+        {"id": "acts", "component": "Row", "children": acts},
+        *buttons,
+    ]  # fmt: skip
     rows = [{"title": q["question"], "caption": "Waiting for your answer", **_question_row(q)}
-            for q in week["waiting"]]  # fmt: skip
+            for q in own + week["waiting"]]  # fmt: skip
     rows += [{"title": d["title"] or "A note", "caption": _due_caption(day, week["today"]),
               **_open_row(d["object_id"])}
              for d, day in week["due"] if d["kind"] in OWN_KINDS]  # fmt: skip
