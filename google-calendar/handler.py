@@ -4,12 +4,14 @@ gives Notes the events of a range of days, past ones too (PLG.53). No model call
 
 Google's Calendar API v3 (``https://www.googleapis.com/calendar/v3``), with plain ``httpx``:
 
-- Auth is an OAuth refresh token the owner made once in their own Google Cloud project (README.md).
+- Auth is the sign-in of the plugin's page (``ctx.access_token``, the manifest's ``oauth``), with the
+  client of the owner's own Google Cloud project (README.md). Not connected, it is the refresh token
+  an earlier setup asked the owner to paste, if they did: then
   ``POST https://oauth2.googleapis.com/token`` with ``grant_type=refresh_token`` answers an access
   token and ``expires_in``; it is kept in memory until a minute before it expires (the handler file
   runs afresh on every call, so the cache lives in ``sys.modules``) and sent as a Bearer token. A
   400 ``invalid_grant`` is a refresh token Google no longer honours (revoked, or a Cloud project
-  in "Testing" for over a week): the owner reconnects. A 401 on a cached token gets one new token.
+  in "Testing" for over a week): the owner connects. A 401 on a kept token gets one new token.
 - ``POST /calendars/{id}/events`` inserts. The event id is made of the event's own details (Google
   takes 5 to 1024 characters of ``0-9a-v``), so the same capture tried again is a 409 and not a
   second event; the 409 is read, and an event the owner deleted meanwhile is restored.
@@ -67,7 +69,7 @@ class BadRequest(ValueError):
 
 def handle(ctx, trigger, payload):
     if trigger["type"] == "calendar_events":
-        return calendar_events(_google(ctx.config), payload, ctx.policy.timezone)
+        return calendar_events(_google(ctx), payload, ctx.policy.timezone)
     tool = trigger["name"]
     if tool not in READS:
         verdict = ctx.gate(CLASS).verdict
@@ -75,7 +77,7 @@ def handle(ctx, trigger, payload):
             why = "is turned off" if verdict == "deny" else "asks first"
             return {"done": f"Didn't add the event to Google Calendar: Google Calendar write {why}"
                             " in Autonomy", "added": False}  # fmt: skip
-    google = _google(ctx.config)
+    google = _google(ctx)
     tz, now = ctx.policy.timezone, ctx.at.astimezone(ctx.policy.timezone)
     if tool == "add_event":
         return add_event(google, payload, tz, now)
@@ -84,10 +86,16 @@ def handle(ctx, trigger, payload):
     return find(google, payload, tz, now)
 
 
-def _google(config):
+def _google(ctx):
+    config = ctx.config
     calendar = config.get("calendar_id") or "primary"
-    return _Google(config["client_id"], config["client_secret"], config["refresh_token"],
-                   calendar)  # fmt: skip
+    if ctx.access_token() is not None:
+        return _Google(lambda client, fresh: ctx.access_token(renew=fresh), calendar)
+    if not config.get("refresh_token"):
+        raise CalendarError("Google Calendar isn't connected yet: press Connect on its page in"
+                            " Settings, Plugins")  # fmt: skip
+    pasted = _Pasted(config["client_id"], config["client_secret"], config["refresh_token"])
+    return _Google(pasted.token, calendar)
 
 
 def calendar_events(google, payload, tz):
@@ -305,12 +313,11 @@ def _said(start, end, now):
     return one(start) + (f" to {one(end)}" if end != start else "")
 
 
-class _Google:
-    """The Calendar API of one calendar, with the access token of one refresh token."""
+class _Pasted:
+    """The access token of a refresh token the owner pasted."""
 
-    def __init__(self, client_id, client_secret, refresh_token, calendar):
+    def __init__(self, client_id, client_secret, refresh_token):
         self.secrets = (client_id, client_secret, refresh_token)
-        self.path = f"/calendars/{_quote(calendar)}"
         digest = hashlib.sha256(json.dumps(self.secrets).encode()).hexdigest()
         holder = sys.modules.setdefault(CACHE, types.SimpleNamespace(tokens={}))
         self.tokens, self.key = holder.tokens, digest
@@ -329,8 +336,8 @@ class _Google:
             error = answer.get("error") if reply.status_code < 500 else None
             if error == "invalid_grant":
                 raise CalendarError("Google no longer honours the refresh token in this "
-                                    "connector's settings (revoked or expired): make a new one "
-                                    "and reconnect, as README.md in the plugin folder says")  # fmt: skip
+                                    "connector's settings (revoked or expired): press Connect "
+                                    "on its page")  # fmt: skip
             if error in ("invalid_client", "unauthorized_client"):
                 raise CalendarError("Google refused the client id or secret in this connector's "
                                     "settings")  # fmt: skip
@@ -340,6 +347,14 @@ class _Google:
             raise CalendarError("Google answered a token with something unexpected")
         self.tokens[self.key] = (token, time.time() + lasts - 60)
         return token
+
+
+class _Google:
+    """The Calendar API of one calendar; ``token(client, fresh)`` gives the access token."""
+
+    def __init__(self, token, calendar):
+        self.token = token
+        self.path = f"/calendars/{_quote(calendar)}"
 
     def call(self, method, path, params=None, body=None, ok=()):
         """``(status, json)`` of one call; a status in ``ok`` is returned instead of raised."""
@@ -360,7 +375,7 @@ class _Google:
 def _refused(reply):
     code = reply.status_code
     if code == 401:
-        return "Google refused the access it was given: reconnect Google Calendar in the settings"
+        return "Google refused the access it was given: connect Google Calendar again on its page"
     reason = _reasons(reply)
     if code == 404:
         return "Google Calendar found no such calendar: check calendar_id in the settings"

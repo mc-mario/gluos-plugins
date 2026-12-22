@@ -1,7 +1,7 @@
 {
   "id": "google-calendar",
   "name": "Google Calendar",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "description": "Lets the assistant put an event on your Google Calendar when a capture names a day and a time, list what is coming up and find an event by words; Notes shows the calendar's events on each day. Times are read in your timezone, and one that cannot be read is reported, never guessed. Setup is in README.md in this plugin's folder.",
   "category": "apps",
   "mode": "deterministic",
@@ -60,25 +60,25 @@
   "capabilities": ["external:google_calendar_write"],
   "config_schema": {
     "type": "object",
-    "required": ["client_id", "client_secret", "refresh_token"],
+    "required": ["client_id", "client_secret"],
     "additionalProperties": false,
     "properties": {
       "client_id": {
-        "title": "OAuth client ID (Google Cloud: Credentials)",
+        "title": "Client ID (Google Cloud: Credentials)",
         "type": "string",
         "minLength": 1,
         "maxLength": 500,
         "writeOnly": true
       },
       "client_secret": {
-        "title": "OAuth client secret",
+        "title": "Client secret",
         "type": "string",
         "minLength": 1,
         "maxLength": 500,
         "writeOnly": true
       },
       "refresh_token": {
-        "title": "Refresh token (see README.md in the plugin folder)",
+        "title": "Refresh token (only from an earlier setup; Connect replaces it)",
         "type": "string",
         "minLength": 1,
         "maxLength": 1000,
@@ -92,6 +92,14 @@
         "default": "primary"
       }
     }
+  },
+  "oauth": {
+    "authorize_url": "https://accounts.google.com/o/oauth2/v2/auth",
+    "token_url": "https://oauth2.googleapis.com/token",
+    "scopes": ["https://www.googleapis.com/auth/calendar.events"],
+    "client_id_key": "client_id",
+    "client_secret_key": "client_secret",
+    "authorize_params": { "access_type": "offline", "prompt": "consent" }
   },
   "entry": { "handler": "handler.py" }
 }
