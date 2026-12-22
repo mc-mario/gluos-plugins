@@ -1,8 +1,9 @@
 {
   "id": "obsidian",
   "name": "Obsidian",
-  "version": "0.3.1",
+  "version": "0.3.2",
   "description": "Lets the assistant find, read, write and add to notes in an Obsidian vault that Gluos keeps on this server, through Obsidian itself. It never touches anything outside that vault.",
+  "category": "apps",
   "mode": "deterministic",
   "triggers": [
     {

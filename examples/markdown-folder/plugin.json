@@ -1,8 +1,9 @@
 {
   "id": "markdown-folder",
   "name": "Markdown folder",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Lets the assistant write and add to Markdown notes in a folder on this server, such as an Obsidian vault. It never touches anything outside that folder.",
+  "category": "apps",
   "mode": "deterministic",
   "triggers": [
     {

@@ -1,8 +1,9 @@
 {
   "id": "feeds",
   "name": "Feeds",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Keeps one card of news on Home, with a tab for each source you add, up to 20: the Hacker News front page, Lobsters, a subreddit, or any RSS or Atom address. Every 30 minutes, and when you refresh the card, each source is read once and the newest 15 items show as rows with their age, points, comments and site. Reddit needs an app you register once at reddit.com/prefs/apps (see Settings). A source that cannot be read keeps its last items and says so on its tab. The card may show each row's small picture when its source gives one (your browser loads it from the source's servers). Keep on a row puts it in your Karakeep when that plugin is on, with the tags you give the card, or makes a note with its link and source. No assistant run.",
+  "category": "home",
   "mode": "deterministic",
   "triggers": [
     {

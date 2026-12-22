@@ -1,8 +1,9 @@
 {
   "id": "transcribe",
   "name": "Transcribe",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Writes down what you said in each voice capture, so search finds it by its words. Runs on this server with faster-whisper (installed separately), or sends the audio to a speech-to-text service you choose.",
+  "category": "notes",
   "mode": "deterministic",
   "triggers": [
     { "type": "on_ingest", "media": ["audio"] }
