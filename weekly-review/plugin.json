@@ -1,8 +1,10 @@
 {
   "id": "weekly-review",
   "name": "Weekly review",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Every Sunday evening, and when you ask, writes a note on your week (what you captured each day, what is still open) and asks you one or two questions about how the week felt, whose answers join that note.",
+  "category": "notes",
+  "preinstalled": true,
   "mode": "hybrid",
   "triggers": [
     { "type": "cron", "expr": "0 18 * * 0" },

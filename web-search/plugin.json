@@ -1,8 +1,9 @@
 {
   "id": "web-search",
   "name": "Web search",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "Lets the assistant search the web and read public pages as text. Search uses your SearXNG or a Brave Search key; reading pages needs neither. Addresses on your own network are never read.",
+  "category": "apps",
   "mode": "deterministic",
   "triggers": [
     {
