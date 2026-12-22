@@ -1,8 +1,8 @@
 {
   "id": "gemini-live",
   "name": "Gemini Live",
-  "version": "0.1.0",
-  "description": "Talk to GlueOS by voice through Google's Gemini Live. Your voice goes from this server to Google with your Gemini API key; the key never reaches your phone or browser. Gemini hears you, answers aloud and uses GlueOS's tools on the call.",
+  "version": "0.1.1",
+  "description": "Talk to Gluos by voice through Google's Gemini Live. Your voice goes from this server to Google with your Gemini API key; the key never reaches your phone or browser. Gemini hears you, answers aloud and uses Gluos's tools on the call.",
   "mode": "deterministic",
   "triggers": [{ "type": "voice" }],
   "capabilities": ["external:gemini_live"],
