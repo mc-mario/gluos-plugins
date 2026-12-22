@@ -1,7 +1,7 @@
 {
   "id": "projects",
   "name": "Projects",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "Make notes into projects and let what you capture find its project. A project is a note tagged project; New project in the Command Bar makes one, with your To do and the project's notes placed in it. A note's Project field points to it, and once a note is finished the assistant picks the project it is for, or offers one.",
   "mode": "deterministic",
   "triggers": [{ "type": "action", "id": "new-project", "takes_text": true }],
@@ -84,6 +84,7 @@
       "name": "Which project is this for?",
       "type": "choice",
       "instructions": "Which of the owner's projects is this note for? Each option is a project, followed by a line saying what belongs to it. Pick a project only when the note is clearly about it or part of its work. If the note fits none of them, or you cannot tell, pick None of these.",
+      "about": "Finds which of your projects a note belongs to.",
       "threshold": 0.8,
       "options_from": { "list": "projects", "describe": "Goes here", "set": "Project" }
     }
