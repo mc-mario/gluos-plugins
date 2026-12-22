@@ -3,8 +3,9 @@
 The ``cron`` trigger (8 pm unless the owner sets another time under Schedule) and the ``ask``
 command publish today's question as an ``ephemeral_window`` surface that expires after
 ``hours_open`` hours: skipped, it goes quietly and nothing waits as overdue. ``write`` (the
-prompt's "Write it down") makes a note that starts with the question, retires the prompt and
-answers ``{"open": <note id>}``, so the app that pressed it opens the note to write in.
+prompt's "Write it down") makes a note titled with the question and tagged ``daily-prompt`` in its
+Tags field, its words left empty for the owner, retires the prompt and answers
+``{"open": <note id>}``, so the app that pressed it opens the note to write in.
 
 Questions rotate by the owner's date, so every run of one day asks the same one; no state is
 kept.
@@ -14,6 +15,7 @@ from datetime import timedelta
 
 SURFACE_ID = "plugin:daily-prompt:today"
 SLOT = "ephemeral_window"
+TAG = "daily-prompt"  # in the note's Tags, never in its words
 QUESTION_MAX = 140
 HOURS_DEFAULT = 4
 QUESTIONS = (
@@ -43,14 +45,18 @@ def ask(ctx):
 
 
 def write(ctx, payload):
-    """A note that starts with the question pressed (today's when the press carries none), and the
-    prompt retired: it expires now, so it leaves the greeting and the mascot at once."""
+    """A note titled with the question pressed (today's when the press carries none), tagged and
+    with one empty block to write in; and the prompt retired: it expires now, so it leaves the
+    greeting and the mascot at once."""
     question = payload.get("question") if isinstance(payload, dict) else None
     if not isinstance(question, str) or not 0 < len(question.strip()) <= QUESTION_MAX:
         question = today(ctx)
-    text = f"**{' '.join(question.split())}**"
-    note = ctx.create_object("note", blocks={"version": 1, "blocks": [
-        {"id": "question", "type": "markdown", "text": text}]})  # fmt: skip
+    note = ctx.create_object(
+        "note",
+        title=" ".join(question.split()),
+        blocks={"version": 1, "blocks": [{"id": "answer", "type": "markdown", "text": ""}]},
+        fields={"Tags": [TAG]},
+    )
     ctx.publish_surface(SLOT, prompt(question), surface_id=SURFACE_ID, expires_at=iso(ctx.at))
     return {"open": note["id"]}
 

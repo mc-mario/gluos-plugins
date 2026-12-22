@@ -1,8 +1,8 @@
 {
   "id": "daily-prompt",
   "name": "Daily prompt",
-  "version": "0.1.1",
-  "description": "Once a day, asks one short question in a line under your greeting, such as what made you laugh. Write it down as a note, or let it pass: it goes away on its own after a few hours. Change the time it asks under Schedule.",
+  "version": "0.2.0",
+  "description": "Once a day, asks one short question in a line under your greeting, such as what made you laugh. Write it down as a note titled with the question and tagged daily-prompt, or let it pass: it goes away on its own after a few hours. Change the time it asks under Schedule.",
   "mode": "deterministic",
   "triggers": [
     { "type": "cron", "expr": "0 20 * * *" },

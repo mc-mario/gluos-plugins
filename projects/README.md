@@ -24,8 +24,8 @@ record of its own: everything it brings is a field, a list or a question of the 
    GlueOS* while the page is open, make notes that already point to it.
 2. Write in *Goes here* what belongs there ("feedback and ideas about GlueOS"). A project with
    nothing there is still offered, but System 1 has only its name to go on.
-3. Or tag any note `project` yourself (`#project` in its text): it is a project too, and joins the
-   question's options on its own.
+3. Or tag any note `project` yourself (in its Tags, or `#project` in its text): it is a
+   project too, and joins the question's options on its own.
 4. Archive a project and it leaves the options at once; the notes that pointed to it keep their
    *Project*.
 

@@ -1,7 +1,7 @@
 {
   "id": "projects",
   "name": "Projects",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Make notes into projects and let what you capture find its project. A project is a note tagged project; New project in the Command Bar makes one, with your To do and the project's notes placed in it. A note's Project field points to it, and once a note is finished the assistant picks the project it is for, or offers one.",
   "mode": "deterministic",
   "triggers": [{ "type": "action", "id": "new-project", "takes_text": true }],

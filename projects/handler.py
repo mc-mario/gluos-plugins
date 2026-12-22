@@ -3,15 +3,16 @@
 The fields (Project, Goes here), the lists (Projects, Unsorted, Project notes) and the question
 (Which project is this for?) are in ``plugin.json``: the core makes them when the plugin is turned
 on, and the plugin holds no table and no record of its own. ``new-project`` takes the words typed
-in the Command Bar (``takes_text``) as the project's name and makes a note tagged ``project`` with
-an empty *Goes here* and, placed *With this note* by *Project*, the space's To do (when it has one)
-and a list of the project's notes. It answers ``{"open": <note id>}``, so the bar opens the note to
-write in. It reads no note's text: it writes one.
+in the Command Bar (``takes_text``) as the project's name and makes a note tagged ``project`` in
+its Tags, with an empty line to write in, an empty *Goes here* and, placed *With this note* by
+*Project*, the space's To do (when it has one) and a list of the project's notes. It answers
+``{"open": <note id>}``, so the bar opens the note to write in. It reads no note's text: it writes
+one.
 """
 
 NAME_MAX = 120
 UNNAMED = "New project"
-TAG = "#project"
+TAG = "project"  # in the note's Tags, never in its words
 FIELD = "Project"
 GOES_HERE = "Goes here"
 
@@ -22,7 +23,7 @@ def handle(ctx, trigger, payload):
         ("todo", found["core"].get("todo")),  # the space's To do, once it has one
         ("notes", found["own"].get("project-notes")),
     ]
-    blocks = [{"id": "intro", "type": "markdown", "text": f"{TAG}\n\n"}]
+    blocks = [{"id": "intro", "type": "markdown", "text": ""}]
     for block_id, list_id in here:
         if list_id is not None:
             blocks.append(
@@ -38,7 +39,7 @@ def handle(ctx, trigger, payload):
         "note",
         title=name_of(payload),
         blocks={"version": 1, "blocks": blocks},
-        fields={GOES_HERE: ""},
+        fields={"Tags": [TAG], GOES_HERE: ""},
     )
     return {"open": note["id"]}
 
