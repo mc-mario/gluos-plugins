@@ -1,7 +1,7 @@
 {
   "id": "feeds",
   "name": "Feeds",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "description": "Keeps one card of news on Home, with a tab for each source you add, up to 20: the Hacker News front page, Lobsters, a subreddit, or any RSS or Atom address. Every 30 minutes, and when you refresh the card, each source is read once and the newest 15 items show as rows with their age, points, comments and site. Reddit needs an app you register once at reddit.com/prefs/apps (see Settings). A source that cannot be read keeps its last items and says so on its tab. The card may show each row's small picture when its source gives one (your browser loads it from the source's servers). Keep on a row puts it in your Karakeep when that plugin is on, with the tags you give the card, or makes a note with its link and source. No assistant run.",
   "category": "home",
   "mode": "deterministic",
@@ -219,106 +219,33 @@
         "type": "string",
         "maxLength": 40
       },
-      "card1_source1": {
-        "title": "Source 1: hn, lobsters, lobsters:tag, r/subreddit (then new, top day or top week), or a web address",
-        "type": "string",
-        "maxLength": 300,
-        "description": "One of: hn; lobsters; lobsters:rust (a tag); r/python (hot), r/python new, r/python top day, r/python top week; or an optional name then a web address (RSS or Atom). Each source is a tab, in this order; a name before its address renames it; empty fields are skipped, and a source written twice is one tab."
-      },
-      "card1_source2": {
-        "title": "Source 2",
-        "type": "string",
-        "maxLength": 300
-      },
-      "card1_source3": {
-        "title": "Source 3",
-        "type": "string",
-        "maxLength": 300
-      },
-      "card1_source4": {
-        "title": "Source 4",
-        "type": "string",
-        "maxLength": 300
-      },
-      "card1_source5": {
-        "title": "Source 5",
-        "type": "string",
-        "maxLength": 300
-      },
-      "card1_source6": {
-        "title": "Source 6",
-        "type": "string",
-        "maxLength": 300
-      },
-      "card2_source1": {
-        "title": "Source 7",
-        "type": "string",
-        "maxLength": 300
-      },
-      "card2_source2": {
-        "title": "Source 8",
-        "type": "string",
-        "maxLength": 300
-      },
-      "card2_source3": {
-        "title": "Source 9",
-        "type": "string",
-        "maxLength": 300
-      },
-      "card2_source4": {
-        "title": "Source 10",
-        "type": "string",
-        "maxLength": 300
-      },
-      "card2_source5": {
-        "title": "Source 11",
-        "type": "string",
-        "maxLength": 300
-      },
-      "card2_source6": {
-        "title": "Source 12",
-        "type": "string",
-        "maxLength": 300
-      },
-      "card3_source1": {
-        "title": "Source 13",
-        "type": "string",
-        "maxLength": 300
-      },
-      "card3_source2": {
-        "title": "Source 14",
-        "type": "string",
-        "maxLength": 300
-      },
-      "card3_source3": {
-        "title": "Source 15",
-        "type": "string",
-        "maxLength": 300
-      },
-      "card3_source4": {
-        "title": "Source 16",
-        "type": "string",
-        "maxLength": 300
-      },
-      "card3_source5": {
-        "title": "Source 17",
-        "type": "string",
-        "maxLength": 300
-      },
-      "card3_source6": {
-        "title": "Source 18",
-        "type": "string",
-        "maxLength": 300
-      },
-      "source19": {
-        "title": "Source 19",
-        "type": "string",
-        "maxLength": 300
-      },
-      "source20": {
-        "title": "Source 20",
-        "type": "string",
-        "maxLength": 300
+      "sources": {
+        "title": "Sources",
+        "type": "array",
+        "maxItems": 20,
+        "description": "The tabs of the card, in this order. A source written twice is one tab.",
+        "items": {
+          "title": "Source",
+          "type": "object",
+          "required": [
+            "source"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "name": {
+              "title": "Name of its tab, if you want another",
+              "type": "string",
+              "maxLength": 80
+            },
+            "source": {
+              "title": "hn, lobsters, lobsters:tag, r/subreddit (then new, top day or top week), or a web address",
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 300,
+              "description": "One of: hn; lobsters; lobsters:rust (a tag); r/python (hot), r/python new, r/python top day, r/python top week; or the web address of an RSS or Atom feed."
+            }
+          }
+        }
       },
       "card1_keep": {
         "title": "Keep rows in",
@@ -359,6 +286,47 @@
       }
     }
   },
+  "config_moves": [
+    {
+      "from": [
+        "card1_source1",
+        "card1_source2",
+        "card1_source3",
+        "card1_source4",
+        "card1_source5",
+        "card1_source6",
+        "card2_source1",
+        "card2_source2",
+        "card2_source3",
+        "card2_source4",
+        "card2_source5",
+        "card2_source6",
+        "card3_source1",
+        "card3_source2",
+        "card3_source3",
+        "card3_source4",
+        "card3_source5",
+        "card3_source6",
+        "source19",
+        "source20"
+      ],
+      "to": "sources",
+      "field": "source",
+      "match": "(?P<name>(?:(?!https?://).){1,80}?)\\s+(?P<source>https?://\\S+)"
+    },
+    {
+      "from": [
+        "card2_name",
+        "card2_keep",
+        "card2_tags",
+        "card2_pictures",
+        "card3_name",
+        "card3_keep",
+        "card3_tags",
+        "card3_pictures"
+      ]
+    }
+  ],
   "entry": {
     "handler": "handler.py"
   }
