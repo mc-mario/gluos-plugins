@@ -1,23 +1,20 @@
 """Hacker News, Lobsters, subreddits and any RSS or Atom feed, as one card of tabs on Home. No
 model calls.
 
-Settings (flat, because the settings page draws text, number and yes/no fields only): ``card1_name``
-and up to :data:`SOURCES` sources, one tab each, in the order the fields stand. A source is ``hn``
-(the Hacker News front page) or a web address with an optional name before it: ``Dev blog
-https://example.com/feed.xml``. ``lobsters`` is the Lobsters front page, ``lobsters:rust`` one of
-its tags. ``r/python`` is a subreddit (hot); ``r/python new``, ``r/python top day`` and
-``r/python top week`` are its other lists (``top`` alone is ``top day``). A card needs two or more
-sources to show tabs; with one it is a plain list. Add a source in the next empty field, rename
-one with the name before its address, move it by swapping the texts, take it out by emptying the
-field; a blank field is skipped and a source written twice is one tab, the first.
+Settings: ``card1_name`` and ``sources``, a list of up to :data:`SOURCES`, one tab each, in its
+order: ``{"source": <text>, "name": <optional>}``. A source's text is ``hn`` (the Hacker News front
+page) or a web address; ``lobsters`` is the Lobsters front page, ``lobsters:rust`` one of its tags.
+``r/python`` is a subreddit (hot); ``r/python new``, ``r/python top day`` and ``r/python top week``
+are its other lists (``top`` alone is ``top day``). ``name`` is what its tab says; an address may
+also carry it before it (``Dev blog https://example.com/feed.xml``). A card needs two or more
+sources to show tabs; with one it is a plain list. A blank row is skipped and a source written
+twice is one tab, the first.
 
-WEB.167: Feeds was up to three cards; it is one card with up to 20 tabs. The fields keep the keys
-the three cards had (``card1_source1`` to ``card1_source6``, then ``card2_*`` and ``card3_*``,
-then ``source19`` and ``source20``), so a stored configuration needs no rewrite: an install that
-had cards 2 and 3 has their sources, in order, as the tabs after card 1's, shown in Settings as
-sources 7 to 18, duplicates dropped. Only card 1's name, keep, tags and pictures settings remain
-(a card 2 or 3 setting of those is not used: card 1's tags apply to every tab). The first run
-after the upgrade retires the surfaces of cards 2 and 3 (:func:`_retire_old_cards`), once.
+Until PLX.10 the sources were 20 numbered settings (``card1_source1`` ... ``source20``), before
+that three cards of six; the manifest's ``config_moves`` turns them into the list, in order, when
+the new manifest is installed or an older Blueprint comes in. The ``card1_*`` settings keep the
+names they had. The first run after an upgrade from three cards retires the surfaces of cards 2 and
+3 (:func:`_retire_old_cards`), once.
 
 Reddit is read the way its API allows a server to: an app the owner registers once (settings
 ``reddit_app_name``, ``reddit_client_id`` and the write-only ``reddit_client_secret``). A token
@@ -37,9 +34,9 @@ address goes on the row; the browser loads it from the source's own servers, laz
 referrer. Nothing is downloaded, resized or stored here: the address is all that is kept.
 
 Every 30 minutes and on ``refresh`` each source is read once (a source written twice is one tab)
-with a timeout and a size cap. The newest 15 items of a source are one ``source`` record
-(``card1-source1`` to ``card3-source6``, ``more-source1``, ``more-source2``: the field's place),
-written only after the read worked, so a source that fails keeps its last items. One glance
+with a timeout and a size cap. The newest 15 items of a source are one ``source`` record, named by
+its place in the list (:data:`PLACES`), written only after the read worked, so a source that fails
+keeps its last items, in whatever place it now is. One glance
 surface, ``plugin:feeds:card-1``: a ``Tabs`` with a tab per source and, in each, a ``List`` of rows
 (title, address, and a quiet line of figures: age, points, comments, site). A source that failed
 adds a ``SourceHealthBadge`` above its rows. The surface expires after three hours, so a card
@@ -79,13 +76,9 @@ TIMEOUT_SECONDS = 10
 MAX_BYTES = 1_000_000  # a feed or the front page is well under this; more is not one
 USER_AGENT = "GlueOS-feeds/0.1.0"
 SOURCES, ITEMS, SHOW_FIRST = 20, 15, 6
-# The 20 fields of the one card, in order: (record id, settings key). The first 18 keep the keys of
-# the three cards Feeds was (WEB.167), so what an install stored is still read, as tabs 7 to 18.
-SLOTS = [
-    *((f"card{c}-source{m}", f"card{c}_source{m}") for c in (1, 2, 3) for m in range(1, 7)),
-    ("more-source1", "source19"),
-    ("more-source2", "source20"),
-]
+# The record of the source in each place of the list, named as when the places were settings.
+PLACES = [f"card{c}-source{m}" for c in (1, 2, 3) for m in range(1, 7)]
+PLACES += ["more-source1", "more-source2"]
 CARD = "1"
 HN_ADDRESS = "https://hn.algolia.com/api/v1/search?tags=front_page&hitsPerPage=15"
 HN_COMMENTS = "https://news.ycombinator.com/item?id="
@@ -107,6 +100,7 @@ KEPT_DAYS = 30  # a kept row that left every feed is remembered this long, then 
 ROW_ID = re.compile(r"[0-9a-f]{16}")
 SOURCE_ID = re.compile(r"card[1-3]-source[1-6]|more-source[12]")
 OLD_CARDS = ("2", "3")  # the surfaces of the second and third card, retired once (WEB.167)
+OLD_RECORDS = ("card2-", "card3-")
 MOVED = "moved"
 
 
@@ -145,18 +139,16 @@ def handle(ctx, trigger, payload):
     kept = _kept(ctx)
     _forget(ctx, kept, cards)
     _publish(ctx, cards, kept)
-    _retire_old_cards(ctx)
+    _retire_old_cards(ctx, stored)
     if reads and failed == reads:
         raise FeedsError("No source could be read: every tab says why")
     return {"cards": len(cards), "sources": reads, "failed": failed} if cards else None
 
 
-def _retire_old_cards(ctx):
-    """Once, on an install that had cards 2 and 3: their surfaces (published before WEB.167) end
+def _retire_old_cards(ctx, stored):
+    """Once, on an install whose records are of cards 2 and 3: their surfaces (published before WEB.167) end
     now, instead of lingering for their last three hours beside the one card that has their tabs."""
-    if ctx.query_records(MOVED, limit=1) or not any(
-        ctx.config.get(key) for _, key in SLOTS[6:18]
-    ):
+    if ctx.query_records(MOVED, limit=1) or not any(r.startswith(OLD_RECORDS) for r in stored):
         return
     for n in OLD_CARDS:
         ctx.publish_surface(
@@ -187,11 +179,13 @@ def keep(ctx, payload):
     ):
         raise KeepError("That row is not one of this plugin's")
     cards = read_cards(ctx.config)
-    card = next((c for c in cards if any(s["id"] == source_id for s in c["sources"])), None)
     stored = {r.id: r.data for r in ctx.query_records("source", limit=200)}
-    data = stored.get(source_id)
-    item = next((i for i in (data or {}).get("items", []) if row_id(i["address"]) == row), None)
-    if card is None or data is None or item is None:
+    # its own record first; the others too, as a source moved in the settings is still in its old one
+    places = [stored.get(source_id), *stored.values()]
+    data, item = next(
+        ((d, i) for d in places if d for i in d["items"] if row_id(i["address"]) == row), (None, None)
+    )
+    if not cards or data is None or item is None:
         raise KeepError("That row is no longer in its feed: refresh the card")
     kept = _kept(ctx)
     held = kept.get(row)
@@ -294,8 +288,7 @@ def _words(error):
 
 def _shown_data(source, stored):
     """What a card shows for ``source`` without reading it again: its record, else why not."""
-    data = stored.get(source["id"])
-    if data and (data["kind"], data["address"]) == (source["kind"], source["address"]):
+    if data := _last(source, stored):
         return data
     why = source.get("why") or (
         "Write hn, or a web address that starts with http:// or https://"
@@ -306,6 +299,12 @@ def _shown_data(source, stored):
             "error": why, "items": []}  # fmt: skip
 
 
+def _last(source, stored):
+    """What was last read from ``source``, in whatever place it then was, else ``None``."""
+    same = (source["kind"], source["address"])
+    return next((d for d in stored.values() if (d["kind"], d["address"]) == same), None)
+
+
 # --- settings ---
 
 
@@ -313,10 +312,12 @@ def read_cards(config):
     """``[{n, name, sources: [{id, kind, address, name}]}]``: the one card, or none with no source.
     A source written twice (the same kind and address) is its first place only."""
     sources, seen = [], set()
-    for source_id, key in SLOTS:
-        text = config.get(key)
-        if isinstance(text, str) and text.strip():
-            source = {"id": source_id, **_source(text.strip())}
+    for place, row in zip(PLACES, config.get("sources") or [], strict=False):
+        text, name = row.get("source", "").strip(), row.get("name", "").strip()
+        if text:
+            source = {"id": place, **_source(text)}
+            if name:
+                source["name"] = name[:80]
             if source["kind"] != "bad" and (source["kind"], source["address"]) in seen:
                 continue
             seen.add((source["kind"], source["address"]))
@@ -359,9 +360,7 @@ def _source(text):
 
 def _refresh(ctx, source, stored, live):
     """Read ``source`` once, keep it in its record; whether it failed (1) or not (0)."""
-    old = stored.get(source["id"])
-    if old and (old["kind"], old["address"]) != (source["kind"], source["address"]):
-        old = None  # another source now sits in this place
+    old = _last(source, stored)
     try:
         key = (source["kind"], source["address"])
         if key not in live:
