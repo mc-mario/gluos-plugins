@@ -29,6 +29,9 @@ the answer carries ``candidates``, the closest titles Floppy has. The assistant,
 which one is meant, names it in ``catalog_title`` in another call. A search that leaves room for
 more candidates is made once more without its last word ("Dune").
 
+A ``record`` or ``plan`` that found no single title to act on also answers ``not_done``, the
+arguments that name what the owner meant, so the note keeps only the line of the call that did it.
+
 ``record`` reads the state first. A title already completed is not recorded again, and ``done``
 says so. A completion Floppy holds without an ``end_date`` may be the same viewing, so it always
 counts as one; with dated completions only, a capture on a day none of them ended on is a rewatch.
@@ -92,9 +95,12 @@ def handle(ctx, trigger, payload):
         found += [r for r in _search(floppy, media_type, fewer) if r not in found]
         matches = _matches(found, title, year)
     if not matches and found:
-        return {**_closest(found, title, year, payload["kind"]), DID[tool]: False}
-    act = {"lookup": lookup, "plan": plan}.get(tool, record)
-    answer = act(floppy, payload, media_type, matches)
+        answer = {**_closest(found, title, year, payload["kind"]), DID[tool]: False}
+    else:
+        act = {"lookup": lookup, "plan": plan}.get(tool, record)
+        answer = act(floppy, payload, media_type, matches)
+    if tool not in READS and len(matches) != 1:
+        answer["not_done"] = [k for k in ("kind", "title", "year") if k in payload]
     if tool not in READS and len(matches) == 1 and _plain(title) != _plain(payload["title"]):
         answer["done"] += f", from {payload['title']}"
     return answer
