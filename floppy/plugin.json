@@ -1,15 +1,15 @@
 {
   "id": "floppy",
   "name": "Floppy",
-  "version": "0.3.1",
-  "description": "Lets the assistant look a film, a series or a game up in your Floppy history, list what you finished lately, mark one as watched or played, with a rating and a date, and put one on your list of what to watch or play. A title Floppy cannot match is reported, never guessed.",
+  "version": "0.4.0",
+  "description": "Lets the assistant look a film, a series or a game up in your Floppy history, list what you finished lately, mark one as watched or played, with a rating and a date, and put one on your list of what to watch or play. A title Floppy cannot match is reported with the closest ones it has, never guessed.",
   "category": "apps",
   "mode": "deterministic",
   "triggers": [
     {
       "type": "tool",
       "name": "record",
-      "description": "Mark a film, series or game as watched or played (completed) in the owner's Floppy. Records only when exactly one Floppy title matches; otherwise says so, and a year can narrow it. A title already marked as completed is not recorded twice: only a date it was not completed on records it again (a rewatch). A title on the owner's list (planned) becomes that same entry, completed. Returns {done, recorded}: done says in plain words what happened.",
+      "description": "Mark a film, series or game as watched or played (completed) in the owner's Floppy. Records only when exactly one Floppy title equals the one given; a year can narrow it. When no title equals it, nothing is recorded and candidates lists the closest titles Floppy has (title, year, kind). If you know which one the owner means (Dune 3 is Dune: Part Three), call again with the same title and that candidate as catalog_title. If it could be two of them, or none, leave it: say so and do not ask the owner. A title already marked as completed is not recorded twice: only a date it was not completed on records it again (a rewatch). A rating is added to a completion that has none; one it has stays, unless replace_rating. A title on the owner's list (planned) becomes that same entry, completed. Returns {done, recorded}, and candidates when no title equals it: done says in plain words what happened.",
       "input_schema": {
         "type": "object",
         "required": ["kind", "title"],
@@ -17,8 +17,10 @@
         "properties": {
           "kind": { "type": "string", "enum": ["film", "series", "game"] },
           "title": { "type": "string", "minLength": 1, "maxLength": 200, "description": "The title as the owner wrote it" },
-          "year": { "type": "integer", "minimum": 1870, "maximum": 2100, "description": "Release year, when the owner gave it" },
+          "catalog_title": { "type": "string", "minLength": 1, "maxLength": 200, "description": "Floppy's own name for it, copied exactly from candidates or from what an earlier call said; title stays as the owner wrote it. Leave it out until Floppy has named it" },
+          "year": { "type": "integer", "minimum": 1870, "maximum": 2100, "description": "Release year, when the owner gave it or as listed beside the candidate you name" },
           "rating": { "type": "number", "minimum": 0, "maximum": 10, "multipleOf": 0.5, "description": "Floppy's 0 to 10 scale; a 5 out of 5 is 10" },
+          "replace_rating": { "type": "boolean", "description": "True only when the owner corrects a rating they gave before" },
           "date": { "type": "string", "format": "date", "pattern": "^\\d{4}-\\d{2}-\\d{2}$", "description": "When it was finished, YYYY-MM-DD" }
         }
       }
@@ -26,7 +28,7 @@
     {
       "type": "tool",
       "name": "plan",
-      "description": "Put a film, series or game on the owner's list of what to watch or play in their Floppy (planned). For when the owner says they want to watch, read or play something, not that they did: that is record. Adds only when exactly one Floppy title matches; otherwise says so, and a year can narrow it. A title Floppy already holds as planned, in progress or completed is not added again: done says what it holds. Returns {done, planned}: done says in plain words what happened.",
+      "description": "Put a film, series or game on the owner's list of what to watch or play in their Floppy (planned). For when the owner says they want to watch, read or play something, not that they did: that is record. Adds only when exactly one Floppy title equals the one given; a year can narrow it. When no title equals it, nothing is added and candidates lists the closest titles Floppy has (title, year, kind). If you know which one the owner means (Dune 3 is Dune: Part Three), call again with the same title and that candidate as catalog_title. If it could be two of them, or none, leave it: say so and do not ask the owner. A title Floppy already holds as planned, in progress or completed is not added again: done says what it holds. Returns {done, planned}, and candidates when no title equals it: done says in plain words what happened.",
       "input_schema": {
         "type": "object",
         "required": ["kind", "title"],
@@ -34,7 +36,8 @@
         "properties": {
           "kind": { "type": "string", "enum": ["film", "series", "game"] },
           "title": { "type": "string", "minLength": 1, "maxLength": 200, "description": "The title as the owner wrote it" },
-          "year": { "type": "integer", "minimum": 1870, "maximum": 2100, "description": "Release year, when the owner gave it" }
+          "catalog_title": { "type": "string", "minLength": 1, "maxLength": 200, "description": "Floppy's own name for it, copied exactly from candidates or from what an earlier call said; title stays as the owner wrote it. Leave it out until Floppy has named it" },
+          "year": { "type": "integer", "minimum": 1870, "maximum": 2100, "description": "Release year, when the owner gave it or as listed beside the candidate you name" }
         }
       }
     },
@@ -42,7 +45,7 @@
       "type": "tool",
       "name": "lookup",
       "read_only": true,
-      "description": "Ask the owner's Floppy whether a film, series or game is in their history: have they seen or played it, when, and how they rated it. Changes nothing. Answers only when exactly one Floppy title matches; otherwise says so, and a year can narrow it. Returns {done, found, in_history} and, when in the history, title, year, status (planning, in progress, paused, completed or dropped), rating (0 to 10), started and finished (YYYY-MM-DD, of the last time) and times completed; a field Floppy does not hold is left out.",
+      "description": "Ask the owner's Floppy whether a film, series or game is in their history: have they seen or played it, when, and how they rated it. Changes nothing. Answers only when exactly one Floppy title equals the one given; a year can narrow it. When no title equals it, nothing is looked up and candidates lists the closest titles Floppy has (title, year, kind). If you know which one the owner means (Dune 3 is Dune: Part Three), call again with the same title and that candidate as catalog_title. If it could be two of them, or none, leave it: say so and do not ask the owner. Returns {done, found, in_history} and, when in the history, title, year, status (planning, in progress, paused, completed or dropped), rating (0 to 10), started and finished (YYYY-MM-DD, of the last time) and times completed; a field Floppy does not hold is left out.",
       "input_schema": {
         "type": "object",
         "required": ["kind", "title"],
@@ -50,7 +53,8 @@
         "properties": {
           "kind": { "type": "string", "enum": ["film", "series", "game"] },
           "title": { "type": "string", "minLength": 1, "maxLength": 200, "description": "The title as the owner wrote it" },
-          "year": { "type": "integer", "minimum": 1870, "maximum": 2100, "description": "Release year, when the owner gave it" }
+          "catalog_title": { "type": "string", "minLength": 1, "maxLength": 200, "description": "Floppy's own name for it, copied exactly from candidates or from what an earlier call said; title stays as the owner wrote it. Leave it out until Floppy has named it" },
+          "year": { "type": "integer", "minimum": 1870, "maximum": 2100, "description": "Release year, when the owner gave it or as listed beside the candidate you name" }
         }
       }
     },
