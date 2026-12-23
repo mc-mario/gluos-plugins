@@ -4,9 +4,9 @@ on the list of what to watch or play (FOL.6). No model calls.
 
 Floppy (a Yamtrack fork) documents its API at ``<base_url>/api/openapi.yaml``:
 
-- ``GET /api/v1/search/<media_type>/?search=`` (scope ``catalog:read``) finds the title. Only one
-  that matches exactly one result (after the year, when given) is read or recorded: anything else
-  is said in ``done``, never guessed.
+- ``GET /api/v1/search/<media_type>/?search=`` (scope ``catalog:read``) hands the words to the
+  catalog (TMDB, IGDB). Only a title that equals exactly one result (after the year, when given) is
+  read or recorded: anything else is said in ``done``, never guessed.
 - ``GET /api/v1/media/<media_type>/<source>/<media_id>/state/`` (``watchlist:read``) answers
   ``tracked`` and every consumption of the title, each with ``status`` (0 Planning, 1 In progress,
   2 Paused, 3 Completed, 4 Dropped), ``score`` on the 0-10 scale, ``start_date`` and ``end_date``.
@@ -24,9 +24,16 @@ Floppy (a Yamtrack fork) documents its API at ``<base_url>/api/openapi.yaml``:
   (``updateMediaConsumption``) changes one exact entry: ``record`` on a planned title marks that
   same entry completed, with its ``score`` and ``end_date``, rather than adding a second.
 
+When no title equals the owner's words ("Dune 3" is "Dune: Part Three" there), nothing changes and
+the answer carries ``candidates``, the closest titles Floppy has. The assistant, which may know
+which one is meant, names it in ``catalog_title`` in another call. A search that leaves room for
+more candidates is made once more without its last word ("Dune").
+
 ``record`` reads the state first. A title already completed is not recorded again, and ``done``
 says so. A completion Floppy holds without an ``end_date`` may be the same viewing, so it always
 counts as one; with dated completions only, a capture on a day none of them ended on is a rewatch.
+A rating given for a completion that has none is added to it; one it has is replaced only with
+``replace_rating``.
 
 ``plan`` adds nothing for a title Floppy already holds as planned, in progress or completed, and
 ``done`` says what it holds.
@@ -50,7 +57,9 @@ MEDIA = {"film": "movie", "series": "tv", "game": "game"}
 STATUS = {0: "planning", 1: "in progress", 2: "paused", 3: "completed", 4: "dropped"}
 PLANNING, IN_PROGRESS, COMPLETED = 0, 1, 3
 READS = ("lookup", "recent")  # anything else changes Floppy, so it asks the gate first
+DID = {"lookup": "found", "plan": "planned", "record": "recorded"}
 RECENT_DEFAULT = 10
+CANDIDATES = 5
 TIMEOUT_SECONDS = 10
 MAX_BYTES = 8_000_000  # a completed list of 30 series is about 1 MB
 
@@ -74,12 +83,21 @@ def handle(ctx, trigger, payload):
     floppy = (ctx.config["base_url"].rstrip("/"), ctx.config["token"])
     if tool == "recent":
         return recent(floppy, payload)
-    title, media_type = payload["title"], MEDIA[payload["kind"]]
-    query = urllib.parse.urlencode({"search": title, "limit": 20})
-    found = _call(floppy, "GET", f"/api/v1/search/{media_type}/?{query}")
-    matches = _matches(found, title, payload.get("year"))
+    media_type, year = MEDIA[payload["kind"]], payload.get("year")
+    title = payload.get("catalog_title", payload["title"])
+    found = _search(floppy, media_type, title)
+    matches = _matches(found, title, year)
+    fewer = " ".join(title.split()[:-1])
+    if not matches and fewer and len(found) < CANDIDATES:
+        found += [r for r in _search(floppy, media_type, fewer) if r not in found]
+        matches = _matches(found, title, year)
+    if not matches and found:
+        return {**_closest(found, title, year, payload["kind"]), DID[tool]: False}
     act = {"lookup": lookup, "plan": plan}.get(tool, record)
-    return act(floppy, payload, media_type, matches)
+    answer = act(floppy, payload, media_type, matches)
+    if tool not in READS and len(matches) == 1 and _plain(title) != _plain(payload["title"]):
+        answer["done"] += f", from {payload['title']}"
+    return answer
 
 
 def record(floppy, payload, media_type, matches):
@@ -90,14 +108,14 @@ def record(floppy, payload, media_type, matches):
     consumptions = _consumptions(floppy, media_type, match)
     seen = [c for c in consumptions if _completed(c)]
     if seen:
-        zone = _zone(floppy)
-        days = [_day(c.get("end_date"), zone) for c in sorted(seen, key=_ended)]
+        zone, seen = _zone(floppy), sorted(seen, key=_ended)
+        days = [_day(c.get("end_date"), zone) for c in seen]
         day = payload.get("date", days[-1])
         # an undated completion may be this same viewing; a date no completion ended on is a rewatch
         if None in days or day in days:
-            already = f"{_named(match)} was already marked as {_finished(payload['kind'])}"
-            dated = f" on {day}" if day is not None and day in days else ""
-            return {"done": f"{already} in Floppy{dated}", "recorded": False}  # fmt: skip
+            day = day if day in days else None
+            same = [c for c, ended in zip(seen, days, strict=True) if ended == day]
+            return _rate(floppy, payload, media_type, match, same, day)
     body = {"source": match["source"], "media_id": match["media_id"], "status": COMPLETED}
     if "rating" in payload:
         body["score"] = payload["rating"]
@@ -112,6 +130,24 @@ def record(floppy, payload, media_type, matches):
         _call(floppy, "POST", f"/api/v1/media/{media_type}/", body)
     return {"done": f"Marked {_named(match)} as {_finished(payload['kind'])} in Floppy",
             "recorded": True}  # fmt: skip
+
+
+def _rate(floppy, payload, media_type, match, same, day):
+    """``{done, recorded}`` for a viewing Floppy already holds, as the completions ``same`` of
+    ``day``: a rating is added when none of them has one, replaced only with ``replace_rating``."""
+    rated = [c for c in same if _number(c.get("score"))]
+    entry = (rated or same)[-1]
+    held, rating = entry["score"] if rated else None, payload.get("rating")
+    if rating is not None and rating != held and (held is None or payload.get("replace_rating")):
+        path = f"{_title_path(media_type, match)}/history/{_id(entry)}/"
+        _call(floppy, "PATCH", path, {"score": rating})
+        said = (f"Added your rating of {rating:g} to {_named(match)}" if held is None
+                else f"Changed your rating of {_named(match)} from {held:g} to {rating:g}")  # fmt: skip
+        return {"done": f"{said} in Floppy", "recorded": True}
+    dated = f" on {day}" if day is not None else ""
+    kept = f" and keeps its rating of {held:g}" if rating not in (None, held) else ""
+    already = f"{_named(match)} was already marked as {_finished(payload['kind'])}"
+    return {"done": f"{already} in Floppy{dated}{kept}", "recorded": False}
 
 
 def plan(floppy, payload, media_type, matches):
@@ -266,16 +302,37 @@ def _zone(floppy):
         return UTC
 
 
-def _matches(found, title, year):
+def _search(floppy, media_type, words):
+    query = urllib.parse.urlencode({"search": words, "limit": 20})
+    found = _call(floppy, "GET", f"/api/v1/search/{media_type}/?{query}")
     results = found.get("results") if isinstance(found, dict) else None
     if not isinstance(results, list):
         raise FloppyError("Floppy answered a search with something unexpected")
-    exact = [
+    return [
         r for r in results
         if isinstance(r, dict) and isinstance(r.get("title"), str)
         and isinstance(r.get("source"), str) and isinstance(r.get("media_id"), (str, int))
-        and _plain(r["title"]) == _plain(title)
     ]  # fmt: skip
+
+
+def _closest(found, title, year, kind):
+    """``{done, candidates}``: the first results in Floppy's own order, those of ``year`` ahead."""
+    near = sorted(found, key=lambda r: year is not None and r.get("year") != year)[:CANDIDATES]
+    named = ", ".join(_named(r) for r in near[:3])
+    are = "closest is" if len(near) == 1 else "closest are"
+    asked = _named({"title": title, "year": year})
+    return {
+        "done": f"Nothing in Floppy is called {asked}: the {are} {named}",
+        "candidates": [
+            {"title": r["title"], "kind": kind}
+            | ({"year": r["year"]} if isinstance(r.get("year"), int) else {})
+            for r in near
+        ],
+    }
+
+
+def _matches(found, title, year):
+    exact = [r for r in found if _plain(r["title"]) == _plain(title)]
     if year is not None:
         exact = [r for r in exact if r.get("year") == year]
     return exact
