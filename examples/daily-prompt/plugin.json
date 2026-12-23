@@ -1,31 +1,114 @@
 {
   "id": "daily-prompt",
   "name": "Daily prompt",
-  "version": "0.2.1",
-  "description": "Once a day, asks one short question in a line under your greeting, such as what made you laugh. Write it down as a note titled with the question and tagged daily-prompt, or let it pass: it goes away on its own after a few hours. Change the time it asks under Schedule.",
+  "version": "0.3.0",
+  "description": "A journal at the top of Home: up to three short questions a day, in the morning, at midday and in the evening. Press one and write a line there; every answer goes to one note of that day, tagged journal, with links to what else you wrote. Some questions come from your own notes, such as one from a year ago; no assistant reads them. One you skip or leave goes away and leaves nothing behind. Choose how often it asks in its settings, and each time under Schedule.",
   "category": "home",
   "mode": "deterministic",
   "triggers": [
     { "type": "cron", "expr": "0 20 * * *" },
+    { "type": "cron", "expr": "0 8 * * *" },
+    { "type": "cron", "expr": "0 13 * * *" },
     { "type": "action", "id": "ask" },
-    { "type": "action", "id": "write", "command": false }
+    { "type": "action", "id": "save", "command": false },
+    { "type": "action", "id": "another", "command": false },
+    { "type": "action", "id": "skip", "command": false },
+    { "type": "action", "id": "source", "command": false },
+    { "type": "later" },
+    { "type": "on_enabled" },
+    { "type": "on_disabled" }
   ],
-  "capabilities": ["surfaces:ephemeral_window", "objects:create"],
+  "capabilities": [
+    "objects:read", "objects:create", "objects:write_blocks", "records:read", "records:write",
+    "surfaces:headline"
+  ],
+  "collections": {
+    "asked": {
+      "writer": "handler",
+      "type": "object",
+      "required": ["at", "question", "subjects", "state"],
+      "additionalProperties": false,
+      "properties": {
+        "at": { "type": "string", "maxLength": 40 },
+        "question": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "subjects": { "type": "array", "items": { "type": "string" } },
+        "note_id": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "state": { "enum": ["asked", "answered", "skipped"] },
+        "kept": { "type": "array", "items": { "type": "string" } }
+      }
+    },
+    "days": {
+      "writer": "handler",
+      "type": "object",
+      "required": ["day", "note_id", "links"],
+      "additionalProperties": false,
+      "properties": {
+        "day": { "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" },
+        "note_id": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "links": {
+          "type": "object",
+          "required": ["id", "text", "skip"],
+          "additionalProperties": false,
+          "properties": {
+            "id": { "type": "string" },
+            "text": { "type": "string" },
+            "skip": { "type": "array", "items": { "type": "string" } }
+          }
+        }
+      }
+    },
+    "pool": {
+      "writer": "handler",
+      "type": "object",
+      "required": ["day", "notes"],
+      "additionalProperties": false,
+      "properties": {
+        "day": { "type": "string" },
+        "notes": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["id", "why"],
+            "additionalProperties": false,
+            "properties": {
+              "id": { "type": "string" },
+              "why": { "enum": ["year", "month", "open", "returns"] }
+            }
+          }
+        }
+      }
+    },
+    "returns": {
+      "writer": "handler",
+      "type": "object",
+      "required": ["note_id", "days"],
+      "additionalProperties": false,
+      "properties": {
+        "note_id": { "type": "string" },
+        "days": { "type": "array", "items": { "type": "string" } }
+      }
+    }
+  },
   "config_schema": {
     "type": "object",
     "additionalProperties": false,
     "properties": {
+      "times": {
+        "title": "When it asks",
+        "type": "string",
+        "enum": ["Morning, midday and evening", "Morning and evening", "Evening only"],
+        "default": "Morning, midday and evening"
+      },
       "questions": {
         "title": "Your own questions, separated by | (empty: the built-in ones)",
         "type": "string",
         "maxLength": 2000
       },
       "hours_open": {
-        "title": "Hours each question stays",
+        "title": "Hours each question stays (empty: until the next one)",
         "type": "integer",
         "minimum": 1,
-        "maximum": 24,
-        "default": 4
+        "maximum": 24
       }
     }
   },
