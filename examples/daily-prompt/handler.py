@@ -1,5 +1,6 @@
 """A journal at the top of Home (DESIGN §3.1): up to three questions a day, every answer in one
-note of that day. No model calls.
+note of that day. Nothing here waits for a model: the assistant prepares some of the questions
+beforehand (``prompt.md``), and with none of those the ones made here are asked.
 
 **Asking.** Three crons (evening, morning, midday; the owner moves each under Schedule) and the
 ``ask`` command publish one question in slot ``headline``. ``times`` says which crons ask. A
@@ -10,6 +11,12 @@ owner's own times are kept by position, and it was the only one before 0.3.0.
 **Choosing** is :func:`choose`, over candidates in order of preference: the owner's notes
 (:func:`gather` looks for them on each cron and keeps their ids for the day's buttons), then their
 own questions, else the built-in ones for the part of the day.
+
+**Preparing.** One more cron, before the morning's, is the only trigger whose run goes on to
+``prompt.md``. :func:`prepare` decides what the model sees (``prepare`` off: nothing, and no run)
+and keeps which notes those were (``given``); the model writes questions about them in
+``prepared``, the one collection it may write. A note can hold instructions, so what comes back is
+checked when it is about to be asked (:func:`prepared`) and dropped without a word if it fails.
 
 **Answering.** ``save`` puts the answer in the note of the owner's day (collection ``days``), each
 as a block of its own, and ends the note with links to what else they wrote that day. The note is
@@ -30,8 +37,10 @@ SLOT = "headline"
 SURFACE = f"plugin:{ID}:headline"
 OLD_SURFACE = f"plugin:{ID}:today"  # the line under the greeting, before 0.3.0
 TAG = "journal"
+BECAME = {"asked": "left unanswered", "answered": "answered", "skipped": "skipped"}
 
 EVENING, MORNING, MIDDAY = "0 20 * * *", "0 8 * * *", "0 13 * * *"  # the manifest's crons
+PREPARE = "15 7 * * *"  # the last one: after quiet hours (22:00 to 07:00 unless changed)
 TIMES = {
     "Morning, midday and evening": (MORNING, MIDDAY, EVENING),
     "Morning and evening": (MORNING, EVENING),
@@ -53,6 +62,13 @@ OPEN_DAYS = 90  # how old a question left in a note may be
 RETURN_DAYS, RETURNS = 30, 3  # come back to on three days of the last thirty
 WORTH = 25  # characters a note of a past day needs to be worth asking about
 LINKS_MAX = 50
+
+# what the model is given: at most 25 notes of some 700 characters each
+RECENT_DAYS, RECENT_MAX, OLDER_MAX = 14, 20, 5
+TITLE_MAX, TEXT_MAX = 100, 600
+FEW = 3  # with fewer notes than this there is nothing to prepare from
+ASKED_MAX = 15
+PREPARED_MAX = 4
 TRIES = 8  # writes tried while the note keeps changing
 
 # (subject, question) for each part of the day, as Home counts them, and for any
@@ -109,6 +125,8 @@ class NotKept(Exception):
 def handle(ctx, trigger, payload):
     kind = trigger["type"]
     if kind == "cron":
+        if trigger["expr"] == PREPARE:
+            return prepare(ctx)
         return ask(ctx, look=True) if trigger["expr"] in read_times(ctx.config) else None
     if kind == "later":
         return close_day(ctx, payload)
@@ -133,9 +151,11 @@ def ask(ctx, look=False, instead_of=None):
     """Publish a question, in place of the one there; None when there is none to ask."""
     hours = read_hours(ctx.config)
     read_questions(ctx.config)  # a bad setting fails before anything is written
+    read_prepare(ctx.config)
     if look:
         gather(ctx)
-    picked = choose(candidates(ctx), [r.data for r in history(ctx)], ctx.at, instead_of)
+    asked = [r.data for r in history(ctx)]
+    picked = choose(candidates(ctx, asked), asked, ctx.at, instead_of)
     if picked is None:
         return None
     expires = iso(ctx.at + min(OPEN_MAX, timedelta(hours=hours) if hours else OPEN_MAX))
@@ -143,9 +163,9 @@ def ask(ctx, look=False, instead_of=None):
               "state": "asked"}  # fmt: skip
     if picked.get("note_id"):
         record["note_id"] = picked["note_id"]
-    asked = ctx.put_record("asked", record)
+    row = ctx.put_record("asked", record)
     ctx.publish_surface(
-        SLOT, question_card(asked.id, picked), surface_id=SURFACE,
+        SLOT, question_card(row.id, picked), surface_id=SURFACE,
         data_model={"answer": ""}, expires_at=expires,
     )  # fmt: skip
     return {"question": picked["question"], "expires_at": expires}
@@ -185,23 +205,17 @@ def choose(candidates, asked, at, instead_of=None):
     ``asked`` collection's data). The first one not asked in 30 days, whose note was not asked
     about in 60 and with no subject skipped twice; with none left, the one of no note asked longest
     ago. Never ``instead_of``, the question on screen."""
-    last, notes, skips = {}, {}, {}
+    tired, resting = rests(asked, at)
+    last, again = {}, []
     for one in asked:
         when = datetime.fromisoformat(one["at"])
         last[one["question"]] = max(when, last.get(one["question"], when))
-        if one.get("note_id"):
-            notes[one["note_id"]] = max(when, notes.get(one["note_id"], when))
-        if one["state"] == "skipped":
-            for subject in one["subjects"]:
-                skips.setdefault(subject, []).append(when)
-    tired = {s for s, whens in skips.items() if len(whens) > 1 and at - max(whens) < SKIP_REST}
-    again = []
     for one in candidates:
         if one["question"] == instead_of or tired.intersection(one["subjects"]):
             continue
         before = last.get(one["question"])
         if one.get("note_id"):
-            if one["note_id"] in notes and at - notes[one["note_id"]] < NOTE_REST:
+            if one["note_id"] in resting:
                 continue
             return one
         if before is None or at - before >= QUESTION_REST:
@@ -210,15 +224,29 @@ def choose(candidates, asked, at, instead_of=None):
     return min(again, key=lambda pair: pair[0])[1] if again else None
 
 
-def candidates(ctx):
-    """The owner's notes worth a question, then their own questions, else the built-in ones."""
+def rests(asked, at):
+    """What not to ask about at ``at``: the subjects skipped twice, and the notes asked about."""
+    notes, skips = set(), {}
+    for one in asked:
+        when = datetime.fromisoformat(one["at"])
+        if one.get("note_id") and at - when < NOTE_REST:
+            notes.add(one["note_id"])
+        if one["state"] == "skipped":
+            for subject in one["subjects"]:
+                skips.setdefault(subject, []).append(when)
+    tired = {s for s, whens in skips.items() if len(whens) > 1 and at - max(whens) < SKIP_REST}
+    return tired, notes
+
+
+def candidates(ctx, asked):
+    """What the assistant prepared, then what is made here from the owner's notes, then their own
+    questions, else the built-in ones."""
+    for question, note in prepared(ctx, asked):
+        yield _from(note, question)
     for found in pool(ctx):
-        note = _read(ctx, found["id"])  # as it is now: changed, archived or removed since
-        if note is not None and _owners(note) and (question := about(found["why"], note)):
-            tags = (note["props"] or {}).get("tags") or []  # those in its field and its words
-            subjects = [f"note:{note['id']}", *(f"tag:{t}" for t in tags)]
-            yield {"question": question, "note_id": note["id"], "label": name(note, 80),
-                   "subjects": subjects}  # fmt: skip
+        note = _read_own(ctx, found["id"])  # as it is now: changed, archived or removed since
+        if note is not None and (question := about(found["why"], note)):
+            yield _from(note, question)
     own = read_questions(ctx.config)
     for question in own:
         yield {"question": question, "subjects": [f"question:{question}"]}
@@ -226,6 +254,16 @@ def candidates(ctx):
         part = part_of_day(ctx.at.astimezone(ctx.policy.timezone).hour)
         for subject, question in BUILT_IN[part] + BUILT_IN["any"]:
             yield {"question": question, "subjects": [f"about:{subject}"]}
+
+
+def _from(note, question):
+    return {"question": question, "note_id": note["id"], "label": name(note, 80),
+            "subjects": _subjects(note)}  # fmt: skip
+
+
+def _subjects(note):
+    tags = (note["props"] or {}).get("tags") or []  # those in its field and its words
+    return [f"note:{note['id']}", *(f"tag:{t}" for t in tags)]
 
 
 def part_of_day(hour):
@@ -250,6 +288,107 @@ def about(why, note):
     if len(left) <= 80:
         return f"“{left}” Any closer to an answer?"
     return f"You left a question open in “{called}”. Any closer to an answer?"
+
+
+# --- what the assistant prepares ---
+
+
+def prepare(ctx):
+    """All that ``prompt.md`` sees, None (no model run) with the setting off or with too few notes:
+    the owner's notes of the last days, a few older ones of :func:`pool`, and the last questions
+    with what became of each. No tired subject, and no note :func:`choose` would let rest."""
+    for row in _pages(ctx, "prepared", 5):
+        ctx.delete_record("prepared", row.id)  # of another day
+    if not read_prepare(ctx.config):
+        return None
+    asked = [r.data for r in history(ctx)]
+    tired, resting = rests(asked, ctx.at)
+    today = _today(ctx)
+    since = today - timedelta(days=RECENT_DAYS)
+
+    def usable(note):
+        return (note is not None and note["id"] not in resting and len(_words(note)) >= WORTH
+                and not tired.intersection(_subjects(note)))  # fmt: skip
+
+    recent = []
+    for row in reversed(ctx.list_objects(limit=PAGE)):  # changed last first
+        note = _owned(ctx, row)
+        if usable(note) and _day(ctx, note["created_at"]) >= since:
+            recent.append(note)
+            if len(recent) == RECENT_MAX:
+                break
+    found = (_read_own(ctx, i) for i in dict.fromkeys(f["id"] for f in pool(ctx)))
+    older = [n for n in found if usable(n) and _day(ctx, n["created_at"]) < since][:OLDER_MAX]
+    given = recent + older
+    if len(given) < FEW:
+        return None
+    ctx.put_record("given", {"day": today.isoformat(), "notes": [n["id"] for n in given]},
+                   record_id=f"{ID}:given")  # fmt: skip
+    parts = {MORNING: "morning", MIDDAY: "afternoon", EVENING: "evening"}
+    return {
+        "day": today.isoformat(),
+        "parts": [parts[expr] for expr in read_times(ctx.config)],
+        "notes": [
+            {"id": n["id"], "day": _day(ctx, n["created_at"]).isoformat(),
+             "title": name({**n, "blocks": None}, TITLE_MAX),
+             "text": _cut("\n".join(_lines(n)), TEXT_MAX)}
+            for n in given
+        ],
+        "asked": [{"question": one["question"], "became": BECAME[one["state"]]}
+                  for one in asked[:ASKED_MAX]
+                  if not tired.intersection(one["subjects"])
+                  and ("note_id" not in one or _read_own(ctx, one["note_id"]))],
+    }  # fmt: skip
+
+
+def prepared(ctx, asked):
+    """The questions prepared for today that may be asked now, as ``(question, note)``: those for
+    this part of the day, then those for any. The records are a model's, so each is held to what
+    :func:`prepare` kept and to the note as it is now; one that fails is left out."""
+    given = ctx.query_records("given", limit=1)
+    today = _today(ctx).isoformat()
+    if not read_prepare(ctx.config) or not given or given[0].data["day"] != today:
+        return
+    before = {_plain(one["question"]) for one in asked}
+    found = {}
+    for row in reversed(_pages(ctx, "prepared", 1)):  # as they were written, one for each note
+        one = row.data
+        if one["day"] != today or one["note_id"] not in given[0].data["notes"]:
+            continue
+        question, note = one_question(one["question"]), _read_own(ctx, one["note_id"])
+        if question is None or note is None:
+            continue
+        # its title alone, or little more, would say twice what stands under the question
+        title = _plain(name(note, LINE_MAX))
+        if title in _plain(question) and len(_plain(question).replace(title, "", 1)) < 12:
+            continue
+        found.setdefault(note["id"], (one["part"], question, note))
+    now = part_of_day(ctx.at.astimezone(ctx.policy.timezone).hour)
+    kept = list(found.values())[:PREPARED_MAX]
+    for part in (now, "any"):
+        for its, question, note in kept:
+            if its == part and _plain(question) not in before:
+                yield question, note
+
+
+def one_question(text):
+    """``text`` on one line when it is a single question in plain words, else None."""
+    text = " ".join(text.split())
+    if not text.endswith(("?", "？", "؟")) or len(text) > LINE_MAX:
+        return None
+    if not all(c.isprintable() or c in "\u200c\u200d" for c in text):  # joiners some scripts need
+        return None
+    if re.search(r"[*_`~#<>\[\]|\\]|://|\bwww\.|\S@\S|\b[\w-]+\.[a-z]{2,}\b", text):
+        return None  # marks, or an address
+    ends = re.finditer(r"[.!?؟][\"'”’»)]*\s+", text)  # what goes on in lower case is still the same
+    if re.search(r"[。！？].", text) or any(not text[m.end()].islower() for m in ends):
+        return None
+    return text
+
+
+def _plain(words):
+    """Words to compare: no case, no marks."""
+    return " ".join(re.findall(r"\w+", words.casefold()))
 
 
 # --- the owner's notes ---
@@ -333,12 +472,17 @@ def _read(ctx, object_id):
     return ctx.get_object(object_id) if isinstance(object_id, str) and object_id else None
 
 
+def _read_own(ctx, object_id):
+    """The note when it is there and the owner's to be asked about, else None."""
+    note = _read(ctx, object_id)
+    return note if note is not None and _owners(note) else None
+
+
 def _owned(ctx, row):
-    """The whole note of a light row when it is the owner's to be asked about, else None."""
+    """The same of a light row, which says of most others that they are not."""
     if row["created_by"] != "human" or row["kind"] != "note":
         return None
-    note = ctx.get_object(row["id"])
-    return note if note is not None and _owners(note) else None
+    return _read_own(ctx, row["id"])
 
 
 def _owners(note):
@@ -376,7 +520,10 @@ def name(note, longest):
     """What to call a note: its title, else its first line, cut at a word; "" with no words."""
     title = " ".join((note["title"] or "").split())
     words = title or next(iter(_lines(note)), "")
-    words = words.replace("“", "‘").replace("”", "’")  # it is quoted
+    return _cut(words.replace("“", "‘").replace("”", "’"), longest)  # it is quoted
+
+
+def _cut(words, longest):
     if len(words) <= longest:
         return words
     cut = words[: longest - 1]
@@ -643,6 +790,14 @@ def read_questions(config):
     if any(len(q) > LINE_MAX for q in found):
         raise ValueError(f"each question must be at most {LINE_MAX} characters")
     return tuple(dict.fromkeys(found))
+
+
+def read_prepare(config):
+    """Whether the assistant may read notes to prepare questions; yes unless the owner said no."""
+    prepare = config.get("prepare", True)
+    if not isinstance(prepare, bool):
+        raise ValueError("config prepare must be true or false")
+    return prepare
 
 
 def read_hours(config):
