@@ -2,8 +2,8 @@
 as watched, ``plan`` puts one on the watchlist, ``lookup`` says what Trakt holds of a title and
 ``recent`` lists what was watched lately), the way back from ``record`` (``unrecord``, which core
 alone calls), its titles in the ``@`` menu while the owner writes, and a title's card live in a
-note. The rules, the words and the card are ``plugins/floppy``'s; Trakt has no games. No model
-calls.
+note, placed from the menu or left there by ``record`` and ``plan`` (their answer's ``card``). The
+rules, the words and the card are ``plugins/floppy``'s; Trakt has no games. No model calls.
 
 Trakt's contract is https://developer.trakt.tv/openapi.json (read 2026-12-24):
 
@@ -132,6 +132,9 @@ def called(ctx, tool, payload):
         answer["not_done"] = [k for k in ("kind", "title", "year") if k in payload]
     if tool not in READS and len(matches) == 1 and _plain(title) != _plain(payload["title"]):
         answer["done"] += f", from {payload['title']}"
+    if tool not in READS and len(matches) == 1:
+        params = _card_params(kind, matches[0])
+        answer["card"] = {"view": VIEW, "label": params["title"][:200], "params": params}
     if answer.get("planned") or answer.get("recorded"):
         _redraw(ctx, trakt)  # what the owner has placed in a note now says what Trakt holds
     return answer
