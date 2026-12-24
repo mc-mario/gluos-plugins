@@ -349,7 +349,7 @@ def day_row(row, day):
             "align": "center",
             "gap": "tight",
             "children": [cell["id"] for cell in cells],
-            "@accessibility": {"label": f"{day['weekday']}: {day['condition']}"},
+            "@accessibility": {"label": spoken(day)},
         },
         *cells,
         {"id": f"{row}_icon", "component": "Icon", "name": day["icon"]},
@@ -358,6 +358,14 @@ def day_row(row, day):
         {"id": f"{row}_low_text", "component": "Text", "tone": "muted", "text": f"{day['low']}°"},
         {"id": f"{row}_high_text", "component": "Text", "text": f"{day['high']}°"},
     ]  # fmt: skip
+
+
+def spoken(day):
+    """A day's row read aloud: its label stands in for the cells, so it carries their figures."""
+    words = f"{day['weekday']}: {day['condition']}, {day['low']}° to {day['high']}°"
+    if day["rain"] is not None and day["rain"] >= RAIN_WORTH_SAYING:
+        words += f", {day['rain']}% chance of rain"
+    return words
 
 
 def _number(value, limit, what):
