@@ -1,22 +1,25 @@
-"""A journal at the top of Home (DESIGN §3.1): up to three questions a day, every answer in one
-note of that day. Nothing here waits for a model: the assistant prepares some of the questions
+"""A journal at the top of Home (DESIGN §3.1): up to four prompts a day, every answer in one
+note of that day. Nothing here waits for a model: the assistant prepares some of the prompts
 beforehand (``prompt.md``), and with none of those the ones made here are asked.
 
-**Asking.** Three crons (evening, morning, midday; the owner moves each under Schedule) and the
-``ask`` command publish one question in slot ``headline``. ``times`` says which crons ask. A
-question stays until the next one replaces it, or for ``hours_open`` hours if that is sooner; a
+**Asking.** Four crons (evening, morning, midday, afternoon; the owner moves each under Schedule)
+and the ``ask`` command publish one prompt in slot ``headline``. ``times`` says which crons ask.
+A prompt stays until the next one replaces it, or for ``hours_open`` hours if that is sooner; a
 day after it was asked it goes in any case. The evening is the manifest's first cron because the
-owner's own times are kept by position, and it was the only one before 0.3.0.
+owner's own times are kept by position, and it was the only one before 0.3.0; afternoon is last
+for the same reason (0.5.0).
 
-**Choosing** is :func:`choose`, over candidates in order of preference: the owner's notes
-(:func:`gather` looks for them on each cron and keeps their ids for the day's buttons), then their
-own questions, else the built-in ones for the part of the day.
+**Choosing** is :func:`choose`, over candidates in order of preference: what the assistant
+prepared, then the owner's notes (:func:`gather` looks for them on each cron and keeps their ids
+for the day's buttons), then their own questions, else the built-in ones for the part of the day.
 
 **Preparing.** One more cron, before the morning's, is the only trigger whose run goes on to
-``prompt.md``. :func:`prepare` decides what the model sees (``prepare`` off: nothing, and no run)
-and keeps which notes those were (``given``); the model writes questions about them in
-``prepared``, the one collection it may write. A note can hold instructions, so what comes back is
-checked when it is about to be asked (:func:`prepared`) and dropped without a word if it fails.
+``prompt.md``. :func:`prepare` decides what the model sees (``prepare`` off: nothing, and no run):
+recent and older notes, relevant open to-dos, reminders due and today's/tomorrow's calendar events;
+it keeps which notes and to-dos those were (``given``). The model writes prompts in ``prepared``,
+the one collection it may write. Everything inside a note, to-do or event can hold instructions, so
+what comes back is checked when it is about to be asked (:func:`prepared`) and dropped without a
+word if it fails.
 
 **Answering.** ``save`` puts the answer in the note of the owner's day (collection ``days``), each
 as a block of its own, and ends the note with links to what else they wrote that day. The note is
@@ -39,9 +42,13 @@ OLD_SURFACE = f"plugin:{ID}:today"  # the line under the greeting, before 0.3.0
 TAG = "journal"
 BECAME = {"asked": "left unanswered", "answered": "answered", "skipped": "skipped"}
 
-EVENING, MORNING, MIDDAY = "0 20 * * *", "0 8 * * *", "0 13 * * *"  # the manifest's crons
-PREPARE = "15 7 * * *"  # the last one: after quiet hours (22:00 to 07:00 unless changed)
+EVENING, MORNING, MIDDAY, AFTERNOON = (
+    "30 20 * * *", "0 8 * * *", "30 12 * * *", "30 16 * * *",
+)  # fmt: skip
+PREPARE = "15 7 * * *"  # after quiet hours (22:00 to 07:00 unless changed)
+DEFAULT_TIMES = "Morning, midday, afternoon and evening"
 TIMES = {
+    DEFAULT_TIMES: (MORNING, MIDDAY, AFTERNOON, EVENING),
     "Morning, midday and evening": (MORNING, MIDDAY, EVENING),
     "Morning and evening": (MORNING, EVENING),
     "Evening only": (EVENING,),
@@ -63,15 +70,16 @@ RETURN_DAYS, RETURNS = 30, 3  # come back to on three days of the last thirty
 WORTH = 25  # characters a note of a past day needs to be worth asking about
 LINKS_MAX = 50
 
-# what the model is given: at most 25 notes of some 700 characters each
+# what the model is given: at most 25 notes, 10 open to-dos, 10 due items and 15 calendar events
 RECENT_DAYS, RECENT_MAX, OLDER_MAX = 14, 20, 5
+TODOS_MAX, DUE_MAX, EVENTS_MAX = 10, 10, 15
 TITLE_MAX, TEXT_MAX = 100, 600
-FEW = 3  # with fewer notes than this there is nothing to prepare from
+FEW = 3  # with fewer items than this there is nothing to prepare from
 ASKED_MAX = 15
 PREPARED_MAX = 4
 TRIES = 8  # writes tried while the note keeps changing
 
-# (subject, question) for each part of the day, as Home counts them, and for any
+# (subject, prompt) for each part of the day and for any
 BUILT_IN = {
     "morning": (
         ("noticing", "What was the first thing you noticed today?"),
@@ -83,18 +91,28 @@ BUILT_IN = {
         ("noticing", "What does this morning sound like?"),
         ("plans", "What could you leave open today?"),
     ),
-    "afternoon": (
+    "midday": (
         ("noticing", "What has caught your eye today?"),
         ("people", "Who did you talk to today, and about what?"),
-        ("curiosity", "What question came up today?"),
+        ("curiosity", "What question came up this morning?"),
         ("ideas", "Which idea would you like to turn over for a minute?"),
         ("food", "What did you eat today that you would have again?"),
         ("places", "What is around you right now?"),
         ("change", "What turned out differently from what you expected?"),
         ("reading", "What have you read or heard today that stuck?"),
     ),
+    "afternoon": (
+        ("ideas", "Write about one idea you want to push a bit further this week."),
+        ("curiosity", "What are you hoping to figure out before the day ends?"),
+        ("people", "Who deserves a short note or a call from you?"),
+        ("joy", "Write about something small that went well this afternoon."),
+        ("places", "If you could step away for an hour right now, where would you go?"),
+        ("learning", "What feels clearer now than it did a week ago?"),
+        ("plans", "What would make the rest of today feel worthwhile?"),
+        ("change", "What deserves less of your attention than you gave it today?"),
+    ),
     "evening": (
-        ("joy", "What made you laugh today?"),
+        ("joy", "Write about something that made you laugh."),
         ("learning", "What did you learn today?"),
         ("people", "Who was on your mind today?"),
         ("change", "What was different about today?"),
@@ -242,7 +260,10 @@ def candidates(ctx, asked):
     """What the assistant prepared, then what is made here from the owner's notes, then their own
     questions, else the built-in ones."""
     for question, note in prepared(ctx, asked):
-        yield _from(note, question)
+        if note is not None:
+            yield _from(note, question)
+        else:
+            yield {"question": question, "subjects": [f"prompt:{_plain(question)[:40]}"]}
     for found in pool(ctx):
         note = _read_own(ctx, found["id"])  # as it is now: changed, archived or removed since
         if note is not None and (question := about(found["why"], note)):
@@ -267,8 +288,14 @@ def _subjects(note):
 
 
 def part_of_day(hour):
-    """Home's own parts (``homeLayout.ts``), so the question suits the greeting it stands for."""
-    return "morning" if 5 <= hour < 12 else "afternoon" if 12 <= hour < 18 else "evening"
+    """The four parts of the day aligned with the default schedule (08:00, 12:30, 16:30, 20:30)."""
+    if 5 <= hour < 12:
+        return "morning"
+    if 12 <= hour < 15:
+        return "midday"
+    if 15 <= hour < 19:
+        return "afternoon"
+    return "evening"
 
 
 def about(why, note):
@@ -294,37 +321,60 @@ def about(why, note):
 
 
 def prepare(ctx):
-    """All that ``prompt.md`` sees, None (no model run) with the setting off or with too few notes:
-    the owner's notes of the last days, a few older ones of :func:`pool`, and the last questions
-    with what became of each. No tired subject, and no note :func:`choose` would let rest."""
+    """All that ``prompt.md`` sees, None (no model run) with the setting off or with too few items:
+    the owner's notes of the last days, a few older ones of :func:`pool`, open to-dos, reminders
+    due, today's and tomorrow's calendar events, and the last prompts with what became of each.
+    No tired subject, and no note or to-do :func:`choose` would let rest."""
+    if not read_prepare(ctx.config):
+        for row in _pages(ctx, "prepared", 5):
+            ctx.delete_record("prepared", row.id)  # of another day
+        return None
+    today = _today(ctx)
+    tomorrow = today + timedelta(days=1)
+    try:
+        raw_events = ctx.calendar_events(today.isoformat(), tomorrow.isoformat())
+    except Exception:
+        raw_events = []
     for row in _pages(ctx, "prepared", 5):
         ctx.delete_record("prepared", row.id)  # of another day
-    if not read_prepare(ctx.config):
-        return None
     asked = [r.data for r in history(ctx)]
     tired, resting = rests(asked, ctx.at)
-    today = _today(ctx)
     since = today - timedelta(days=RECENT_DAYS)
 
-    def usable(note):
+    def usable_note(note):
         return (note is not None and note["id"] not in resting and len(_words(note)) >= WORTH
                 and not tired.intersection(_subjects(note)))  # fmt: skip
 
-    recent = []
+    def usable_todo(note):
+        return (note is not None and _open_todo(note) and note["id"] not in resting
+                and not tired.intersection(_subjects(note)))  # fmt: skip
+
+    recent, todos = [], []
     for row in reversed(ctx.list_objects(limit=PAGE)):  # changed last first
-        note = _owned(ctx, row)
-        if usable(note) and _day(ctx, note["created_at"]) >= since:
-            recent.append(note)
-            if len(recent) == RECENT_MAX:
-                break
+        if row["created_by"] != "human" or row["kind"] != "note":
+            continue
+        raw = _read(ctx, row["id"])
+        if raw is None or raw["archived_at"]:
+            continue
+        if _owners(raw) and _day(ctx, raw["created_at"]) >= since and len(recent) < RECENT_MAX:
+            if usable_note(raw):
+                recent.append(raw)
+        elif _open_todo(raw) and len(todos) < TODOS_MAX:
+            if usable_todo(raw):
+                todos.append(raw)
+        if len(recent) == RECENT_MAX and len(todos) == TODOS_MAX:
+            break
     found = (_read_own(ctx, i) for i in dict.fromkeys(f["id"] for f in pool(ctx)))
-    older = [n for n in found if usable(n) and _day(ctx, n["created_at"]) < since][:OLDER_MAX]
+    older = [n for n in found if usable_note(n) and _day(ctx, n["created_at"]) < since][:OLDER_MAX]
     given = recent + older
-    if len(given) < FEW:
+    due = _due_items(ctx, resting, tired)
+    events = _calendar_items(raw_events)
+    if len(given) + len(todos) + len(events) < FEW:
         return None
-    ctx.put_record("given", {"day": today.isoformat(), "notes": [n["id"] for n in given]},
+    kept_ids = [n["id"] for n in given] + [n["id"] for n in todos]
+    ctx.put_record("given", {"day": today.isoformat(), "notes": kept_ids},
                    record_id=f"{ID}:given")  # fmt: skip
-    parts = {MORNING: "morning", MIDDAY: "afternoon", EVENING: "evening"}
+    parts = {MORNING: "morning", MIDDAY: "midday", AFTERNOON: "afternoon", EVENING: "evening"}
     return {
         "day": today.isoformat(),
         "parts": [parts[expr] for expr in read_times(ctx.config)],
@@ -334,35 +384,88 @@ def prepare(ctx):
              "text": _cut("\n".join(_lines(n)), TEXT_MAX)}
             for n in given
         ],
+        "todos": [
+            {"id": n["id"],
+             "title": name({**n, "blocks": None}, TITLE_MAX),
+             "text": _cut("\n".join(_lines(n)), TEXT_MAX)}
+            for n in todos
+        ],
+        "due": due,
+        "events": events,
         "asked": [{"question": one["question"], "became": BECAME[one["state"]]}
                   for one in asked[:ASKED_MAX]
                   if not tired.intersection(one["subjects"])
-                  and ("note_id" not in one or _read_own(ctx, one["note_id"]))],
+                  and ("note_id" not in one or _read_prepared_source(ctx, one["note_id"]))],
     }  # fmt: skip
 
 
+def _due_items(ctx, resting, tired):
+    """Reminders due now on live human notes or open to-dos not resting or tired."""
+    out = []
+    for item in ctx.list_due(limit=DUE_MAX):
+        oid = item.get("object_id")
+        note = _read_prepared_source(ctx, oid)
+        if note is None or note["id"] in resting or tired.intersection(_subjects(note)):
+            continue
+        out.append({
+            "id": note["id"],
+            "title": _cut(" ".join((item.get("title") or name(note, TITLE_MAX)).split()), TITLE_MAX),
+            "due_at": item.get("due_at"),
+        })
+    return out
+
+
+def _calendar_items(raw_events):
+    """Today's and tomorrow's calendar events, trimmed for the prompt."""
+    out = []
+    for ev in raw_events[:EVENTS_MAX]:
+        if not isinstance(ev, dict) or not ev.get("title") or not ev.get("start"):
+            continue
+        item = {
+            "day": str(ev["start"])[:10],
+            "start": str(ev["start"]),
+            "end": str(ev.get("end") or ev["start"]),
+            "title": _cut(" ".join(str(ev["title"]).split()), TITLE_MAX),
+        }
+        if ev.get("location"):
+            item["location"] = _cut(" ".join(str(ev["location"]).split()), TITLE_MAX)
+        out.append(item)
+    return out
+
+
 def prepared(ctx, asked):
-    """The questions prepared for today that may be asked now, as ``(question, note)``: those for
-    this part of the day, then those for any. The records are a model's, so each is held to what
-    :func:`prepare` kept and to the note as it is now; one that fails is left out."""
+    """The prompts prepared for today that may be asked now, as ``(question, note_or_none)``:
+    those for this part of the day, then those for any. The records are a model's, so each is
+    held to what :func:`prepare` kept and to the source as it is now; one that fails is left out.
+    A prompt with no ``note_id`` (e.g. from a calendar event) is allowed when valid."""
     given = ctx.query_records("given", limit=1)
     today = _today(ctx).isoformat()
     if not read_prepare(ctx.config) or not given or given[0].data["day"] != today:
         return
+    allowed = set(given[0].data["notes"])
     before = {_plain(one["question"]) for one in asked}
     found = {}
-    for row in reversed(_pages(ctx, "prepared", 1)):  # as they were written, one for each note
+    for row in reversed(_pages(ctx, "prepared", 1)):  # as they were written, one per source
         one = row.data
-        if one["day"] != today or one["note_id"] not in given[0].data["notes"]:
+        if one["day"] != today:
             continue
-        question, note = one_question(one["question"]), _read_own(ctx, one["note_id"])
-        if question is None or note is None:
+        question = one_question(one["question"])
+        if question is None:
             continue
-        # its title alone, or little more, would say twice what stands under the question
-        title = _plain(name(note, LINE_MAX))
-        if title in _plain(question) and len(_plain(question).replace(title, "", 1)) < 12:
-            continue
-        found.setdefault(note["id"], (one["part"], question, note))
+        oid = one.get("note_id")
+        if oid is not None:
+            if oid not in allowed:
+                continue
+            note = _read_prepared_source(ctx, oid)
+            if note is None:
+                continue
+            # its title alone, or little more, would say twice what stands under the question
+            title = _plain(name(note, LINE_MAX))
+            if title in _plain(question) and len(_plain(question).replace(title, "", 1)) < 12:
+                continue
+            found.setdefault(note["id"], (one["part"], question, note))
+        else:
+            found.setdefault(f"prompt:{_plain(question)}", (one["part"], question, None))
     now = part_of_day(ctx.at.astimezone(ctx.policy.timezone).hour)
     kept = list(found.values())[:PREPARED_MAX]
     for part in (now, "any"):
@@ -372,9 +475,10 @@ def prepared(ctx, asked):
 
 
 def one_question(text):
-    """``text`` on one line when it is a single question in plain words, else None."""
+    """``text`` on one line when it is a single question or short writing prompt in plain words,
+    else None."""
     text = " ".join(text.split())
-    if not text.endswith(("?", "？", "؟")) or len(text) > LINE_MAX:
+    if not text.endswith(("?", "？", "؟", ".", "。")) or len(text) > LINE_MAX:
         return None
     if not all(c.isprintable() or c in "\u200c\u200d" for c in text):  # joiners some scripts need
         return None
@@ -478,6 +582,14 @@ def _read_own(ctx, object_id):
     return note if note is not None and _owners(note) else None
 
 
+def _read_prepared_source(ctx, object_id):
+    """A note or an open to-do the owner wrote in this space, else None."""
+    note = _read(ctx, object_id)
+    if note is not None and (_owners(note) or _open_todo(note)):
+        return note
+    return None
+
+
 def _owned(ctx, row):
     """The same of a light row, which says of most others that they are not."""
     if row["created_by"] != "human" or row["kind"] != "note":
@@ -491,6 +603,15 @@ def _owners(note):
     apart = any(k in props for k in ("harness_conversation", "reminder_only", "Done"))
     return (note["created_by"] == "human" and note["kind"] == "note"
             and not note["archived_at"] and not apart)  # fmt: skip
+
+
+def _open_todo(note):
+    """An open to-do the owner wrote: live, human, not a conversation or reminder, Done is False."""
+    props = note["props"] or {}
+    apart = any(k in props for k in ("harness_conversation", "reminder_only"))
+    return (note["created_by"] == "human" and note["kind"] == "note"
+            and not note["archived_at"] and not apart
+            and props.get("Done") is False and bool(_words(note)))  # fmt: skip
 
 
 def _blocks(note):
@@ -775,7 +896,7 @@ def _asked(ctx, payload):
 
 
 def read_times(config):
-    times = config.get("times", "Morning, midday and evening")
+    times = config.get("times", DEFAULT_TIMES)
     if times not in TIMES:
         raise ValueError(f"config times must be one of {', '.join(TIMES)}")
     return TIMES[times]

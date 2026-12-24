@@ -1,14 +1,14 @@
 {
   "id": "daily-prompt",
   "name": "Daily prompt",
-  "version": "0.4.0",
-  "description": "A journal at the top of Home: up to three short questions a day, in the morning, at midday and in the evening. Press one and write a line there; every answer goes to one note of that day, tagged journal, with links to what else you wrote. Some questions come from your own notes, such as one from a year ago, and up to four a day are prepared by the assistant, which reads your recent notes for it once a day, before the morning question; a setting turns that off. One you skip or leave goes away and leaves nothing behind. Choose how often it asks in its settings, and each time under Schedule.",
+  "version": "0.5.0",
+  "description": "A journal at the top of Home: up to four short prompts a day, in the morning, at midday, in the afternoon and in the evening. Press one and write a line there; every answer goes to one note of that day, tagged journal, with links to what else you wrote. Some prompts come from your own notes, such as one from a year ago, and up to four a day are prepared by the assistant, which reads your recent notes, open to-dos, reminders due and calendar events once a day, before the morning prompt; a setting turns that off. When nothing is worth asking about, it falls back to thoughtful prompts such as writing about something that made you laugh. One you skip or leave goes away and leaves nothing behind. Choose how often it asks in its settings, and each time under Schedule.",
   "category": "home",
   "mode": "hybrid",
   "triggers": [
-    { "type": "cron", "expr": "0 20 * * *", "handler_only": true },
+    { "type": "cron", "expr": "30 20 * * *", "handler_only": true },
     { "type": "cron", "expr": "0 8 * * *", "handler_only": true },
-    { "type": "cron", "expr": "0 13 * * *", "handler_only": true },
+    { "type": "cron", "expr": "30 12 * * *", "handler_only": true },
     { "type": "action", "id": "ask", "handler_only": true },
     { "type": "action", "id": "save", "command": false, "handler_only": true },
     { "type": "action", "id": "another", "command": false, "handler_only": true },
@@ -17,11 +17,12 @@
     { "type": "later", "handler_only": true },
     { "type": "on_enabled" },
     { "type": "on_disabled" },
-    { "type": "cron", "expr": "15 7 * * *" }
+    { "type": "cron", "expr": "15 7 * * *" },
+    { "type": "cron", "expr": "30 16 * * *", "handler_only": true }
   ],
   "capabilities": [
     "objects:read", "objects:create", "objects:write_blocks", "records:read", "records:write",
-    "surfaces:headline"
+    "calendar:read", "surfaces:headline"
   ],
   "prompt_capabilities": ["records:write"],
   "collections": {
@@ -92,12 +93,12 @@
     },
     "prepared": {
       "type": "object",
-      "required": ["question", "note_id", "part", "day"],
+      "required": ["question", "part", "day"],
       "additionalProperties": false,
       "properties": {
         "question": { "type": "string", "minLength": 1, "maxLength": 140 },
         "note_id": { "type": "string", "minLength": 1, "maxLength": 64 },
-        "part": { "enum": ["morning", "afternoon", "evening", "any"] },
+        "part": { "enum": ["morning", "midday", "afternoon", "evening", "any"] },
         "day": { "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" }
       }
     },
@@ -119,14 +120,19 @@
       "times": {
         "title": "When it asks",
         "type": "string",
-        "enum": ["Morning, midday and evening", "Morning and evening", "Evening only"],
-        "default": "Morning, midday and evening"
+        "enum": [
+          "Morning, midday, afternoon and evening",
+          "Morning, midday and evening",
+          "Morning and evening",
+          "Evening only"
+        ],
+        "default": "Morning, midday, afternoon and evening"
       },
       "prepare": {
-        "title": "Let the assistant read recent notes to prepare questions",
+        "title": "Let the assistant read notes, to-dos and calendar to prepare prompts",
         "type": "boolean",
         "default": true,
-        "description": "Once a day, up to 25 of your notes from this space go to the model you set up for the assistant: those of the last two weeks and a few older ones. Off: no note is sent, and the questions are the ones made here."
+        "description": "Once a day, up to 25 of your notes, up to 10 open to-dos, reminders due and today's and tomorrow's calendar events from this space go to the model you set up for the assistant. Off: nothing is sent, and the prompts are the ones made here."
       },
       "questions": {
         "title": "Your own questions, separated by | (empty: the built-in ones)",
