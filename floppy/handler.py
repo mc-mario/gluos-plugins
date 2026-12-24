@@ -1,6 +1,24 @@
-"""Four assistant tools on the owner's Floppy: ``lookup`` says whether a title is in the history,
-``recent`` lists what was finished lately, ``record`` marks one as completed and ``plan`` puts one
-on the list of what to watch or play (FOL.6). No model calls.
+"""Floppy in GlueOS: four assistant tools on the owner's Floppy (``lookup`` says whether a title
+is in the history, ``recent`` lists what was finished lately, ``record`` marks one as completed and
+``plan`` puts one on the list of what to watch or play, FOL.6), its titles in the ``@`` menu while
+the owner writes, and a film's card live in a note (PLG.61). No model calls.
+
+**While the owner types** (``mentions``): one round of searches, one of states, in parallel, so the
+menu waits on two round trips at most and nothing is written. Up to three titles, each with what
+Floppy holds (``Film · 2024 · Watched 3 Mar 2024 · 9 / 10``), the card to place, and on the first
+one that is not completed the two writing actions, ``plan`` and ``record``. Nothing is offered
+while Floppy has no address and token.
+
+**The card** (view ``card``, the ``block`` trigger): the poster, the title, ``kind · year``, the
+line of what Floppy holds and one press, *Mark watched* or, once it is completed, *Change rating*
+beside *Open in Floppy*, drawn from ``schemas/catalog.json`` alone as
+``docs/mockups/plugin-at-and-block.html`` draws it. Every placed card is drawn again after this
+plugin's own ``record`` and ``plan``, after one of a card's buttons and every six hours, so a
+change made inside Floppy itself reaches the note.
+
+A title is never guessed, in the menu as in the tools: an entry's actions and a card both carry the
+catalog's own ``source`` and ``media_id``, the one the owner picked, so a press acts on that title
+and on no other.
 
 Floppy (a Yamtrack fork) documents its API at ``<base_url>/api/openapi.yaml``:
 
@@ -52,11 +70,14 @@ import unicodedata
 import urllib.error
 import urllib.parse
 import urllib.request
-from datetime import UTC, datetime
+from concurrent.futures import ThreadPoolExecutor
+from datetime import UTC, date, datetime
 from zoneinfo import ZoneInfo
 
+ID = "floppy"
 CLASS = "floppy_record"
 MEDIA = {"film": "movie", "series": "tv", "game": "game"}
+KINDS = {"film": "Film", "series": "Series", "game": "Game"}
 STATUS = {0: "planning", 1: "in progress", 2: "paused", 3: "completed", 4: "dropped"}
 PLANNING, IN_PROGRESS, COMPLETED = 0, 1, 3
 READS = ("lookup", "recent")  # anything else changes Floppy, so it asks the gate first
@@ -65,25 +86,42 @@ RECENT_DEFAULT = 10
 CANDIDATES = 5
 TIMEOUT_SECONDS = 10
 MAX_BYTES = 8_000_000  # a completed list of 30 series is about 1 MB
+VIEW = "card"
+MARK, ASK_RATING, RATE = "mark-done", "change-rating", "rate"
+RATINGS = range(1, 11)
+ENTRIES = 3
+MENTION_SECONDS = 0.9  # two rounds inside GLUEOS_MENTIONS_TIMEOUT_SEC (2 s), which drops us
+MONTHS = ("Jan", "Feb", "Mar", "Apr", "May", "Jun",
+          "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")  # fmt: skip
 
 
 class FloppyError(Exception):
-    """Floppy could not be reached or refused the request; the message is in plain words."""
+    """Floppy could not be reached or refused the request, or a press did not say what it was
+    about; the message is in plain words."""
 
 
 def handle(ctx, trigger, payload):
-    tool = trigger["name"]
+    """Every trigger: an assistant tool, the entries offered while the owner writes, the card of a
+    block placed in a note, a press on one of its buttons, and the cron that keeps them true."""
+    where = trigger["type"]
+    if where == "mentions":
+        return mentions(ctx, payload)
+    if where == "block":
+        return draw_block(ctx, payload)
+    if where == "cron":
+        return keep_cards(ctx)
+    if where == "action":
+        return pressed(ctx, trigger["id"], payload)
+    return called(ctx, trigger["name"], payload)
+
+
+def called(ctx, tool, payload):
+    """One of the four assistant tools."""
     if tool not in READS:
-        verdict = ctx.gate(CLASS).verdict
-        if verdict != "allow":
-            why = "is turned off" if verdict == "deny" else "asks first"
-            said = f"Floppy record {why} in Autonomy"
-            if tool == "plan":
-                return {"done": f"Didn't add {payload['title']} to your Floppy list: {said}",
-                        "planned": False}  # fmt: skip
-            return {"done": f"Didn't record {payload['title']} in Floppy: {said}",
-                    "recorded": False}  # fmt: skip
-    floppy = (ctx.config["base_url"].rstrip("/"), ctx.config["token"])
+        refused = _refused(ctx, tool, payload["title"])
+        if refused is not None:
+            return refused
+    floppy = _floppy(ctx)
     if tool == "recent":
         return recent(floppy, payload)
     media_type, year = MEDIA[payload["kind"]], payload.get("year")
@@ -103,7 +141,375 @@ def handle(ctx, trigger, payload):
         answer["not_done"] = [k for k in ("kind", "title", "year") if k in payload]
     if tool not in READS and len(matches) == 1 and _plain(title) != _plain(payload["title"]):
         answer["done"] += f", from {payload['title']}"
+    if answer.get("planned") or answer.get("recorded"):
+        _redraw(ctx, floppy)  # what the owner has placed in a note now says what Floppy holds
     return answer
+
+
+def mentions(ctx, payload):
+    """``{entries}`` for the words the owner is typing: up to three of Floppy's titles, each with
+    what Floppy holds of it, the card to place, and, on the first one that is not completed, what
+    the owner may do with it from the menu. Nothing is offered while Floppy is not set up."""
+    words = payload["q"].strip()
+    if not words or not _set_up(ctx):
+        return {"entries": []}
+    floppy = _floppy(ctx)
+    found = _ranked(_searches(floppy, words), words)[:ENTRIES]
+    if not found:
+        return {"entries": []}
+    zone, states = _states(floppy, found)
+    entries, offered = [], False
+    for (kind, result), consumptions in zip(found, states, strict=True):
+        held = _held(consumptions, zone)
+        params = _card_params(kind, result)
+        entry = {
+            "id": f"{kind}:{params['source']}:{params['media_id']}",
+            "title": result["title"],
+            "subtitle": _subtitle(kind, params, held, zone),
+            "place": {"label": "Place its card", "view": VIEW, "params": params},
+        }
+        if "image" in params:
+            entry["image"] = params["image"]
+        if not offered and held["status"] != "completed":
+            entry["actions"], offered = _offered(kind, held, params), True
+        entries.append(entry)
+    return {"entries": entries}
+
+
+def _searches(floppy, words):
+    """The three catalogs asked at once: ``[(kind, place in its own list, result)]``."""
+    ask = lambda kind: _search(floppy, MEDIA[kind], words, MENTION_SECONDS)  # noqa: E731
+    with ThreadPoolExecutor(max_workers=len(MEDIA)) as pool:
+        found = list(pool.map(ask, MEDIA))
+    return [(kind, place, result)
+            for kind, results in zip(MEDIA, found, strict=True)
+            for place, result in enumerate(results)]  # fmt: skip
+
+
+def _ranked(found, words):
+    """What to offer, best first: a title called exactly that, then one starting with the words,
+    each catalog's own order within, films before series before games."""
+    plain, kinds = _plain(words), list(MEDIA)
+
+    def rank(item):
+        kind, place, result = item
+        title = _plain(result["title"])
+        return (title != plain, not title.startswith(plain), place, kinds.index(kind))
+
+    return [(kind, result) for kind, _, result in sorted(found, key=rank)]
+
+
+def _states(floppy, found):
+    """The server's zone and each title's history, asked for together: one round of requests."""
+    with ThreadPoolExecutor(max_workers=len(found) + 1) as pool:
+        zone = pool.submit(_zone, floppy, MENTION_SECONDS)
+        held = [pool.submit(_consumptions, floppy, MEDIA[kind], result, MENTION_SECONDS)
+                for kind, result in found]  # fmt: skip
+        return zone.result(), [h.result() for h in held]
+
+
+def _held(consumptions, zone):
+    """What Floppy holds of a title: its ``status`` (completed, planned, Floppy's own word for
+    what else it is tracking, or none), the ``day`` it was finished or put on the list, and the
+    ``rating`` it was given."""
+    seen = sorted([c for c in consumptions if _completed(c)], key=_ended)
+    if seen:
+        scores = [c["score"] for c in consumptions if _number(c.get("score"))]
+        return {"status": "completed", "day": _day(seen[-1].get("end_date"), zone),
+                "rating": scores[-1] if scores else None}  # fmt: skip
+    planned = [c for c in consumptions if c.get("status") == PLANNING]
+    if planned:
+        return {"status": "planned", "day": _added(sorted(planned, key=_ended)[-1], zone)}
+    if consumptions:
+        last = sorted(consumptions, key=_ended)[-1].get("status")
+        return {"status": STATUS.get(last, "tracked") if _number(last) else "tracked"}
+    return {"status": "none"}
+
+
+def _subtitle(kind, params, held, zone):
+    """The entry's quiet line: ``Film · 2024 · Watched 3 Mar 2024 · 9 / 10``."""
+    year = [str(params["year"])] if "year" in params else []
+    return " · ".join([KINDS[kind], *year, _state_words(kind, held, zone)])
+
+
+def _state_words(kind, held, zone, bold=False):
+    """What Floppy holds, in the owner's words, as the menu and the card's own line say it."""
+    status = held["status"]
+    if status == "completed":
+        said = _finished(kind).capitalize()
+        if held.get("day"):
+            said += f" {_said_day(held['day'], zone)}"
+        if held.get("rating") is not None:
+            rated = _rating(held["rating"])
+            said += f" · **{rated}**" if bold else f" · {rated}"
+        return said
+    if status == "planned":
+        since = f" since {_said_day(held['day'], zone)}" if held.get("day") else ""
+        return f"On your list{since}"
+    if status == "none":
+        return "Not in your Floppy"
+    return status.capitalize()
+
+
+def _offered(kind, held, params):
+    """What the owner may do from the menu with the first title that is not completed."""
+    doing = "play" if kind == "game" else "watch"
+    offered = []
+    if held["status"] == "none":
+        offered.append({"action": "plan", "label": f"Plan to {doing}", "input": params})
+    offered.append({"action": "record", "label": f"Mark {_finished(kind)}", "detail": "Today",
+                    "input": params})  # fmt: skip
+    return offered
+
+
+def _card_params(kind, result):
+    """What a card is drawn from and what a press acts on: the catalog's own entry, the one the
+    owner picked, so nothing is ever looked up again from words."""
+    params = {"kind": kind, "source": result["source"], "media_id": str(result["media_id"]),
+              "title": result["title"]}  # fmt: skip
+    if isinstance(result.get("year"), int):
+        params["year"] = result["year"]
+    image = result.get("image")
+    if isinstance(image, str) and image.startswith("https://") and len(image) <= 2048:
+        params["image"] = image
+    return params
+
+
+def pressed(ctx, action, payload):
+    """A press: on an entry of the ``@`` menu, or on one of a card's own buttons."""
+    if action in ("plan", "record"):
+        return wrote(ctx, action, payload)
+    return card_pressed(ctx, action, payload)
+
+
+def wrote(ctx, action, payload):
+    """*Plan to watch* or *Mark watched*, pressed on an entry while the owner writes: the entry's
+    own input says which title, so nothing is matched from the line's words."""
+    params = _asked(payload.get("input"))
+    refused = _refused(ctx, action, params["title"])
+    if refused is not None:
+        return refused
+    return _act(ctx, _floppy(ctx), action, params)
+
+
+def card_pressed(ctx, action, payload):
+    """A card's own button. It names its block, and the title comes from that block's params."""
+    block = _placed(ctx, payload.get("block"))
+    if block is None:
+        return {"done": "That film card is no longer in the note"}
+    params, floppy = block["params"], _floppy(ctx)
+    if action == ASK_RATING:
+        _draw(ctx, floppy, block, asking=True)
+        return {"done": f"Asked what you give {params['title']}"}
+    rating = payload.get("rating")
+    if action == RATE and rating not in RATINGS:
+        raise FloppyError("A rating is one of the ten numbers on the card")
+    refused = _refused(ctx, "record", params["title"])
+    if refused is not None:
+        _draw(ctx, floppy, block)  # so a card that was asking for a rating stops asking
+        return refused
+    return _act(ctx, floppy, action, params, rating)
+
+
+def _act(ctx, floppy, action, params, rating=None):
+    """``plan``, ``record`` (today) or a new ``rate`` on the title the press named, and then every
+    card this plugin has placed drawn again from what Floppy holds now."""
+    media_type = MEDIA[params["kind"]]
+    match = {key: params[key] for key in ("source", "media_id", "title")}
+    if "year" in params:
+        match["year"] = params["year"]
+    asked = {"kind": params["kind"], "title": params["title"]}
+    if action == "plan":
+        answer = plan(floppy, asked, media_type, [match])
+    elif action == RATE:  # the rating of the completion Floppy already holds, not a new viewing
+        asked["rating"], asked["replace_rating"] = rating, True
+        answer = record(floppy, asked, media_type, [match])
+    else:
+        asked["date"] = _today(floppy)
+        answer = record(floppy, asked, media_type, [match])
+    if answer.get("planned") or answer.get("recorded"):
+        _redraw(ctx, floppy)
+    return answer
+
+
+def draw_block(ctx, payload):
+    """The ``block`` trigger: the card of a block just placed in a note, or asked to draw again."""
+    if not _set_up(ctx):
+        return {"done": "Floppy has no address and token in this connector's settings"}
+    block = {key: payload[key] for key in ("object_id", "block_id", "params")}
+    _draw(ctx, _floppy(ctx), block)
+    return {"done": f"Drew the card of {payload['params']['title']}"}
+
+
+def keep_cards(ctx):
+    """The cron, every six hours: a change made inside Floppy itself reaches the cards in notes."""
+    if not _set_up(ctx):
+        return {"done": "Floppy has no address and token in this connector's settings"}
+    drew, kept = _redraw(ctx, _floppy(ctx))
+    said = "one film card" if drew == 1 else f"{drew} film cards"
+    return {"done": f"Drew {said} again", "drew": drew, "kept": kept}
+
+
+def _redraw(ctx, floppy):
+    """Every card this plugin has placed, drawn again. One that Floppy cannot answer for keeps the
+    drawing it has rather than failing what has already been done."""
+    placed = ctx.blocks(VIEW)
+    if not placed:
+        return 0, 0
+    zone, drew = _zone(floppy), 0
+    for block in placed:
+        try:
+            _draw(ctx, floppy, block, zone=zone)
+            drew += 1
+        except FloppyError:
+            pass
+    return drew, len(placed) - drew
+
+
+def _draw(ctx, floppy, block, zone=None, asking=False):
+    """One placed block, filled with the card of what Floppy holds of its title now."""
+    params = block["params"]
+    zone = _zone(floppy) if zone is None else zone
+    held = _held(_consumptions(floppy, MEDIA[params["kind"]], params), zone)
+    ctx.publish_surface(
+        "object.block",
+        _card(params, held, zone, block["block_id"], asking, ctx.config["base_url"].rstrip("/")),
+        surface_id=f"plugin:{ID}:object.block:{block['block_id']}",
+        target_object_id=block["object_id"],
+    )
+
+
+def _card(params, held, zone, block_id, asking, base):
+    """The drawing, from ``schemas/catalog.json`` alone: the poster, the title, ``kind · year``,
+    the line of what Floppy holds and the one press the card offers. Floppy's own name beside it
+    is the client's chrome, so the card draws no attribution of its own."""
+    kind, press = params["kind"], {"block": block_id}
+    done = held["status"] == "completed"
+    sign = {"completed": "check", "planned": "bookmark"}.get(held["status"], "film")
+    about = [KINDS[kind], *([str(params["year"])] if "year" in params else [])]
+    below = _ratings(press) if asking else _buttons(kind, done, press, base)
+    poster = [] if "image" not in params else [
+        {"id": "poster", "component": "Image", "url": params["image"], "variant": "smallFeature",
+         "description": params["title"]},
+    ]  # fmt: skip
+    return [
+        {"id": "root", "component": "Row", "children": [c["id"] for c in poster] + ["info"],
+         "align": "start", "gap": "medium"},
+        *poster,
+        {"id": "info", "component": "Column", "children": ["head", "state", below[0]["id"]],
+         "gap": "small", "weight": 4},
+        {"id": "head", "component": "Column", "children": ["title", "about"], "gap": "tight"},
+        {"id": "title", "component": "Text", "variant": "title", "text": params["title"]},
+        {"id": "about", "component": "Text", "variant": "caption", "text": " · ".join(about)},
+        {"id": "state", "component": "Row", "children": ["sign", "holds"], "gap": "tight",
+         "align": "center"},
+        {"id": "sign", "component": "Icon", "name": sign, **({"tone": "done"} if done else {})},
+        {"id": "holds", "component": "Text", "text": _state_words(kind, held, zone, bold=True)},
+        *below,
+    ]  # fmt: skip
+
+
+def _buttons(kind, done, press, base):
+    """The card's one press, and Floppy's own page beside it."""
+    label = "Change rating" if done else f"Mark {_finished(kind)}"
+    event = {"event": {"name": f"{ID}.{ASK_RATING if done else MARK}", "context": press}}
+    button = {"id": "act", "component": "Button", "child": "act_label", "action": event}
+    if not done:  # the one filled button of the card (UI_GUIDELINES.md 2.9)
+        button["variant"] = "primary"
+    return [
+        {"id": "acts", "component": "Row", "children": ["act", "open"], "gap": "small",
+         "align": "center"},
+        button,
+        {"id": "act_label", "component": "Text", "text": label},
+        {"id": "open", "component": "Text", "variant": "caption",
+         "text": f"[Open in Floppy]({base})"},
+    ]  # fmt: skip
+
+
+def _ratings(press):
+    """*Change rating*, pressed: the ten numbers, as the card asks for one."""
+    drawn = [
+        {"id": "acts", "component": "Row", "gap": "small", "align": "center",
+         "children": ["rate_label", *[f"r{n}" for n in RATINGS]]},
+        {"id": "rate_label", "component": "Text", "variant": "caption", "text": "Rate it"},
+    ]  # fmt: skip
+    for number in RATINGS:
+        event = {"event": {"name": f"{ID}.{RATE}", "context": {**press, "rating": number}}}
+        drawn.append({"id": f"r{number}", "component": "Button", "child": f"r{number}_label",
+                      "action": event})  # fmt: skip
+        drawn.append({"id": f"r{number}_label", "component": "Text", "text": str(number)})
+    return drawn
+
+
+def _placed(ctx, block_id):
+    """The card the press came from, among the ones this plugin has placed; ``None`` once the
+    owner has taken it out of the note."""
+    if not isinstance(block_id, str):
+        return None
+    return next((b for b in ctx.blocks(VIEW) if b["block_id"] == block_id), None)
+
+
+def _asked(given):
+    """The entry's own input, as it comes back from a client: the title it named, or nothing."""
+    if not isinstance(given, dict) or given.get("kind") not in MEDIA:
+        raise FloppyError("That entry does not say which title it is about")
+    params = {"kind": given["kind"]}
+    for key in ("source", "media_id", "title"):
+        value = given.get(key)
+        if not isinstance(value, str) or not value:
+            raise FloppyError("That entry does not say which title it is about")
+        params[key] = value
+    if isinstance(given.get("year"), int):
+        params["year"] = given["year"]
+    return params
+
+
+def _refused(ctx, doing, title):
+    """``None`` while Autonomy allows a write to Floppy, else the answer that says it did not."""
+    verdict = ctx.gate(CLASS).verdict
+    if verdict == "allow":
+        return None
+    why = "is turned off" if verdict == "deny" else "asks first"
+    said = f"Floppy record {why} in Autonomy"
+    if doing == "plan":
+        return {"done": f"Didn't add {title} to your Floppy list: {said}", "planned": False}
+    return {"done": f"Didn't record {title} in Floppy: {said}", "recorded": False}
+
+
+def _set_up(ctx):
+    """Whether the owner has given Floppy's address and token."""
+    return bool(ctx.config.get("base_url")) and bool(ctx.config.get("token"))
+
+
+def _floppy(ctx):
+    return (ctx.config["base_url"].rstrip("/"), ctx.config["token"])
+
+
+def _today(floppy):
+    return datetime.now(_zone(floppy)).date().isoformat()
+
+
+def _said_day(day, zone):
+    """A day in the owner's words: *today*, *14 Nov* this year, *3 Mar 2024* before it."""
+    on, today = date.fromisoformat(day), datetime.now(zone).date()
+    if on == today:
+        return "today"
+    said = f"{on.day} {MONTHS[on.month - 1]}"
+    return said if on.year == today.year else f"{said} {on.year}"
+
+
+def _rating(score):
+    """Floppy's 0 to 10, as the owner reads it: ``9 / 10``, ``8,5 / 10``."""
+    return f"{score:g}".replace(".", ",") + " / 10"
+
+
+def _added(consumption, zone):
+    """The day a title went on the list."""
+    for key in ("start_date", "created", "created_at"):
+        day = _day(consumption.get(key), zone)
+        if day is not None:
+            return day
+    return None
 
 
 def record(floppy, payload, media_type, matches):
@@ -261,8 +667,8 @@ def _id(consumption):
     return found if isinstance(found, int) and not isinstance(found, bool) else None
 
 
-def _consumptions(floppy, media_type, match):
-    state = _call(floppy, "GET", f"{_title_path(media_type, match)}/state/")
+def _consumptions(floppy, media_type, match, timeout=TIMEOUT_SECONDS):
+    state = _call(floppy, "GET", f"{_title_path(media_type, match)}/state/", timeout=timeout)
     consumptions = state.get("consumptions") if isinstance(state, dict) else None
     if not isinstance(consumptions, list):
         raise FloppyError("Floppy answered a title's history with something unexpected")
@@ -301,16 +707,16 @@ def _day(value, zone):
     return None if moment is None else moment.astimezone(zone).date().isoformat()
 
 
-def _zone(floppy):
+def _zone(floppy, timeout=TIMEOUT_SECONDS):
     try:
-        return ZoneInfo(_call(floppy, "GET", "/api/v1/info/")["timezone"])
+        return ZoneInfo(_call(floppy, "GET", "/api/v1/info/", timeout=timeout)["timezone"])
     except (FloppyError, KeyError, TypeError, ValueError, OSError):
         return UTC
 
 
-def _search(floppy, media_type, words):
+def _search(floppy, media_type, words, timeout=TIMEOUT_SECONDS):
     query = urllib.parse.urlencode({"search": words, "limit": 20})
-    found = _call(floppy, "GET", f"/api/v1/search/{media_type}/?{query}")
+    found = _call(floppy, "GET", f"/api/v1/search/{media_type}/?{query}", timeout=timeout)
     results = found.get("results") if isinstance(found, dict) else None
     if not isinstance(results, list):
         raise FloppyError("Floppy answered a search with something unexpected")
@@ -366,7 +772,7 @@ def _plain(text):
     return " ".join(kept.split())
 
 
-def _call(floppy, method, path, body=None):
+def _call(floppy, method, path, body=None, timeout=TIMEOUT_SECONDS):
     base, token = floppy
     data = None if body is None else json.dumps(body).encode()
     headers = {"Authorization": f"Bearer {token}", "Accept": "application/json"}
@@ -375,7 +781,7 @@ def _call(floppy, method, path, body=None):
         headers["Idempotency-Key"] = hashlib.sha256(path.encode() + data).hexdigest()
     request = urllib.request.Request(base + path, data=data, headers=headers, method=method)
     try:
-        with urllib.request.urlopen(request, timeout=TIMEOUT_SECONDS) as response:
+        with urllib.request.urlopen(request, timeout=timeout) as response:
             raw = response.read(MAX_BYTES)
     except urllib.error.HTTPError as error:
         if error.code in (401, 403):
