@@ -359,9 +359,8 @@ def prepare(ctx):
         if _owners(raw) and _day(ctx, raw["created_at"]) >= since and len(recent) < RECENT_MAX:
             if usable_note(raw):
                 recent.append(raw)
-        elif _open_todo(raw) and len(todos) < TODOS_MAX:
-            if usable_todo(raw):
-                todos.append(raw)
+        elif len(todos) < TODOS_MAX and usable_todo(raw):
+            todos.append(raw)
         if len(recent) == RECENT_MAX and len(todos) == TODOS_MAX:
             break
     found = (_read_own(ctx, i) for i in dict.fromkeys(f["id"] for f in pool(ctx)))
@@ -371,7 +370,7 @@ def prepare(ctx):
     events = _calendar_items(raw_events)
     if len(given) + len(todos) + len(events) < FEW:
         return None
-    kept_ids = [n["id"] for n in given] + [n["id"] for n in todos]
+    kept_ids = list(dict.fromkeys(n["id"] for n in given + todos + due))
     ctx.put_record("given", {"day": today.isoformat(), "notes": kept_ids},
                    record_id=f"{ID}:given")  # fmt: skip
     parts = {MORNING: "morning", MIDDAY: "midday", AFTERNOON: "afternoon", EVENING: "evening"}
@@ -407,11 +406,9 @@ def _due_items(ctx, resting, tired):
         note = _read_prepared_source(ctx, oid)
         if note is None or note["id"] in resting or tired.intersection(_subjects(note)):
             continue
-        out.append({
-            "id": note["id"],
-            "title": _cut(" ".join((item.get("title") or name(note, TITLE_MAX)).split()), TITLE_MAX),
-            "due_at": item.get("due_at"),
-        })
+        title = " ".join((item.get("title") or name(note, TITLE_MAX)).split())
+        out.append({"id": note["id"], "title": _cut(title, TITLE_MAX),
+                    "due_at": item.get("due_at")})  # fmt: skip
     return out
 
 
