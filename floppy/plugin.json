@@ -1,7 +1,7 @@
 {
   "id": "floppy",
   "name": "Floppy",
-  "version": "0.7.0",
+  "version": "0.7.1",
   "description": "Lets the assistant look a film, a series or a game up in your Floppy history, list what you finished lately, mark one as watched or played, with a rating and a date, and put one on your list of what to watch or play. A title Floppy cannot match is reported with the closest ones it has, never guessed. Typing @ in a note or in the bar offers your Floppy titles, each with what Floppy holds of it, and puts its card in the note, kept live.",
   "icon": "film",
   "category": "apps",

@@ -451,9 +451,10 @@ def _buttons(kind, done, press, base):
 def _ratings(press):
     """*Change rating*, pressed: the ten numbers, as the card asks for one."""
     drawn = [
-        {"id": "acts", "component": "Row", "gap": "small", "align": "center",
-         "children": ["rate_label", *[f"r{n}" for n in RATINGS]]},
+        {"id": "acts", "component": "Column", "gap": "tight", "children": ["rate_label", "rates"]},
         {"id": "rate_label", "component": "Text", "variant": "caption", "text": "Rate it"},
+        {"id": "rates", "component": "Row", "gap": "small", "align": "center",
+         "children": [f"r{n}" for n in RATINGS]},
     ]  # fmt: skip
     for number in RATINGS:
         event = {"event": {"name": f"{ID}.{RATE}", "context": {**press, "rating": number}}}
@@ -618,9 +619,12 @@ def unrecord(ctx, payload):
     back = payload.get("back")
     if back is None:
         _call(floppy, "DELETE", path)
-        return {"done": f"Took {payload['title']} back out of your Floppy"}
-    _call(floppy, "PATCH", path, back)
-    return {"done": f"Put {payload['title']} back as it was in your Floppy"}
+        said = f"Took {payload['title']} back out of your Floppy"
+    else:
+        _call(floppy, "PATCH", path, back)
+        said = f"Put {payload['title']} back as it was in your Floppy"
+    _redraw(ctx, floppy)
+    return {"done": said}
 
 
 def plan(floppy, payload, media_type, matches):
