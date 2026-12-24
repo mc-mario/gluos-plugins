@@ -11,6 +11,8 @@
       "type": "tool",
       "name": "add_event",
       "description": "Put an event on the owner's Google Calendar. Use it when the note names something to attend or do at a day and time (dinner with Ana on Friday at 21:00). start is the local wall time as YYYY-MM-DDTHH:MM, with no Z and no UTC offset (the plugin applies the owner's timezone), or a date YYYY-MM-DD for an all-day event; work the date out from today's date, never guess a missing day or time: leave the event out and say what is missing. Give end (same shape) or duration_minutes, not both; with neither it lasts one hour. summary is the event's title; location and description are only what the owner wrote, in their words. Never invent attendees or add any. The same event is not added twice. Returns {done, added, id}: done says in plain words what was done. A time that does not exist or happens twice because of a clock change is an error that says so: pass another time.",
+      "doing": "Putting it on your calendar",
+      "did": "Put it on your calendar",
       "input_schema": {
         "type": "object",
         "required": ["summary", "start"],
@@ -30,6 +32,8 @@
       "name": "upcoming",
       "read_only": true,
       "description": "List the owner's coming events on Google Calendar, soonest first, from now. Changes nothing. Returns {done, events}: each has id, summary, when (in words, in the owner's timezone), start and end (local, YYYY-MM-DDTHH:MM, or a date for an all-day event), all_day and location when there is one.",
+      "doing": "Reading your coming events",
+      "did": "Read your coming events",
       "input_schema": {
         "type": "object",
         "additionalProperties": false,
@@ -44,6 +48,8 @@
       "name": "find",
       "read_only": true,
       "description": "Find events on the owner's Google Calendar by words of their title, description or location, soonest first. Looks from today (or since) for 90 days (or days) ahead. Changes nothing. Returns {done, events}, each as upcoming gives it.",
+      "doing": "Looking for the event in your calendar",
+      "did": "Looked for the event in your calendar",
       "input_schema": {
         "type": "object",
         "required": ["query"],
