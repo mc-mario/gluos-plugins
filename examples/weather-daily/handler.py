@@ -348,6 +348,7 @@ def card(place, forecast):
         {
             "id": "root",
             "component": "Column",
+            "maxWidth": "wide",
             "gap": "medium",
             "align": "stretch",
             "children": ["weather", "header", *strip, "days_rule", "days"],
