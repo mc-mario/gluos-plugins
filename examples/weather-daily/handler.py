@@ -1,5 +1,5 @@
-"""Today's forecast and the next days for one place on the glance, from Open-Meteo (free, no
-key). No model calls.
+"""The weather for one place on the glance, from Open-Meteo (free, no key): now, the next hours and
+the next days. No model calls.
 
 The reference deterministic plugin: read and check the config, do the outbound I/O with a timeout,
 check every field of the untrusted answer, and publish only once all of that worked. Any failure
@@ -21,10 +21,11 @@ TIMEOUT_SECONDS = 5
 USER_AGENT = "GlueOS-weather-daily/0.1.0"
 STEP = "Open-Meteo forecast request (GET /v1/forecast)"
 MAX_ERROR_BODY = 4096
-MAX_BODY = 64 * 1024  # today's and the next three days' figures are well under 8 KB
+MAX_BODY = 64 * 1024  # the hours' and the days' figures are well under 8 KB
 SURFACE_ID = "plugin:weather-daily:today"
 FORECAST_DAYS = 4  # today and the next three
-RAIN_WORTH_SAYING = 20  # percent; a day under it shows no chance of rain
+FORECAST_HOURS = 12  # from the current one
+RAIN_WORTH_SAYING = 20  # percent; an hour or a day under it shows no chance of rain
 FIELDS = (
     "weather_code",
     "temperature_2m_max",
@@ -32,7 +33,10 @@ FIELDS = (
     "precipitation_probability_max",
     "wind_speed_10m_max",
 )
+HOURLY_FIELDS = ("temperature_2m", "weather_code", "precipitation_probability")
 CURRENT_FIELDS = (
+    "temperature_2m",
+    "weather_code",
     "apparent_temperature",
     "relative_humidity_2m",
     "wind_speed_10m",
@@ -113,15 +117,17 @@ def read_place(config):
 
 
 def fetch(place):
-    """Open-Meteo's answer for today at ``place``; raises, naming the step, on a timeout, an HTTP
+    """Open-Meteo's answer for ``place``; raises, naming the step, on a timeout, an HTTP
     error or a body that is not a JSON object."""
     query = {
         "latitude": place["latitude"],
         "longitude": place["longitude"],
         "daily": ",".join(FIELDS),
+        "hourly": ",".join(HOURLY_FIELDS),
         "current": ",".join(CURRENT_FIELDS),
         "timezone": "auto",  # "today" and the card's expiry follow the place's own clock
         "forecast_days": FORECAST_DAYS,
+        "forecast_hours": FORECAST_HOURS,
     }
     if place["units"] == "imperial":
         query["temperature_unit"] = "fahrenheit"
@@ -166,8 +172,8 @@ def refusal(error):
 
 
 def parse(data, now):
-    """Today's checked values, when they go stale and the next days; raises on any missing or odd
-    field of today's."""
+    """Today's checked values, when they go stale, the next hours and the next days; raises on any
+    missing or odd field of today's."""
     daily = data.get("daily")
     if not isinstance(daily, dict):
         raise ValueError("forecast answer has no daily section")
@@ -192,9 +198,17 @@ def parse(data, now):
     code = first("weather_code")
     if isinstance(code, bool) or not isinstance(code, int):
         raise ValueError("forecast weather_code is not a whole number")
+    high = round(_number(first("temperature_2m_max"), 150, "forecast high"))
+    low = round(_number(first("temperature_2m_min"), 150, "forecast low"))
+    if low > high:
+        raise ValueError("forecast low is above its high")
     rain = first("precipitation_probability_max")  # may be null where there is no estimate
     # extras: absent is fine, odd is dropped
     current = data.get("current") if isinstance(data.get("current"), dict) else {}
+    temperature = current.get("temperature_2m")
+    sky = current.get("weather_code")
+    if isinstance(sky, bool) or not isinstance(sky, int) or sky not in CONDITIONS:
+        sky = code
     feels = current.get("apparent_temperature")
     wind = current.get("wind_speed_10m")
     humidity = current.get("relative_humidity_2m")
@@ -203,12 +217,17 @@ def parse(data, now):
         "expires_at": ends.isoformat(timespec="milliseconds").replace("+00:00", "Z"),
         "condition": CONDITIONS.get(code, "Today's forecast"),
         "icon": icon_for(code),
-        "high": round(_number(first("temperature_2m_max"), 150, "forecast high")),
-        "low": round(_number(first("temperature_2m_min"), 150, "forecast low")),
+        "high": high,
+        "low": low,
         "rain": None if rain is None else round(_number(rain, 100, "forecast rain chance")),
+        "read_at": f"{now + timedelta(seconds=offset):%H:%M}",
+        "now": round(temperature) if _in_range(temperature, 150) else None,
+        "now_condition": CONDITIONS.get(sky, "Today's forecast"),
+        "now_icon": icon_for(sky),
         "feels": round(feels) if _in_range(feels, 150) else None,
         "wind": round(wind) if _in_range(wind, 500) else None,
         "humidity": round(humidity) if _in_range(humidity, 100) else None,
+        "hours": hours_ahead(data.get("hourly"), now + timedelta(seconds=offset)),
         "days": days_ahead(daily, day),
     }
 
@@ -232,6 +251,38 @@ def icon_for(code):
     return "cloud-sun"
 
 
+def hours_ahead(hourly, local_now):
+    """The hours the answer holds from the current one on the place's clock, at most
+    :data:`FORECAST_HOURS`; one whose time, temperature or condition is missing or odd is left
+    out."""
+    times = hourly.get("time") if isinstance(hourly, dict) else None
+    if not isinstance(times, list):
+        return []
+    current = local_now.replace(tzinfo=None, minute=0, second=0, microsecond=0)
+    hours = []
+    for index, said in enumerate(times):
+        if not isinstance(said, str) or not re.fullmatch(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}", said):
+            continue
+        try:
+            at = datetime.fromisoformat(said)
+        except ValueError:
+            continue
+        code, temperature, rain = (_ith(hourly, key, index) for key in (
+            "weather_code", "temperature_2m", "precipitation_probability"))  # fmt: skip
+        if at < current or not _in_range(temperature, 150):
+            continue
+        if isinstance(code, bool) or not isinstance(code, int):
+            continue
+        hours.append({
+            "hour": f"{at:%H:%M}",
+            "condition": CONDITIONS.get(code, "Forecast"),
+            "icon": icon_for(code),
+            "temperature": round(temperature),
+            "rain": round(rain) if _in_range(rain, 100) else None,
+        })  # fmt: skip
+    return hours[:FORECAST_HOURS]
+
+
 def days_ahead(daily, today):
     """The days after today that the answer holds (at most :data:`FORECAST_DAYS` - 1), each with
     its weekday, figures and condition; a day whose fields are missing or odd is left out, since
@@ -251,7 +302,7 @@ def days_ahead(daily, today):
             "weather_code", "temperature_2m_max", "temperature_2m_min"))  # fmt: skip
         if isinstance(code, bool) or not isinstance(code, int):
             continue
-        if not (_in_range(high, 150) and _in_range(low, 150)):
+        if not (_in_range(high, 150) and _in_range(low, 150)) or low > high:
             continue
         rain = _ith(daily, "precipitation_probability_max", index)
         wind = _ith(daily, "wind_speed_10m_max", index)
@@ -267,9 +318,9 @@ def days_ahead(daily, today):
     return days
 
 
-def _ith(daily, key, index):
-    """The ``index``-th value of a daily series, ``None`` when it is not there."""
-    values = daily.get(key)
+def _ith(series, key, index):
+    """The ``index``-th value of a daily or hourly series, ``None`` when it is not there."""
+    values = series.get(key)
     return values[index] if isinstance(values, list) and len(values) > index else None
 
 
@@ -284,7 +335,8 @@ def _in_range(value, limit):
 
 
 def card(place, forecast):
-    """The reading as a Stat, all that an orb or a pill has room for, and under it a row per day."""
+    """The orb's and the pill's reading as a Stat only they draw, and the card: the place with its
+    refresh, the weather now, the next hours and a row per day."""
     unit = "°F" if place["units"] == "imperial" else "°C"
     speed = "mph" if place["units"] == "imperial" else "km/h"
     right_now = []
@@ -298,21 +350,47 @@ def card(place, forecast):
     compact = f"{forecast['low']}{unit}"
     if forecast["rain"] is not None:
         compact = f"{forecast['low']}° · {max(forecast['rain'], 0)}%"
+    refresh = {"event": {"name": "weather-daily.refresh"}}
+    hours = [hour_column(f"hour{index}", hour) for index, hour in enumerate(forecast["hours"])]
     days = [{**forecast, "weekday": "Today"}, *forecast["days"]]
-    rows = [day_row(f"day{index}", day) for index, day in enumerate(days)]
+    least = min(day["low"] for day in days)
+    most = max(*(day["high"] for day in days), least + 1)  # a Range needs a scale with some length
+    rows = [day_row(f"day{index}", day, least, most) for index, day in enumerate(days)]
+    strip = ["hours_rule", "hours"] if hours else []
     return [
-        {"id": "root", "component": "Column", "children": ["weather", "rule", "days"]},
+        {
+            "id": "root",
+            "component": "Column",
+            "gap": "medium",
+            "align": "stretch",
+            "children": ["weather", "header", *strip, "days_rule", "days"],
+        },
         {
             "id": "weather",
             "component": "Stat",
+            "compact": "only",
             "icon": forecast["icon"],
             "label": f"Weather in {place['name']}",
             "value": f"{forecast['high']}{unit}",
             "compactCaption": compact,
             "caption": caption,
-            "refresh": {"event": {"name": "weather-daily.refresh"}},
+            "refresh": refresh,
         },
-        {"id": "rule", "component": "Divider"},
+        *now_header(place, forecast, speed, refresh),
+        *([
+            {"id": "hours_rule", "component": "Divider"},
+            {
+                "id": "hours",
+                "component": "Row",
+                "overflow": "scroll",
+                "align": "start",
+                "gap": "medium",
+                "children": [hour[0]["id"] for hour in hours],
+                "@accessibility": {"label": "The next hours"},
+            },
+        ] if hours else []),
+        *(component for hour in hours for component in hour),
+        {"id": "days_rule", "component": "Divider"},
         {
             "id": "days",
             "component": "Column",
@@ -321,24 +399,92 @@ def card(place, forecast):
             "children": [row[0]["id"] for row in rows],
         },
         *(component for row in rows for component in row),
-    ]
+    ]  # fmt: skip
 
 
-def day_row(row, day):
-    """One day's line, its Row first. Every row gives its cells the same weights, so they line up;
-    the chance of rain stands beside the icon, or under it where the card is narrow."""
-    rainy = day["rain"] is not None and day["rain"] >= RAIN_WORTH_SAYING
+def now_header(place, forecast, speed, refresh):
+    """The place and when it was read, with the refresh at the end of its line; under it the
+    temperature now, large, and beside it the condition over how it feels and the wind."""
+    figure = [] if forecast["now"] is None else ["now_figure"]
+    said = []
+    if forecast["feels"] is not None:
+        said.append(f"Feels like {forecast['feels']}°")
+    if forecast["wind"] is not None:
+        said.append(f"{'wind' if said else 'Wind'} {forecast['wind']} {speed}")
+    side = "end" if figure else "start"
+    return [
+        {"id": "header", "component": "Column", "gap": "tight", "align": "stretch",
+         "children": ["place", "now"]},
+        {"id": "place", "component": "Row", "align": "center",
+         "children": ["place_name", "refresh"]},
+        {"id": "place_name", "component": "Text", "variant": "caption", "weight": 1,
+         "text": f"{place['name']} · {forecast['read_at']}"},
+        {"id": "refresh", "component": "Button", "variant": "borderless",
+         "child": "refresh_word", "action": refresh},
+        {"id": "refresh_word", "component": "Text", "variant": "caption", "text": "Refresh"},
+        {"id": "now", "component": "Row", "align": "end", "children": [*figure, "now_words"]},
+        *([{"id": "now_figure", "component": "Text", "variant": "display",
+            "text": f"{forecast['now']}°"}] if figure else []),
+        {"id": "now_words", "component": "Column", "weight": 1, "gap": "tight", "align": side,
+         "children": ["now_sky", *(["now_feels"] if said else [])]},
+        {"id": "now_sky", "component": "Row", "align": "center", "gap": "small", "justify": side,
+         "children": ["now_icon", "now_condition"]},
+        {"id": "now_icon", "component": "Icon", "name": forecast["now_icon"]},
+        {"id": "now_condition", "component": "Text", "variant": "title",
+         "text": forecast["now_condition"]},
+        *([{"id": "now_feels", "component": "Text", "variant": "caption",
+            "text": " · ".join(said)}] if said else []),
+    ]  # fmt: skip
+
+
+def hour_column(column, hour):
+    """One hour of the strip, its Column first; the chance of rain stands last, so the
+    temperatures of all the hours share a line."""
+    rainy = worth_saying(hour["rain"])
+    words = f"{hour['hour']}: {hour['condition']}, {hour['temperature']}°"
+    return [
+        {
+            "id": column,
+            "component": "Column",
+            "align": "center",
+            "gap": "tight",
+            "children": [f"{column}_time", f"{column}_icon", f"{column}_figure",
+                         *([f"{column}_rain"] if rainy else [])],
+            "@accessibility": {"label": words + spoken_rain(hour["rain"])},
+        },
+        {"id": f"{column}_time", "component": "Text", "variant": "caption", "text": hour["hour"]},
+        {"id": f"{column}_icon", "component": "Icon", "name": hour["icon"]},
+        {"id": f"{column}_figure", "component": "Text", "text": f"{hour['temperature']}°"},
+        *([{"id": f"{column}_rain", "component": "Text", "variant": "caption",
+            "text": f"{hour['rain']}%"}] if rainy else []),
+    ]  # fmt: skip
+
+
+def day_row(row, day, least, most):
+    """One day's line, its Row first: its low to high on the scale ``least`` to ``most`` that every
+    day shares, today's marked at the temperature now. Every row gives its cells the same weights,
+    so they line up."""
+    rainy = worth_saying(day["rain"])
+    reach = f"{day['low']}° to {day['high']}°"
+    bar = {"id": f"{row}_range", "component": "Range", "weight": 3, "low": day["low"],
+           "high": day["high"], "min": least, "max": most}  # fmt: skip
+    if day.get("now") is not None:
+        bar["mark"] = min(max(day["now"], least), most)  # one off the scale stands at its end
+        reach += f", now {day['now']}°"
+    bar["@accessibility"] = {"label": reach}
     cells = [
-        {"id": f"{row}_name", "component": "Text", "text": day["weekday"], "weight": 4},
+        {"id": f"{row}_name", "component": "Text", "text": day["weekday"], "weight": 3},
         {
             "id": f"{row}_sky",
             "component": "Row",
-            "weight": 3,
+            "weight": 4,
             "justify": "start",
+            "gap": "small",
             "children": [f"{row}_icon", *([f"{row}_rain"] if rainy else [])],
         },
         {"id": f"{row}_low", "component": "Row", "weight": 2, "justify": "end",
          "children": [f"{row}_low_text"]},
+        bar,
         {"id": f"{row}_high", "component": "Row", "weight": 2, "justify": "end",
          "children": [f"{row}_high_text"]},
     ]  # fmt: skip
@@ -347,9 +493,11 @@ def day_row(row, day):
             "id": row,
             "component": "Row",
             "align": "center",
-            "gap": "tight",
+            "gap": "small",
             "children": [cell["id"] for cell in cells],
-            "@accessibility": {"label": spoken(day)},
+            "@accessibility": {
+                "label": f"{day['weekday']}: {day['condition']}, {reach}{spoken_rain(day['rain'])}"
+            },
         },
         *cells,
         {"id": f"{row}_icon", "component": "Icon", "name": day["icon"]},
@@ -360,12 +508,13 @@ def day_row(row, day):
     ]  # fmt: skip
 
 
-def spoken(day):
-    """A day's row read aloud: its label stands in for the cells, so it carries their figures."""
-    words = f"{day['weekday']}: {day['condition']}, {day['low']}° to {day['high']}°"
-    if day["rain"] is not None and day["rain"] >= RAIN_WORTH_SAYING:
-        words += f", {day['rain']}% chance of rain"
-    return words
+def worth_saying(rain):
+    return rain is not None and rain >= RAIN_WORTH_SAYING
+
+
+def spoken_rain(rain):
+    """The end of an hour's or a day's label, which stands in for its cells when read aloud."""
+    return f", {rain}% chance of rain" if worth_saying(rain) else ""
 
 
 def _number(value, limit, what):
