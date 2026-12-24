@@ -10,6 +10,8 @@
       "type": "tool",
       "name": "record",
       "description": "Mark a film, series or game as watched or played (completed) in the owner's Floppy. Records only when exactly one Floppy title equals the one given; a year can narrow it. When no title equals it, nothing is recorded and candidates lists the closest titles Floppy has (title, year, kind). If you know which one the owner means (Dune 3 is Dune: Part Three), call again with the same title and that candidate as catalog_title; one that is not among them, only if you are certain of the catalog's name for it. Otherwise leave it: say so and do not ask the owner. A title already marked as completed is not recorded twice: only a date it was not completed on records it again (a rewatch). A rating is added to a completion that has none; one it has stays, unless replace_rating. A title on the owner's list (planned) becomes that same entry, completed. Returns {done, recorded}, and candidates when no title equals it: done says in plain words what happened.",
+      "doing": "Recording it as watched in Floppy",
+      "did": "Recorded it as watched in Floppy",
       "input_schema": {
         "type": "object",
         "required": ["kind", "title"],
@@ -29,6 +31,8 @@
       "type": "tool",
       "name": "plan",
       "description": "Put a film, series or game on the owner's list of what to watch or play in their Floppy (planned). For when the owner says they want to watch, read or play something, not that they did: that is record. Adds only when exactly one Floppy title equals the one given; a year can narrow it. When no title equals it, nothing is added and candidates lists the closest titles Floppy has (title, year, kind). If you know which one the owner means (Dune 3 is Dune: Part Three), call again with the same title and that candidate as catalog_title; one that is not among them, only if you are certain of the catalog's name for it. Otherwise leave it: say so and do not ask the owner. A title Floppy already holds as planned, in progress or completed is not added again: done says what it holds. Returns {done, planned}, and candidates when no title equals it: done says in plain words what happened.",
+      "doing": "Putting it on your Floppy list",
+      "did": "Put it on your Floppy list",
       "input_schema": {
         "type": "object",
         "required": ["kind", "title"],
@@ -46,6 +50,8 @@
       "name": "lookup",
       "read_only": true,
       "description": "Ask the owner's Floppy whether a film, series or game is in their history: have they seen or played it, when, and how they rated it. Changes nothing. Answers only when exactly one Floppy title equals the one given; a year can narrow it. When no title equals it, nothing is looked up and candidates lists the closest titles Floppy has (title, year, kind). If you know which one the owner means (Dune 3 is Dune: Part Three), call again with the same title and that candidate as catalog_title; one that is not among them, only if you are certain of the catalog's name for it. Otherwise leave it: say so and do not ask the owner. Returns {done, found, in_history} and, when in the history, title, year, status (planning, in progress, paused, completed or dropped), rating (0 to 10), started and finished (YYYY-MM-DD, of the last time) and times completed; a field Floppy does not hold is left out.",
+      "doing": "Looking it up in Floppy",
+      "did": "Looked it up in Floppy",
       "input_schema": {
         "type": "object",
         "required": ["kind", "title"],
@@ -91,6 +97,8 @@
       "name": "recent",
       "read_only": true,
       "description": "List what the owner finished lately in Floppy (films watched, series finished, games played), newest first. Changes nothing. Returns {done, items}: each item has kind and title, with year, date (YYYY-MM-DD, when it was finished) and rating (0 to 10) when Floppy holds them.",
+      "doing": "Reading what you finished in Floppy",
+      "did": "Read what you finished in Floppy",
       "input_schema": {
         "type": "object",
         "additionalProperties": false,
