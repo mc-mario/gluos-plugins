@@ -220,6 +220,7 @@ def parse(data, now):
         "high": high,
         "low": low,
         "rain": None if rain is None else round(_number(rain, 100, "forecast rain chance")),
+        "read": now.astimezone(UTC).isoformat(timespec="seconds").replace("+00:00", "Z"),
         "read_at": f"{now + timedelta(seconds=offset):%H:%M}",
         "now": round(temperature) if _in_range(temperature, 150) else None,
         "now_condition": CONDITIONS.get(sky, "Today's forecast"),
@@ -336,14 +337,15 @@ def _in_range(value, limit):
 
 def card(place, forecast):
     """The orb's and the pill's reading as a Stat only they draw, whose refresh is the card's too,
-    and the card: the place, the weather now, the next hours and a table with a row per day."""
+    and the card: the place and the weather now, which open the next hours and a table with a row
+    per day."""
     speed = "mph" if place["units"] == "imperial" else "km/h"
     hours = [hour_column(f"hour{index}", hour) for index, hour in enumerate(forecast["hours"])]
     days = [{**forecast, "weekday": "Today"}, *forecast["days"]]
     least = min(day["low"] for day in days)
     most = max(*(day["high"] for day in days), least + 1)  # a Range needs a scale with some length
     rows = [day_row(f"day{index}", day, least, most) for index, day in enumerate(days)]
-    strip = ["hours_rule", "hours"] if hours else []
+    strip = ["hours", "days_rule"] if hours else []
     return [
         {
             "id": "root",
@@ -351,12 +353,18 @@ def card(place, forecast):
             "maxWidth": "wide",
             "gap": "medium",
             "align": "stretch",
-            "children": ["weather", "header", *strip, "days_rule", "days"],
+            "children": ["weather", "details"],
         },
         reading(place, forecast, speed),
-        *now_header(place, forecast, speed),
+        {
+            "id": "details",
+            "component": "Disclosure",
+            "summary": "header",
+            "children": [*strip, "days"],
+            "open": False,
+        },
+        *now_header(place, forecast),
         *([
-            {"id": "hours_rule", "component": "Divider"},
             {
                 "id": "hours",
                 "component": "Row",
@@ -366,9 +374,9 @@ def card(place, forecast):
                 "children": [hour[0]["id"] for hour in hours],
                 "@accessibility": {"label": "The next hours"},
             },
+            {"id": "days_rule", "component": "Divider"},
         ] if hours else []),
         *(component for hour in hours for component in hour),
-        {"id": "days_rule", "component": "Divider"},
         {
             "id": "days",
             "component": "Column",
@@ -413,33 +421,36 @@ def reading(place, forecast, speed):
     }
 
 
-def now_header(place, forecast, speed):
-    """The place and when it was read; under it the temperature now, large, and beside it the
-    condition over how it feels and the wind."""
+def now_header(place, forecast):
+    """The place and how long ago it was read; under it the temperature now, large, and beside it
+    the condition over the day's low to high, its chance of rain and how it feels."""
     figure = [] if forecast["now"] is None else ["now_figure"]
-    said = []
+    today = [f"{forecast['low']}° to {forecast['high']}°"]
+    if forecast["rain"] is not None:
+        today.append(f"{max(forecast['rain'], 0)}% rain")
     if forecast["feels"] is not None:
-        said.append(f"Feels like {forecast['feels']}°")
-    if forecast["wind"] is not None:
-        said.append(f"{'wind' if said else 'Wind'} {forecast['wind']} {speed}")
+        today.append(f"feels like {forecast['feels']}°")
+    # a narrow card breaks the line between its parts, never inside one
+    today = "\u00a0· ".join(part.replace(" ", "\u00a0") for part in today)
     side = "end" if figure else "start"
     return [
         {"id": "header", "component": "Column", "gap": "tight", "align": "stretch",
-         "children": ["place", "now"]},
+         "children": ["where", "now"]},
+        {"id": "where", "component": "Row", "gap": "tight", "children": ["place", "read"]},
         {"id": "place", "component": "Text", "variant": "caption",
-         "text": f"{place['name']} · {forecast['read_at']}"},
+         "text": f"{place['name']} · updated"},
+        {"id": "read", "component": "Time", "style": "relative", "value": forecast["read"]},
         {"id": "now", "component": "Row", "align": "end", "children": [*figure, "now_words"]},
         *([{"id": "now_figure", "component": "Text", "variant": "display",
             "text": f"{forecast['now']}°"}] if figure else []),
         {"id": "now_words", "component": "Column", "weight": 1, "gap": "tight", "align": side,
-         "children": ["now_sky", *(["now_feels"] if said else [])]},
+         "children": ["now_sky", "now_today"]},
         {"id": "now_sky", "component": "Row", "align": "center", "gap": "small", "justify": side,
          "children": ["now_icon", "now_condition"]},
         {"id": "now_icon", "component": "Icon", "name": forecast["now_icon"]},
         {"id": "now_condition", "component": "Text", "variant": "title",
          "text": forecast["now_condition"]},
-        *([{"id": "now_feels", "component": "Text", "variant": "caption",
-            "text": " · ".join(said)}] if said else []),
+        {"id": "now_today", "component": "Text", "variant": "caption", "text": today},
     ]  # fmt: skip
 
 
