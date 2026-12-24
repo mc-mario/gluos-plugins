@@ -11,10 +11,11 @@ one that is not completed the two writing actions, ``plan`` and ``record``, each
 sign and Floppy's own words for what pressing it does. Nothing is offered while Floppy has no
 address and token.
 
-**The card** (view ``card``, the ``block`` trigger): the poster, the title, ``kind · year``, the
-line of what Floppy holds and one press, *Mark watched* or, once it is completed, *Change rating*
-beside *Open in Floppy*, drawn from ``schemas/catalog.json`` alone as
-``docs/mockups/plugin-at-and-block.html`` draws it. Every placed card is drawn again after this
+**The card** (view ``card``, the ``block`` trigger), placed from the menu or left in the note a
+``record`` or ``plan`` was about (their answer's ``card``, FST.11; also when Floppy already held the
+title): the poster, the title, ``kind · year``, the line of what Floppy holds and one press, *Mark
+watched* or, once it is completed, *Change rating* beside *Open in Floppy*, drawn from
+``schemas/catalog.json`` alone as ``docs/mockups/plugin-at-and-block.html`` draws it. Every placed card is drawn again after this
 plugin's own ``record`` and ``plan``, after one of a card's buttons and every six hours, so a
 change made inside Floppy itself reaches the note.
 
@@ -155,6 +156,9 @@ def called(ctx, tool, payload):
         answer["not_done"] = [k for k in ("kind", "title", "year") if k in payload]
     if tool not in READS and len(matches) == 1 and _plain(title) != _plain(payload["title"]):
         answer["done"] += f", from {payload['title']}"
+    if tool not in READS and len(matches) == 1:
+        params = _card_params(payload["kind"], matches[0])
+        answer["card"] = {"view": VIEW, "label": params["title"][:200], "params": params}
     if answer.get("planned") or answer.get("recorded"):
         _redraw(ctx, floppy)  # what the owner has placed in a note now says what Floppy holds
     return answer
