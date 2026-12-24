@@ -1,4 +1,5 @@
-"""Today's forecast for one place on the glance, from Open-Meteo (free, no key). No model calls.
+"""Today's forecast and the next days for one place on the glance, from Open-Meteo (free, no
+key). No model calls.
 
 The reference deterministic plugin: read and check the config, do the outbound I/O with a timeout,
 check every field of the untrusted answer, and publish only once all of that worked. Any failure
@@ -20,13 +21,21 @@ TIMEOUT_SECONDS = 5
 USER_AGENT = "GlueOS-weather-daily/0.1.0"
 STEP = "Open-Meteo forecast request (GET /v1/forecast)"
 MAX_ERROR_BODY = 4096
-MAX_BODY = 64 * 1024  # today's four fields are well under 1 KB
+MAX_BODY = 64 * 1024  # today's and the next three days' figures are well under 8 KB
 SURFACE_ID = "plugin:weather-daily:today"
+FORECAST_DAYS = 4  # today and the next three
+RAIN_WORTH_SAYING = 20  # percent; a day under it shows no chance of rain
 FIELDS = (
     "weather_code",
     "temperature_2m_max",
     "temperature_2m_min",
     "precipitation_probability_max",
+    "wind_speed_10m_max",
+)
+CURRENT_FIELDS = (
+    "apparent_temperature",
+    "relative_humidity_2m",
+    "wind_speed_10m",
 )
 
 # WMO weather interpretation codes, as Open-Meteo documents them. Only this table reaches the card.
@@ -110,11 +119,13 @@ def fetch(place):
         "latitude": place["latitude"],
         "longitude": place["longitude"],
         "daily": ",".join(FIELDS),
+        "current": ",".join(CURRENT_FIELDS),
         "timezone": "auto",  # "today" and the card's expiry follow the place's own clock
-        "forecast_days": 1,
+        "forecast_days": FORECAST_DAYS,
     }
     if place["units"] == "imperial":
         query["temperature_unit"] = "fahrenheit"
+        query["wind_speed_unit"] = "mph"
     request = urllib.request.Request(
         f"{API}?{urllib.parse.urlencode(query)}",
         headers={"Accept": "application/json", "User-Agent": USER_AGENT},
@@ -155,7 +166,8 @@ def refusal(error):
 
 
 def parse(data, now):
-    """Today's checked values and when they go stale; raises on any missing or odd field."""
+    """Today's checked values, when they go stale and the next days; raises on any missing or odd
+    field of today's."""
     daily = data.get("daily")
     if not isinstance(daily, dict):
         raise ValueError("forecast answer has no daily section")
@@ -181,6 +193,11 @@ def parse(data, now):
     if isinstance(code, bool) or not isinstance(code, int):
         raise ValueError("forecast weather_code is not a whole number")
     rain = first("precipitation_probability_max")  # may be null where there is no estimate
+    # extras: absent is fine, odd is dropped
+    current = data.get("current") if isinstance(data.get("current"), dict) else {}
+    feels = current.get("apparent_temperature")
+    wind = current.get("wind_speed_10m")
+    humidity = current.get("relative_humidity_2m")
     return {
         "date": day.isoformat(),
         "expires_at": ends.isoformat(timespec="milliseconds").replace("+00:00", "Z"),
@@ -189,6 +206,10 @@ def parse(data, now):
         "high": round(_number(first("temperature_2m_max"), 150, "forecast high")),
         "low": round(_number(first("temperature_2m_min"), 150, "forecast low")),
         "rain": None if rain is None else round(_number(rain, 100, "forecast rain chance")),
+        "feels": round(feels) if _in_range(feels, 150) else None,
+        "wind": round(wind) if _in_range(wind, 500) else None,
+        "humidity": round(humidity) if _in_range(humidity, 100) else None,
+        "days": days_ahead(daily, day),
     }
 
 
@@ -211,17 +232,76 @@ def icon_for(code):
     return "cloud-sun"
 
 
+def days_ahead(daily, today):
+    """The days after today that the answer holds (at most :data:`FORECAST_DAYS` - 1), each with
+    its weekday, figures and condition; a day whose fields are missing or odd is left out, since
+    only today's forecast is required to draw the card."""
+    times = daily.get("time")
+    if not isinstance(times, list):
+        return []
+    days = []
+    for index in range(1, min(len(times), FORECAST_DAYS)):
+        try:
+            day = date.fromisoformat(times[index])
+        except (TypeError, ValueError):
+            continue
+        if day <= today:
+            continue
+        code, high, low = (_ith(daily, key, index) for key in (
+            "weather_code", "temperature_2m_max", "temperature_2m_min"))  # fmt: skip
+        if isinstance(code, bool) or not isinstance(code, int):
+            continue
+        if not (_in_range(high, 150) and _in_range(low, 150)):
+            continue
+        rain = _ith(daily, "precipitation_probability_max", index)
+        wind = _ith(daily, "wind_speed_10m_max", index)
+        days.append({
+            "weekday": day.strftime("%a"),
+            "condition": CONDITIONS.get(code, "Forecast"),
+            "icon": icon_for(code),
+            "high": round(high),
+            "low": round(low),
+            "rain": round(max(min(rain, 100), 0)) if _in_range(rain, 100) else None,
+            "wind": round(wind) if _in_range(wind, 500) else None,
+        })  # fmt: skip
+    return days
+
+
+def _ith(daily, key, index):
+    """The ``index``-th value of a daily series, ``None`` when it is not there."""
+    values = daily.get(key)
+    return values[index] if isinstance(values, list) and len(values) > index else None
+
+
+def _in_range(value, limit):
+    """True for a finite number within ``-limit..limit``, never a bool."""
+    return (
+        not isinstance(value, bool)
+        and isinstance(value, int | float)
+        and math.isfinite(value)
+        and abs(value) <= limit
+    )
+
+
 def card(place, forecast):
+    """The reading as a Stat, all that an orb or a pill has room for, and under it a row per day."""
     unit = "°F" if place["units"] == "imperial" else "°C"
-    caption = f"{forecast['condition']} · High {forecast['high']}{unit}, low {forecast['low']}{unit}."
+    speed = "mph" if place["units"] == "imperial" else "km/h"
+    right_now = []
+    if forecast["feels"] is not None:
+        right_now.append(f"feels like {forecast['feels']}{unit}")
+    if forecast["wind"] is not None:
+        right_now.append(f"wind {forecast['wind']} {speed}")
+    caption = forecast["condition"]
+    if right_now:
+        caption += f" · {', '.join(right_now)} now"
+    compact = f"{forecast['low']}{unit}"
     if forecast["rain"] is not None:
-        rain = max(forecast["rain"], 0)
-        caption += f" {rain}% chance of rain."
-        compact = f"{forecast['low']}° · {rain}%"
-    else:
-        compact = f"{forecast['low']}{unit}"
+        compact = f"{forecast['low']}° · {max(forecast['rain'], 0)}%"
+    days = [{**forecast, "weekday": "Today"}, *forecast["days"]]
+    rows = [day_row(f"day{index}", day) for index, day in enumerate(days)]
     return [
-        {"id": "root", "component": "Column", "children": ["weather"]},
+        {"id": "root", "component": "Column", "children": ["weather", "rule", "days"]},
         {
             "id": "weather",
             "component": "Stat",
@@ -232,7 +312,52 @@ def card(place, forecast):
             "caption": caption,
             "refresh": {"event": {"name": "weather-daily.refresh"}},
         },
+        {"id": "rule", "component": "Divider"},
+        {
+            "id": "days",
+            "component": "Column",
+            "gap": "medium",
+            "align": "stretch",
+            "children": [row[0]["id"] for row in rows],
+        },
+        *(component for row in rows for component in row),
     ]
+
+
+def day_row(row, day):
+    """One day's line, its Row first. Every row gives its cells the same weights, so they line up;
+    the chance of rain stands beside the icon, or under it where the card is narrow."""
+    rainy = day["rain"] is not None and day["rain"] >= RAIN_WORTH_SAYING
+    cells = [
+        {"id": f"{row}_name", "component": "Text", "text": day["weekday"], "weight": 4},
+        {
+            "id": f"{row}_sky",
+            "component": "Row",
+            "weight": 3,
+            "justify": "start",
+            "children": [f"{row}_icon", *([f"{row}_rain"] if rainy else [])],
+        },
+        {"id": f"{row}_low", "component": "Row", "weight": 2, "justify": "end",
+         "children": [f"{row}_low_text"]},
+        {"id": f"{row}_high", "component": "Row", "weight": 2, "justify": "end",
+         "children": [f"{row}_high_text"]},
+    ]  # fmt: skip
+    return [
+        {
+            "id": row,
+            "component": "Row",
+            "align": "center",
+            "gap": "tight",
+            "children": [cell["id"] for cell in cells],
+            "@accessibility": {"label": f"{day['weekday']}: {day['condition']}"},
+        },
+        *cells,
+        {"id": f"{row}_icon", "component": "Icon", "name": day["icon"]},
+        *([{"id": f"{row}_rain", "component": "Text", "variant": "caption",
+            "text": f"{day['rain']}%"}] if rainy else []),
+        {"id": f"{row}_low_text", "component": "Text", "tone": "muted", "text": f"{day['low']}°"},
+        {"id": f"{row}_high_text", "component": "Text", "text": f"{day['high']}°"},
+    ]  # fmt: skip
 
 
 def _number(value, limit, what):
