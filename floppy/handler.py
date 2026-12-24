@@ -6,8 +6,9 @@ the owner writes, and a film's card live in a note (PLG.61). No model calls.
 **While the owner types** (``mentions``): one round of searches, one of states, in parallel, so the
 menu waits on two round trips at most and nothing is written. Up to three titles, each with what
 Floppy holds (``Film · 2024 · Watched 3 Mar 2024 · 9 / 10``), the card to place, and on the first
-one that is not completed the two writing actions, ``plan`` and ``record``. Nothing is offered
-while Floppy has no address and token.
+one that is not completed the two writing actions, ``plan`` and ``record``, each with its own
+sign and Floppy's own words for what pressing it does. Nothing is offered while Floppy has no
+address and token.
 
 **The card** (view ``card``, the ``block`` trigger): the poster, the title, ``kind · year``, the
 line of what Floppy holds and one press, *Mark watched* or, once it is completed, *Change rating*
@@ -252,12 +253,15 @@ def _state_words(kind, held, zone, bold=False):
 
 
 def _offered(kind, held, params):
-    """What the owner may do from the menu with the first title that is not completed."""
+    """What the owner may do from the menu with the first title that is not completed, each with
+    its own sign and Floppy's own words for it ({entry} is where the title goes)."""
     doing = "play" if kind == "game" else "watch"
     offered = []
     if held["status"] == "none":
-        offered.append({"action": "plan", "label": f"Plan to {doing}", "input": params})
+        offered.append({"action": "plan", "label": f"Plan to {doing}", "icon": "bookmark",
+                        "says": "and put {entry} on your list", "input": params})  # fmt: skip
     offered.append({"action": "record", "label": f"Mark {_finished(kind)}", "detail": "Today",
+                    "icon": "check-circle", "says": f"and mark {{entry}} {_finished(kind)}",
                     "input": params})  # fmt: skip
     return offered
 
