@@ -335,22 +335,9 @@ def _in_range(value, limit):
 
 
 def card(place, forecast):
-    """The orb's and the pill's reading as a Stat only they draw, and the card: the place with its
-    refresh, the weather now, the next hours and a row per day."""
-    unit = "°F" if place["units"] == "imperial" else "°C"
+    """The orb's and the pill's reading as a Stat only they draw, whose refresh is the card's too,
+    and the card: the place, the weather now, the next hours and a table with a row per day."""
     speed = "mph" if place["units"] == "imperial" else "km/h"
-    right_now = []
-    if forecast["feels"] is not None:
-        right_now.append(f"feels like {forecast['feels']}{unit}")
-    if forecast["wind"] is not None:
-        right_now.append(f"wind {forecast['wind']} {speed}")
-    caption = forecast["condition"]
-    if right_now:
-        caption += f" · {', '.join(right_now)} now"
-    compact = f"{forecast['low']}{unit}"
-    if forecast["rain"] is not None:
-        compact = f"{forecast['low']}° · {max(forecast['rain'], 0)}%"
-    refresh = {"event": {"name": "weather-daily.refresh"}}
     hours = [hour_column(f"hour{index}", hour) for index, hour in enumerate(forecast["hours"])]
     days = [{**forecast, "weekday": "Today"}, *forecast["days"]]
     least = min(day["low"] for day in days)
@@ -365,18 +352,8 @@ def card(place, forecast):
             "align": "stretch",
             "children": ["weather", "header", *strip, "days_rule", "days"],
         },
-        {
-            "id": "weather",
-            "component": "Stat",
-            "compact": "only",
-            "icon": forecast["icon"],
-            "label": f"Weather in {place['name']}",
-            "value": f"{forecast['high']}{unit}",
-            "compactCaption": compact,
-            "caption": caption,
-            "refresh": refresh,
-        },
-        *now_header(place, forecast, speed, refresh),
+        reading(place, forecast, speed),
+        *now_header(place, forecast, speed),
         *([
             {"id": "hours_rule", "component": "Divider"},
             {
@@ -394,17 +371,48 @@ def card(place, forecast):
         {
             "id": "days",
             "component": "Column",
+            "layout": "table",
             "gap": "medium",
-            "align": "stretch",
             "children": [row[0]["id"] for row in rows],
         },
         *(component for row in rows for component in row),
     ]  # fmt: skip
 
 
-def now_header(place, forecast, speed, refresh):
-    """The place and when it was read, with the refresh at the end of its line; under it the
-    temperature now, large, and beside it the condition over how it feels and the wind."""
+def reading(place, forecast, speed):
+    """The Stat of the orb and the pill: the temperature now, as the card's header, then the day's
+    low to high and chance of rain. With no temperature now, the low to high is the value: a high
+    in its place would read as now."""
+    unit = "°F" if place["units"] == "imperial" else "°C"
+    reach = f"{forecast['low']}° to {forecast['high']}°"
+    rain = None if forecast["rain"] is None else f"{max(forecast['rain'], 0)}%"
+    right_now, said = [forecast["now_condition"]], [reach, *([rain] if rain else [])]
+    if forecast["now"] is None:
+        value = said.pop(0)
+    else:
+        value = f"{forecast['now']}°"
+        right_now[0] += f" at {forecast['read_at']}"
+    if forecast["feels"] is not None:
+        right_now.append(f"feels like {forecast['feels']}{unit}")
+    if forecast["wind"] is not None:
+        right_now.append(f"wind {forecast['wind']} {speed}")
+    today = f"Today {reach}" + (f", {rain} chance of rain" if rain else "")
+    return {
+        "id": "weather",
+        "component": "Stat",
+        "compact": "only",
+        "icon": forecast["now_icon"],
+        "label": f"Weather in {place['name']}",
+        "value": value,
+        **({"compactCaption": " · ".join(said)} if said else {}),
+        "caption": f"{today}. {', '.join(right_now)}.",
+        "refresh": {"event": {"name": "weather-daily.refresh"}},
+    }
+
+
+def now_header(place, forecast, speed):
+    """The place and when it was read; under it the temperature now, large, and beside it the
+    condition over how it feels and the wind."""
     figure = [] if forecast["now"] is None else ["now_figure"]
     said = []
     if forecast["feels"] is not None:
@@ -415,13 +423,8 @@ def now_header(place, forecast, speed, refresh):
     return [
         {"id": "header", "component": "Column", "gap": "tight", "align": "stretch",
          "children": ["place", "now"]},
-        {"id": "place", "component": "Row", "align": "center",
-         "children": ["place_name", "refresh"]},
-        {"id": "place_name", "component": "Text", "variant": "caption", "weight": 1,
+        {"id": "place", "component": "Text", "variant": "caption",
          "text": f"{place['name']} · {forecast['read_at']}"},
-        {"id": "refresh", "component": "Button", "variant": "borderless",
-         "child": "refresh_word", "action": refresh},
-        {"id": "refresh_word", "component": "Text", "variant": "caption", "text": "Refresh"},
         {"id": "now", "component": "Row", "align": "end", "children": [*figure, "now_words"]},
         *([{"id": "now_figure", "component": "Text", "variant": "display",
             "text": f"{forecast['now']}°"}] if figure else []),
@@ -462,30 +465,29 @@ def hour_column(column, hour):
 
 def day_row(row, day, least, most):
     """One day's line, its Row first: its low to high on the scale ``least`` to ``most`` that every
-    day shares, today's marked at the temperature now. Every row gives its cells the same weights,
-    so they line up."""
+    day shares, today's marked at the temperature now. The Range alone has a weight, so its track
+    takes the room the other columns of the table leave."""
     rainy = worth_saying(day["rain"])
     reach = f"{day['low']}° to {day['high']}°"
-    bar = {"id": f"{row}_range", "component": "Range", "weight": 3, "low": day["low"],
+    bar = {"id": f"{row}_range", "component": "Range", "weight": 1, "low": day["low"],
            "high": day["high"], "min": least, "max": most}  # fmt: skip
     if day.get("now") is not None:
         bar["mark"] = min(max(day["now"], least), most)  # one off the scale stands at its end
         reach += f", now {day['now']}°"
     bar["@accessibility"] = {"label": reach}
     cells = [
-        {"id": f"{row}_name", "component": "Text", "text": day["weekday"], "weight": 3},
+        {"id": f"{row}_name", "component": "Text", "text": day["weekday"]},
         {
             "id": f"{row}_sky",
             "component": "Row",
-            "weight": 4,
             "justify": "start",
-            "gap": "small",
+            "gap": "tight",
             "children": [f"{row}_icon", *([f"{row}_rain"] if rainy else [])],
         },
-        {"id": f"{row}_low", "component": "Row", "weight": 2, "justify": "end",
+        {"id": f"{row}_low", "component": "Row", "justify": "end",
          "children": [f"{row}_low_text"]},
         bar,
-        {"id": f"{row}_high", "component": "Row", "weight": 2, "justify": "end",
+        {"id": f"{row}_high", "component": "Row", "justify": "end",
          "children": [f"{row}_high_text"]},
     ]  # fmt: skip
     return [
