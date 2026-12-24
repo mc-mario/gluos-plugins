@@ -388,9 +388,10 @@ def _card(params, held, zone, block_id, asking, base):
     sign = {"completed": "check", "planned": "bookmark"}.get(held["status"], "film")
     about = [KINDS[kind], *([str(params["year"])] if "year" in params else [])]
     below = _ratings(press) if asking else _buttons(kind, done, press, base)
+    # the catalog's small picture is a 48 square, so a 2:3 poster cropped to fill it is a smear
     poster = [] if "image" not in params else [
         {"id": "poster", "component": "Image", "url": params["image"], "variant": "smallFeature",
-         "description": params["title"]},
+         "fit": "contain", "description": params["title"]},
     ]  # fmt: skip
     return [
         {"id": "root", "component": "Row", "children": [c["id"] for c in poster] + ["info"],
