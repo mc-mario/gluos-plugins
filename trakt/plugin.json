@@ -1,0 +1,168 @@
+{
+  "id": "trakt",
+  "name": "Trakt",
+  "version": "0.1.0",
+  "description": "Lets the assistant look a film or a series up in your Trakt history, list what you watched lately, mark one as watched, with a rating and a date, and put one on your watchlist. A title Trakt cannot match is reported with the closest ones it has, never guessed. Typing @ in a note or in the bar offers Trakt's titles, each with what your history says of it, and puts its card in the note, kept live. Setup is in README.md in this plugin's folder. Gluos uses Trakt but is not endorsed or certified by Trakt.",
+  "icon": "film",
+  "category": "apps",
+  "mode": "deterministic",
+  "triggers": [
+    {
+      "type": "tool",
+      "name": "record",
+      "description": "Mark a film or a series as watched in the owner's Trakt (trakt.tv; it has no games). Trakt is a record of its own: when another film log is offered too, such as Floppy, call each one once. Acts only when exactly one Trakt title equals the one given; a year can narrow it. When no title equals it, nothing is recorded and candidates lists the closest (title, year, kind). If you know which one is meant (Dune 3 is Dune: Part Three), call again with the same title and that candidate as catalog_title; else leave it, say so and do not ask. A film already watched is not recorded twice: only a date it was not watched on is a rewatch. A series is marked by its aired episodes not watched yet. Trakt keeps one rating per title: one it has stays, unless replace_rating. Returns {done, recorded}, and candidates: done says in plain words what happened.",
+      "doing": "Marking it as watched in Trakt",
+      "did": "Marked it as watched in Trakt",
+      "input_schema": {
+        "type": "object",
+        "required": ["kind", "title"],
+        "additionalProperties": false,
+        "properties": {
+          "kind": { "type": "string", "enum": ["film", "series"] },
+          "title": { "type": "string", "minLength": 1, "maxLength": 200, "description": "The title as the owner wrote it" },
+          "catalog_title": { "type": "string", "minLength": 1, "maxLength": 200, "description": "Trakt's own name for it, copied exactly from candidates or from what an earlier call said; title stays as the owner wrote it. When candidates does not have it and you know for certain the name it goes by in the catalog, give that. Leave it out in the first call" },
+          "year": { "type": "integer", "minimum": 1870, "maximum": 2100, "description": "Release year, when the owner gave it or as listed beside the candidate you name" },
+          "rating": { "type": "number", "minimum": 0, "maximum": 10, "description": "The owner's rating on a 0 to 10 scale (5 out of 5 is 10, 4.5 out of 5 is 9). Never round it: Trakt holds whole numbers from 1 to 10, and done says when one was left out" },
+          "replace_rating": { "type": "boolean", "description": "True only when the owner corrects or changes a rating they gave before" },
+          "date": { "type": "string", "format": "date", "pattern": "^\\d{4}-\\d{2}-\\d{2}$", "description": "The day it was watched, YYYY-MM-DD. Left out, Trakt holds it as watched today" }
+        }
+      }
+    },
+    {
+      "type": "tool",
+      "name": "plan",
+      "description": "Put a film or a series on the owner's Trakt watchlist (trakt.tv; it has no games). For when the owner says they want to watch something, not that they did: that is record. Trakt is a list of its own: when another film log is offered too, such as Floppy, call each one once. Adds only when exactly one Trakt title equals the one given; a year can narrow it. When no title equals it, nothing is added and candidates lists the closest (title, year, kind). If you know which one is meant (Dune 3 is Dune: Part Three), call again with the same title and that candidate as catalog_title; else leave it, say so and do not ask. A title Trakt already holds as planned, in progress or watched is not added again. Returns {done, planned}, and candidates when no title equals it: done says in plain words what happened.",
+      "doing": "Putting it on your Trakt list",
+      "did": "Put it on your Trakt list",
+      "input_schema": {
+        "type": "object",
+        "required": ["kind", "title"],
+        "additionalProperties": false,
+        "properties": {
+          "kind": { "type": "string", "enum": ["film", "series"] },
+          "title": { "type": "string", "minLength": 1, "maxLength": 200, "description": "The title as the owner wrote it" },
+          "catalog_title": { "type": "string", "minLength": 1, "maxLength": 200, "description": "Trakt's own name for it, copied exactly from candidates or from what an earlier call said; title stays as the owner wrote it. When candidates does not have it and you know for certain the name it goes by in the catalog, give that. Leave it out in the first call" },
+          "year": { "type": "integer", "minimum": 1870, "maximum": 2100, "description": "Release year, when the owner gave it or as listed beside the candidate you name" }
+        }
+      }
+    },
+    {
+      "type": "tool",
+      "name": "lookup",
+      "read_only": true,
+      "description": "Ask the owner's Trakt (trakt.tv) whether they have watched a film or a series, when, and how they rated it. Changes nothing, and says nothing of another film log they may keep. Answers only when exactly one Trakt title equals the one given; a year can narrow it. When no title equals it, nothing is looked up and candidates lists the closest (title, year, kind). If you know which one is meant (Dune 3 is Dune: Part Three), call again with the same title and that candidate as catalog_title; else leave it, say so and do not ask. Returns {done, found, in_history} and title, year, status (completed, in progress, planned or none), rating (1 to 10), finished (YYYY-MM-DD, the last time), times a film was watched and episodes of a series (4 of 10 episodes); what Trakt does not hold is left out.",
+      "doing": "Looking it up in Trakt",
+      "did": "Looked it up in Trakt",
+      "input_schema": {
+        "type": "object",
+        "required": ["kind", "title"],
+        "additionalProperties": false,
+        "properties": {
+          "kind": { "type": "string", "enum": ["film", "series"] },
+          "title": { "type": "string", "minLength": 1, "maxLength": 200, "description": "The title as the owner wrote it" },
+          "catalog_title": { "type": "string", "minLength": 1, "maxLength": 200, "description": "Trakt's own name for it, copied exactly from candidates or from what an earlier call said; title stays as the owner wrote it. When candidates does not have it and you know for certain the name it goes by in the catalog, give that. Leave it out in the first call" },
+          "year": { "type": "integer", "minimum": 1870, "maximum": 2100, "description": "Release year, when the owner gave it or as listed beside the candidate you name" }
+        }
+      }
+    },
+    {
+      "type": "tool",
+      "name": "unrecord",
+      "undo_only": true,
+      "description": "Take a record back on what it changed in Trakt. Core alone calls it, for Undo on the note's line, with the arguments record returned under undo; never call it yourself. Returns {done}.",
+      "input_schema": {
+        "type": "object",
+        "required": ["kind", "id", "title"],
+        "additionalProperties": false,
+        "properties": {
+          "kind": { "type": "string", "enum": ["film", "series"] },
+          "id": { "type": "integer", "minimum": 1, "description": "Trakt's own id for the title" },
+          "title": { "type": "string", "minLength": 1, "maxLength": 220, "description": "Trakt's own name for it, for the words that say it was taken back" },
+          "entries": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 1000,
+            "items": { "type": "integer" },
+            "description": "The history entries record added, to take out"
+          },
+          "rating": { "type": ["integer", "null"], "minimum": 1, "maximum": 10, "description": "The rating the title had before, to put back; null when it had none" },
+          "listed": { "type": "boolean", "description": "It was on the watchlist before, so it goes back" }
+        }
+      }
+    },
+    {
+      "type": "tool",
+      "name": "recent",
+      "read_only": true,
+      "description": "List what the owner watched lately in Trakt (trakt.tv), films and series, newest first; a series counts once, by the last episode watched, so it may not be finished. Changes nothing. Returns {done, items}: each item has kind and title, with year, date (YYYY-MM-DD, when it was watched), episode (S2 E4, of a series) and rating (1 to 10) when Trakt holds them.",
+      "doing": "Reading what you watched in Trakt",
+      "did": "Read what you watched in Trakt",
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "kind": { "type": "string", "enum": ["film", "series"], "description": "Only this kind; both when left out" },
+          "limit": { "type": "integer", "minimum": 1, "maximum": 30, "default": 10, "description": "How many titles at most" },
+          "since": { "type": "string", "format": "date", "pattern": "^\\d{4}-\\d{2}-\\d{2}$", "description": "Only what was watched on or after this day, YYYY-MM-DD" }
+        }
+      }
+    },
+    { "type": "mentions", "min_chars": 3 },
+    { "type": "action", "id": "plan", "on": "writing", "label": "Plan to watch" },
+    { "type": "action", "id": "record", "on": "writing", "label": "Mark watched" },
+    { "type": "action", "id": "mark-done", "command": false },
+    { "type": "action", "id": "change-rating", "command": false },
+    { "type": "action", "id": "rate", "command": false },
+    { "type": "block" },
+    { "type": "cron", "expr": "30 */6 * * *" }
+  ],
+  "views": [
+    {
+      "id": "card",
+      "title": "Film card",
+      "params_schema": {
+        "type": "object",
+        "required": ["kind", "id", "slug", "title"],
+        "additionalProperties": false,
+        "properties": {
+          "kind": { "type": "string", "enum": ["film", "series"] },
+          "id": { "type": "integer", "minimum": 1 },
+          "slug": { "type": "string", "minLength": 1, "maxLength": 200 },
+          "title": { "type": "string", "minLength": 1, "maxLength": 200 },
+          "year": { "type": "integer", "minimum": 1870, "maximum": 2100 }
+        }
+      }
+    }
+  ],
+  "capabilities": ["external:trakt_record", "surfaces:object.block", "files:write", "records:read", "records:write"],
+  "collections": {
+    "posters": {
+      "type": "object",
+      "required": ["name", "path"],
+      "additionalProperties": false,
+      "properties": { "name": {"type": "string"}, "path": {"type": "string"} }
+    }
+  },
+  "config_schema": {
+    "type": "object",
+    "required": ["client_id"],
+    "additionalProperties": false,
+    "properties": {
+      "client_id": {
+        "title": "Client ID (app.trakt.tv: Settings, Apps)",
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 200,
+        "writeOnly": true
+      }
+    }
+  },
+  "oauth": {
+    "authorize_url": "https://auth.trakt.tv/oauth/authorize",
+    "token_url": "https://auth.trakt.tv/oauth/token",
+    "token_format": "json",
+    "scopes": [],
+    "client_id_key": "client_id"
+  },
+  "entry": { "handler": "handler.py" }
+}
