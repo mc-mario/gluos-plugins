@@ -387,9 +387,11 @@ def reading(place, forecast, speed):
     unit = "°F" if place["units"] == "imperial" else "°C"
     reach = f"{forecast['low']}° to {forecast['high']}°"
     rain = None if forecast["rain"] is None else f"{max(forecast['rain'], 0)}%"
-    right_now, said = [forecast["now_condition"]], [reach, *([rain] if rain else [])]
+    short = f"{forecast['low']}–{forecast['high']}°"  # a pill on a phone has room for little more
+    right_now, said = [forecast["now_condition"]], [short, *([rain] if rain else [])]
     if forecast["now"] is None:
-        value = said.pop(0)
+        said.pop(0)
+        value = reach
     else:
         value = f"{forecast['now']}°"
         right_now[0] += f" at {forecast['read_at']}"
