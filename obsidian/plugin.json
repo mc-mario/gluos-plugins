@@ -1,7 +1,7 @@
 {
   "id": "obsidian",
   "name": "Obsidian",
-  "version": "0.3.2",
+  "version": "0.4.0",
   "description": "Lets the assistant find, read, write and add to notes in an Obsidian vault that Gluos keeps on this server, through Obsidian itself. It never touches anything outside that vault.",
   "category": "apps",
   "mode": "deterministic",
@@ -19,6 +19,21 @@
         "properties": {
           "path": { "type": "string", "minLength": 1, "maxLength": 300, "description": "Where in the vault, such as Films/Blabla.md" },
           "text": { "type": "string", "minLength": 1, "maxLength": 20000, "description": "Markdown to write or add" }
+        }
+      }
+    },
+    {
+      "type": "tool",
+      "name": "take_back_note",
+      "undo_only": true,
+      "description": "Take a write_note back. Core alone calls it, for Undo on the note's line, with the arguments write_note returned under undo; never call it yourself. Without added, the note it wrote goes out of the vault; with it, exactly that part is removed from the note's end. Returns {done}.",
+      "input_schema": {
+        "type": "object",
+        "required": ["path"],
+        "additionalProperties": false,
+        "properties": {
+          "path": { "type": "string", "minLength": 1, "maxLength": 300, "description": "The note in the vault, as write_note reported it" },
+          "added": { "type": "string", "minLength": 1, "maxLength": 20000, "description": "The Markdown write_note added to a note that was already there; left out when it created the note" }
         }
       }
     },
