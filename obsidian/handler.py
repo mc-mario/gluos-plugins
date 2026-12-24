@@ -1,6 +1,7 @@
 """Three assistant tools on the Obsidian vault this connector keeps: ``write_note`` writes a note
 or adds to its end, ``search`` finds notes by the words of their name and text, ``read`` returns a
-note's text. No model calls.
+note's text; and ``take_back_note``, the way back from ``write_note``, which core alone calls
+(``undo_only``) for Undo on the note's line (PLG.64). No model calls.
 
 Every note is written, found and read by Obsidian itself through its own command line
 (``obsidian-cli``, the binary Obsidian registers as ``obsidian``): ``append`` when the note exists,
@@ -22,6 +23,14 @@ no command that makes a vault: a vault is a folder its configuration names. So a
 folder and writes ``obsidian.json`` with that vault, the command line turned on and updates off (the
 installed Obsidian is the one that runs). Obsidian is looked for in ``GLUEOS_OBSIDIAN_DIR`` (default
 ``/opt/obsidian``, the folder that holds ``obsidian`` and ``obsidian-cli``).
+
+``write_note`` says how it is taken back: its answer's ``undo`` names ``take_back_note`` with the
+path Obsidian reported and, when it added to a note that was already there, exactly the text it
+added. Taking it back removes the note it created, or that text from the note's end, writing the
+vault's file itself: Obsidian's command line can neither remove a note nor rewrite one, and the
+running Obsidian reads the change as it reads any made beside it. A gate that no longer allows a
+write, a note that is gone and one that no longer ends with what was added each raise, so the
+owner's line says it was not taken back and keeps its Undo.
 
 A path the model picks must stay inside the vault: relative, no ``..``, no hidden part
 (``.obsidian``), ``.md`` added if missing, and once symlinks are resolved still under the vault.
@@ -66,6 +75,7 @@ from pathlib import Path, PurePosixPath
 from typing import NamedTuple
 
 CLASS = "obsidian_write"
+TAKE_BACK = "take_back_note"  # the way back from write_note, which core calls for Undo (PLG.64)
 CLI_SECONDS = 15  # one command; a healthy Obsidian answers in milliseconds
 START_SECONDS = 30
 STOP_SECONDS = 5
@@ -90,6 +100,8 @@ STALE = ("Vault not found.", "Command line interface is not enabled.")
 class Problem(Exception):
     """The note could not be written; the message is the reason in plain words."""
 
+    for_owner = True  # they are the owner's words: the plugin page and a failed Undo show them
+
 
 class Setup(NamedTuple):
     app: Path
@@ -109,6 +121,8 @@ def handle(ctx, trigger, payload):
         return _search(ctx, payload)
     if trigger["name"] == "read":
         return _read(ctx, payload)
+    if trigger["name"] == TAKE_BACK:
+        return _take_back(ctx, payload)
     return _write_note(ctx, payload)
 
 
@@ -189,11 +203,48 @@ def _write_note(ctx, payload):
     if verdict != "allow":
         why = "is turned off" if verdict == "deny" else "asks first"
         return {"done": f"Didn't write {rel}: Obsidian write {why} in Autonomy", "path": None}
+    added = payload["text"].strip("\n")
     try:
-        verb, path = _write(setup, str(rel), payload["text"].strip("\n"))
+        verb, path = _write(setup, str(rel), added)
     except Problem as exc:
         return {"done": f"Didn't write {rel}: {exc}", "path": None}
-    return {"done": f"{verb} {path} in your Obsidian vault", "path": path}
+    args = {"path": path} if verb == "Wrote" else {"path": path, "added": added}
+    return {"done": f"{verb} {path} in your Obsidian vault", "path": path,
+            "undo": {"tool": TAKE_BACK, "args": args}}  # fmt: skip
+
+
+def _take_back(ctx, payload):
+    """Take ``write_note`` back on the note it names: the note it wrote goes out of the vault, and
+    the part it added to a note that was already there is removed from its end. The file is
+    changed in the vault itself, Obsidian's command line having no way to remove a note or to
+    rewrite one; the running Obsidian reads the change as it reads any other made beside it.
+    Raises when Autonomy does not allow a write, when the note is gone, or when it no longer ends
+    with what was added, so the owner's line says it was not taken back and keeps its Undo."""
+    rel, problem = _relative(payload["path"])
+    if problem:
+        raise Problem(problem)
+    setup = _setup(ctx)
+    note = (setup.vault / rel).resolve()
+    if not note.is_relative_to(setup.vault):
+        raise Problem("it leads outside your Obsidian vault")
+    verdict = ctx.gate(CLASS).verdict
+    if verdict != "allow":
+        why = "is turned off" if verdict == "deny" else "asks first"
+        raise Problem(f"Obsidian write {why} in Autonomy")
+    added = payload.get("added")
+    try:
+        if added is None:
+            note.unlink()
+            return {"done": f"Took {rel} out of your Obsidian vault"}
+        held = note.read_text(encoding="utf-8")
+        if not held.endswith(added):
+            raise Problem(f"{rel} has changed since")
+        note.write_text(held[: len(held) - len(added)].rstrip("\n"), encoding="utf-8")
+    except FileNotFoundError:
+        raise Problem(f"there is no note {rel} in your Obsidian vault") from None
+    except OSError:
+        raise Problem(f"{rel} could not be changed in your Obsidian vault") from None
+    return {"done": f"Took what was added back out of {rel} in your Obsidian vault"}
 
 
 def stop():
