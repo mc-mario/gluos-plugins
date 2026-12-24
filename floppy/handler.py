@@ -1,7 +1,8 @@
 """Floppy in GlueOS: four assistant tools on the owner's Floppy (``lookup`` says whether a title
 is in the history, ``recent`` lists what was finished lately, ``record`` marks one as completed and
-``plan`` puts one on the list of what to watch or play, FOL.6), its titles in the ``@`` menu while
-the owner writes, and a film's card live in a note (PLG.61). No model calls.
+``plan`` puts one on the list of what to watch or play, FOL.6), the way back from ``record``
+(``unrecord``, which core alone calls), its titles in the ``@`` menu while the owner writes, and a
+film's card live in a note (PLG.61). No model calls.
 
 **While the owner types** (``mentions``): one round of searches, one of states, in parallel, so the
 menu waits on two round trips at most and nothing is written. Up to three titles, each with what
@@ -59,9 +60,16 @@ A rating given for a completion that has none is added to it; one it has is repl
 ``plan`` adds nothing for a title Floppy already holds as planned, in progress or completed, and
 ``done`` says what it holds.
 
-Only ``record`` and ``plan`` change anything, so only they ask ``ctx.gate`` for ``floppy_record``,
-before any request; the two reads work whatever that class is set to. A failure only the owner
-can fix (address, token, Floppy down) raises, without the token in its words.
+Only ``record``, ``plan`` and ``unrecord`` change anything, so only they ask ``ctx.gate`` for
+``floppy_record``, before any request; the two reads work whatever that class is set to. A failure
+only the owner can fix (address, token, Floppy down) raises, without the token in its words.
+
+``record`` says how it is taken back (PLG.64): its answer's ``undo`` names ``unrecord`` and the one
+consumption it changed. ``unrecord`` is ``undo_only``, so the assistant is never offered it; core
+calls it for Undo on the note's line. An entry ``record`` added goes
+(``DELETE .../history/<id>/``, ``destroyMediaConsumption``, which answers 204 with no body); one it
+changed is patched back to the ``status``, ``score`` and ``end_date`` it held. A gate that no
+longer allows a write raises, so the line says it was not taken back and keeps its Undo.
 """
 
 import hashlib
@@ -81,6 +89,7 @@ KINDS = {"film": "Film", "series": "Series", "game": "Game"}
 STATUS = {0: "planning", 1: "in progress", 2: "paused", 3: "completed", 4: "dropped"}
 PLANNING, IN_PROGRESS, COMPLETED = 0, 1, 3
 READS = ("lookup", "recent")  # anything else changes Floppy, so it asks the gate first
+UNRECORD = "unrecord"  # the way back from record, which core calls for Undo (PLG.64)
 DID = {"lookup": "found", "plan": "planned", "record": "recorded"}
 RECENT_DEFAULT = 10
 CANDIDATES = 5
@@ -99,6 +108,8 @@ class FloppyError(Exception):
     """Floppy could not be reached or refused the request, or a press did not say what it was
     about; the message is in plain words."""
 
+    for_owner = True  # they are the owner's words: the plugin page and a failed Undo show them
+
 
 def handle(ctx, trigger, payload):
     """Every trigger: an assistant tool, the entries offered while the owner writes, the card of a
@@ -116,7 +127,9 @@ def handle(ctx, trigger, payload):
 
 
 def called(ctx, tool, payload):
-    """One of the four assistant tools."""
+    """One of the four assistant tools, or the way back from ``record`` that core alone calls."""
+    if tool == UNRECORD:
+        return unrecord(ctx, payload)
     if tool not in READS:
         refused = _refused(ctx, tool, payload["title"])
         if refused is not None:
@@ -536,13 +549,18 @@ def record(floppy, payload, media_type, matches):
         body["end_date"] = payload["date"]
     planned = [c for c in consumptions if c.get("status") == PLANNING and _id(c) is not None]
     if planned:  # it was on the list: that same entry is now completed
-        entry = urllib.parse.quote(str(_id(planned[-1])), safe="")
+        held = planned[-1]
+        entry = urllib.parse.quote(str(_id(held)), safe="")
         changes = {k: v for k, v in body.items() if k not in ("source", "media_id")}
         _call(floppy, "PATCH", f"{_title_path(media_type, match)}/history/{entry}/", changes)
+        back = {key: held.get(key) for key in changes}
+        undo = _way_back(payload, match, _id(held), back)
     else:
-        _call(floppy, "POST", f"/api/v1/media/{media_type}/", body)
-    return {"done": f"Marked {_named(match)} as {_finished(payload['kind'])} in Floppy",
-            "recorded": True}  # fmt: skip
+        made = _call(floppy, "POST", f"/api/v1/media/{media_type}/", body)
+        undo = _way_back(payload, match, _id(made) if isinstance(made, dict) else None)
+    answer = {"done": f"Marked {_named(match)} as {_finished(payload['kind'])} in Floppy",
+              "recorded": True}  # fmt: skip
+    return answer if undo is None else {**answer, "undo": undo}
 
 
 def _rate(floppy, payload, media_type, match, same, day):
@@ -556,11 +574,45 @@ def _rate(floppy, payload, media_type, match, same, day):
         _call(floppy, "PATCH", path, {"score": rating})
         said = (f"Added your rating of {rating:g} to {_named(match)}" if held is None
                 else f"Changed your rating of {_named(match)} from {held:g} to {rating:g}")  # fmt: skip
-        return {"done": f"{said} in Floppy", "recorded": True}
+        answer = {"done": f"{said} in Floppy", "recorded": True}
+        undo = _way_back(payload, match, _id(entry), {"score": held})
+        return answer if undo is None else {**answer, "undo": undo}
     dated = f" on {day}" if day is not None else ""
     kept = f" and keeps its rating of {held:g}" if rating not in (None, held) else ""
     already = f"{_named(match)} was already marked as {_finished(payload['kind'])}"
     return {"done": f"{already} in Floppy{dated}{kept}", "recorded": False}
+
+
+def _way_back(payload, match, entry, back=None):
+    """The ``undo`` a ``record`` answer carries (PLG.64): the one entry it changed, and what to
+    put back on it; without ``back``, the entry is the one this call added and goes. ``None`` when
+    Floppy did not say which entry it was, so the note offers no Undo rather than a wrong one."""
+    if entry is None:
+        return None
+    args = {"kind": payload["kind"], "source": match["source"],
+            "media_id": str(match["media_id"]), "title": _named(match), "entry": entry}  # fmt: skip
+    return {"tool": UNRECORD, "args": args if back is None else {**args, "back": back}}
+
+
+def unrecord(ctx, payload):
+    """Take the owner's ``record`` back, on the one entry it changed: put that entry back as it
+    was (``back``), or take it out when ``record`` added it. The title is never looked up again:
+    the entry's own id is what is acted on. Raises when Autonomy does not allow a write to Floppy,
+    so the note says it was not taken back and keeps its Undo."""
+    verdict = ctx.gate(CLASS).verdict
+    if verdict != "allow":
+        why = "is turned off" if verdict == "deny" else "asks first"
+        raise FloppyError(f"Floppy record {why} in Autonomy")
+    floppy = _floppy(ctx)
+    match = {"source": payload["source"], "media_id": payload["media_id"]}
+    entry = urllib.parse.quote(str(payload["entry"]), safe="")
+    path = f"{_title_path(MEDIA[payload['kind']], match)}/history/{entry}/"
+    back = payload.get("back")
+    if back is None:
+        _call(floppy, "DELETE", path)
+        return {"done": f"Took {payload['title']} back out of your Floppy"}
+    _call(floppy, "PATCH", path, back)
+    return {"done": f"Put {payload['title']} back as it was in your Floppy"}
 
 
 def plan(floppy, payload, media_type, matches):
@@ -790,6 +842,8 @@ def _call(floppy, method, path, body=None, timeout=TIMEOUT_SECONDS):
         raise FloppyError(f"Floppy answered {error.code}") from None
     except (urllib.error.URLError, TimeoutError, OSError):
         raise FloppyError("Floppy could not be reached at the address in the settings") from None
+    if not raw.strip():
+        return None  # a delete answers 204 with no body
     try:
         return json.loads(raw)
     except ValueError:

@@ -1,7 +1,7 @@
 {
   "id": "floppy",
   "name": "Floppy",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "description": "Lets the assistant look a film, a series or a game up in your Floppy history, list what you finished lately, mark one as watched or played, with a rating and a date, and put one on your list of what to watch or play. A title Floppy cannot match is reported with the closest ones it has, never guessed. Typing @ in a note or in the bar offers your Floppy titles, each with what Floppy holds of it, and puts its card in the note, kept live.",
   "category": "apps",
   "mode": "deterministic",
@@ -55,6 +55,34 @@
           "title": { "type": "string", "minLength": 1, "maxLength": 200, "description": "The title as the owner wrote it" },
           "catalog_title": { "type": "string", "minLength": 1, "maxLength": 200, "description": "Floppy's own name for it, copied exactly from candidates or from what an earlier call said; title stays as the owner wrote it. When candidates does not have it and you know for certain the name it goes by in the catalog, give that. Leave it out in the first call" },
           "year": { "type": "integer", "minimum": 1870, "maximum": 2100, "description": "Release year, when the owner gave it or as listed beside the candidate you name" }
+        }
+      }
+    },
+    {
+      "type": "tool",
+      "name": "unrecord",
+      "undo_only": true,
+      "description": "Take a record back on the one Floppy entry it changed. Core alone calls it, for Undo on the note's line, with the arguments record returned under undo; never call it yourself. Puts the entry back as it was (back), or takes it out when record added it. Returns {done}.",
+      "input_schema": {
+        "type": "object",
+        "required": ["kind", "source", "media_id", "title", "entry"],
+        "additionalProperties": false,
+        "properties": {
+          "kind": { "type": "string", "enum": ["film", "series", "game"] },
+          "source": { "type": "string", "minLength": 1, "maxLength": 40, "description": "The catalog record came back with" },
+          "media_id": { "type": "string", "minLength": 1, "maxLength": 40, "description": "The catalog's own id for the title" },
+          "title": { "type": "string", "minLength": 1, "maxLength": 200, "description": "Floppy's own name for it, for the words that say it was taken back" },
+          "entry": { "type": "integer", "description": "The consumption record changed or added" },
+          "back": {
+            "type": "object",
+            "additionalProperties": false,
+            "description": "What that entry held before, to put back; left out when record added the entry, which is then taken out",
+            "properties": {
+              "status": { "type": ["integer", "null"] },
+              "score": { "type": ["number", "null"] },
+              "end_date": { "type": ["string", "null"] }
+            }
+          }
         }
       }
     },
