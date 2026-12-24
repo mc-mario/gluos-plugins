@@ -10,6 +10,8 @@
       "type": "tool",
       "name": "save_link",
       "description": "Keep a link in the owner's Karakeep, their bookmarks and read-later list. Use it when the note is a link, or says to keep, save or read later a link it holds. note is only what the owner wrote about the link, in their words; tags only the ones they named. Never invent either. A link already in Karakeep is not saved twice: the note is added to it. Returns {done, saved, id}: done says in plain words what was done.",
+      "doing": "Saving the link in Karakeep",
+      "did": "Saved the link in Karakeep",
       "input_schema": {
         "type": "object",
         "required": ["url"],
@@ -32,6 +34,8 @@
       "name": "search",
       "read_only": true,
       "description": "Find bookmarks in the owner's Karakeep by words of their title, text, description or note. Changes nothing. Returns {done, bookmarks}: each has id, title, url, saved (YYYY-MM-DD), archived and tags, and the owner's note when there is one; at most 20.",
+      "doing": "Searching your Karakeep bookmarks",
+      "did": "Searched your Karakeep bookmarks",
       "input_schema": {
         "type": "object",
         "required": ["query"],
@@ -47,6 +51,8 @@
       "name": "recent",
       "read_only": true,
       "description": "List the bookmarks the owner saved last in Karakeep, newest first. Changes nothing. Returns {done, bookmarks}, each as search gives it.",
+      "doing": "Reading your latest Karakeep bookmarks",
+      "did": "Read your latest Karakeep bookmarks",
       "input_schema": {
         "type": "object",
         "additionalProperties": false,
@@ -61,6 +67,8 @@
       "name": "read",
       "read_only": true,
       "description": "Read the text Karakeep stored of one bookmark (the page it crawled, or the bookmark's own text). Changes nothing. Returns {done, found, id, title, url, text, cut}: text is its first 20000 characters and cut says whether there was more; found is false when there is no such bookmark.",
+      "doing": "Reading a bookmark from Karakeep",
+      "did": "Read a bookmark from Karakeep",
       "input_schema": {
         "type": "object",
         "required": ["id"],
