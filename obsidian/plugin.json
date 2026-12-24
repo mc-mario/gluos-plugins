@@ -10,6 +10,8 @@
       "type": "tool",
       "name": "write_note",
       "description": "Write a Markdown note in the owner's Obsidian vault, or add to the end of it when it already exists. A film, series or game the owner finished gets one note per title, such as Films/<Title>.md, Series/<Title>.md or Games/<Title>.md, holding the owner's own words and rating as they gave them and nothing else: no plot summary, no rating they did not give. Returns {done, path}: done says in plain words what was done.",
+      "doing": "Writing the note in Obsidian",
+      "did": "Wrote the note in Obsidian",
       "input_schema": {
         "type": "object",
         "required": ["path", "text"],
@@ -25,6 +27,8 @@
       "name": "search",
       "read_only": true,
       "description": "Find notes in the owner's Obsidian vault by words of their name or text, such as a title. Changes nothing. Returns {done, notes}: each note found has its path and an excerpt of its matching lines (empty when only its name matched), at most 20.",
+      "doing": "Searching your Obsidian vault",
+      "did": "Searched your Obsidian vault",
       "input_schema": {
         "type": "object",
         "required": ["query"],
@@ -41,6 +45,8 @@
       "name": "read",
       "read_only": true,
       "description": "Read a note of the owner's Obsidian vault. Changes nothing. Returns {done, path, text, cut}: text is the note's Markdown, its first 20000 characters, and cut says whether there was more; path is null when there is no such note.",
+      "doing": "Reading a note from Obsidian",
+      "did": "Read a note from Obsidian",
       "input_schema": {
         "type": "object",
         "required": ["path"],

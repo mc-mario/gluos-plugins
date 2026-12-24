@@ -10,6 +10,8 @@
       "type": "tool",
       "name": "write_note",
       "description": "Write a Markdown note in the owner's notes folder, or add to the end of it when it already exists. Returns {done, path}: done says in plain words what was done.",
+      "doing": "Writing the note in your notes folder",
+      "did": "Wrote the note in your notes folder",
       "input_schema": {
         "type": "object",
         "required": ["path", "text"],
