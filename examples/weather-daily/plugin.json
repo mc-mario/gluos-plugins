@@ -1,8 +1,8 @@
 {
   "id": "weather-daily",
   "name": "Today's weather",
-  "version": "0.1.2",
-  "description": "Shows today's forecast for one place on Home: conditions, high and low, and the chance of rain. Uses the free Open-Meteo forecast service; no account needed.",
+  "version": "0.6.0",
+  "description": "Shows the weather for one place on Home: how it feels now, and today and the next three days with their high, low and chance of rain. Uses the free Open-Meteo forecast service; no account needed.",
   "category": "home",
   "mode": "deterministic",
   "triggers": [
