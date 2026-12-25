@@ -1,7 +1,8 @@
 {
   "id": "daily-prompt",
   "name": "Daily prompt",
-  "version": "0.5.0",
+  "version": "0.5.1",
+  "requires": {"gluos": ">=1.0.0 <2.0.0"},
   "description": "A journal at the top of Home: up to four short prompts a day, in the morning, at midday, in the afternoon and in the evening. Press one and write a line there; every answer goes to one note of that day, tagged journal, with links to what else you wrote. Some prompts come from your own notes, such as one from a year ago, and up to four a day are prepared by the assistant, which reads your recent notes, open to-dos, reminders due and calendar events once a day, before the morning prompt; a setting turns that off. When nothing is worth asking about, it falls back to thoughtful prompts such as writing about something that made you laugh. One you skip or leave goes away and leaves nothing behind. Choose how often it asks in its settings, and each time under Schedule.",
   "category": "home",
   "mode": "hybrid",

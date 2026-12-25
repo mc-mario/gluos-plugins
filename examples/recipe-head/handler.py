@@ -9,8 +9,6 @@ plugin holds is left alone, and logged. No network, no model.
 import logging
 import re
 
-from glueos.domain.surfaces import HeadTaken
-
 ID = "recipe-head"
 SERVES = re.compile(r"\bserves\s+(\d{1,3})\b", re.IGNORECASE)
 TAKES = re.compile(r"\b(\d{1,4})\s*min(?:utes)?\b", re.IGNORECASE)
@@ -30,7 +28,7 @@ def handle(ctx, trigger, payload):
     try:
         ctx.publish_surface("object.head", _card(serves[1], takes[1]), surface_id=head_id,
                             target_object_id=note["id"])  # fmt: skip
-    except HeadTaken as taken:
+    except ctx.HeadTaken as taken:
         log.info("left the head of a note alone: %s", taken)
         return {"done": "Another plugin's card heads this note"}
     return {"done": f"Serves {serves[1]} · {takes[1]} min"}

@@ -51,14 +51,11 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, date, datetime, timedelta
 from datetime import time as clock
 
-from glueos import version
-from glueos.domain.surfaces import HeadTaken
-
 ID = "trakt"
 CLASS = "trakt_record"
 API = "https://api.trakt.tv"
 SITE = "https://app.trakt.tv"
-USER_AGENT = f"Gluos/{version()}"  # never anything of the owner
+USER_AGENT = "Gluos"  # never anything of the owner
 ONE = {"film": "movie", "series": "show"}
 MANY = {"film": "movies", "series": "shows"}
 KINDS = {"film": "Film", "series": "Series"}
@@ -448,7 +445,7 @@ def _draw(ctx, trakt, block, posters, heads=None, asking=False):
     try:
         ctx.publish_surface("object.head", drawn, surface_id=_head_id(object_id),
                             target_object_id=object_id)  # fmt: skip
-    except HeadTaken as taken:  # the first to publish keeps the place
+    except ctx.HeadTaken as taken:  # the first to publish keeps the place
         log.info("left the head of a note alone: %s", taken)
         ctx.delete_record(HEADS, head.id)
         del heads[object_id]

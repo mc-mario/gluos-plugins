@@ -12,7 +12,7 @@ gets the card *Recipe · Serves 4 · 45 min*. It shows:
   says now.
 - **Taken down**: a note that no longer says both loses its card (`remove_surface`).
 - **The first keeps it**: when another plugin's card already heads the note, publishing raises
-  `HeadTaken`; the plugin leaves that card alone and logs it.
+  `ctx.HeadTaken`; the plugin leaves that card alone and logs it.
 
 It reads nothing outside the note and calls no model. Its tests are
 `server/tests/test_recipe_head_plg70.py`.

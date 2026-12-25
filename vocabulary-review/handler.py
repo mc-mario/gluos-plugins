@@ -42,9 +42,6 @@ import re
 import unicodedata
 from datetime import UTC, datetime, timedelta
 
-from glueos.domain.highlights import locate
-from glueos.mcp_tools import ToolError
-
 BATCH = 5  # notes per run, so one model run fits the harness timeout
 SCAN = 40  # objects looked at per run (own cards are handled here and cost no model call)
 KNOWN_MAX = 2000  # words listed for the model so it does not suggest them again
@@ -58,6 +55,7 @@ OPEN = "open-card"
 MAKE = "make-card"
 WORD_MAX = 40
 SENTENCE_MAX = 600
+MARKS = str.maketrans("", "", "*_~`")  # dropped before matching, as the core does
 SENTENCE_END = re.compile(r"(?<=[.!?…])\s+|\n\s*\n|\n(?=\s*[-*>#])")
 TODAY_MAX = 50  # words on the screen (a List's most there)
 SHOW_FIRST = 6  # of which shown before Show more
@@ -115,7 +113,7 @@ def free_stale_claims(ctx):
 def on_pulse(ctx, card_id):
     try:
         return ctx.get_pulse(card_id) is not None
-    except ToolError:  # archived or gone: it no longer counts
+    except ctx.ToolError:  # archived or gone: it no longer counts
         return False
 
 
@@ -277,7 +275,7 @@ def _next_due(ctx, cards):
     for card_id in cards:
         try:
             found = ctx.get_pulse(card_id)
-        except ToolError:  # archived or gone
+        except ctx.ToolError:  # archived or gone
             continue
         if found:
             due = datetime.fromisoformat(found["next_due_at"])
@@ -406,6 +404,44 @@ def _text(note):
         if isinstance(b, dict) and b.get("type") == "markdown" and isinstance(b.get("text"), str)
     ]  # fmt: skip
     return "\n\n".join(texts)
+
+
+def _normal(text):
+    """``text`` (already NFC) without the marks ``* _ ~ ` `` and each run of white space one space,
+    with the index in ``text`` of every character kept."""
+    out, at = [], []
+    for i, ch in enumerate(text):
+        if ch in "*_~`":
+            continue
+        if ch.isspace():
+            if out and out[-1] == " ":
+                continue
+            ch = " "
+        out.append(ch)
+        at.append(i)
+    return "".join(out), at
+
+
+def _words(text):
+    return " ".join(unicodedata.normalize("NFC", text).translate(MARKS).split())
+
+
+def locate(text, quote, prefix="", suffix=""):
+    """Where ``quote`` is in ``text`` now, as ``(start, end)`` in ``text`` after NFC; None: lost.
+    The core's rule for a highlight's words: the quote with its prefix and suffix around it wins
+    (the first such place); else the quote alone when it is there once."""
+    full, at = _normal(unicodedata.normalize("NFC", text))
+    q, p, s = _words(quote), _words(prefix), _words(suffix)
+    if not q:
+        return None
+    places = [i for i in range(len(full)) if full.startswith(q, i)]
+    for i in places:
+        before, after = full[:i].rstrip(), full[i + len(q) :].lstrip()
+        if before.endswith(p) and after.startswith(s):
+            return at[i], at[i + len(q) - 1] + 1
+    if len(places) == 1:
+        return at[places[0]], at[places[0] + len(q) - 1] + 1
+    return None
 
 
 def _sentence(text, found):
