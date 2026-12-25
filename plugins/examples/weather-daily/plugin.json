@@ -1,7 +1,8 @@
 {
   "id": "weather-daily",
   "name": "Today's weather",
-  "version": "0.10.0",
+  "version": "0.10.1",
+  "requires": {"gluos": ">=1.0.0 <2.0.0"},
   "description": "Shows the weather for one place on Home: now, the next 12 hours, and today and the next three days with their low, high and chance of rain. Uses the free Open-Meteo forecast service; no account needed.",
   "category": "home",
   "mode": "deterministic",

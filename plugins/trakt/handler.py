@@ -43,13 +43,11 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, date, datetime
 from datetime import time as clock
 
-from glueos import version
-
 ID = "trakt"
 CLASS = "trakt_record"
 API = "https://api.trakt.tv"
 SITE = "https://app.trakt.tv"
-USER_AGENT = f"Gluos/{version()}"  # never anything of the owner
+USER_AGENT = "Gluos"  # never anything of the owner
 ONE = {"film": "movie", "series": "show"}
 MANY = {"film": "movies", "series": "shows"}
 KINDS = {"film": "Film", "series": "Series"}

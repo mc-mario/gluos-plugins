@@ -1,7 +1,8 @@
 {
   "id": "voice-echo",
   "name": "Voice echo",
-  "version": "0.1.2",
+  "version": "0.1.3",
+  "requires": {"gluos": ">=1.0.0 <2.0.0"},
   "description": "An example voice for trying a call without a provider: it plays back what it hears and says back what you type. It calls one of Gluos's tools when you type tool and its name.",
   "category": "voice",
   "mode": "deterministic",
