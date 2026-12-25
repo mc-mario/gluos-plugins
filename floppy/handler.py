@@ -91,8 +91,6 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, date, datetime, timedelta
 from zoneinfo import ZoneInfo
 
-from glueos.domain.surfaces import HeadTaken
-
 ID = "floppy"
 CLASS = "floppy_record"
 MEDIA = {"film": "movie", "series": "tv", "game": "game"}
@@ -433,7 +431,7 @@ def _draw(ctx, floppy, block, zone=None, asking=False, heads=None):
     try:
         ctx.publish_surface("object.head", drawn, surface_id=_head_id(object_id),
                             target_object_id=object_id)  # fmt: skip
-    except HeadTaken as taken:  # the first to publish keeps the place
+    except ctx.HeadTaken as taken:  # the first to publish keeps the place
         log.info("left the head of a note alone: %s", taken)
         ctx.delete_record(HEADS, head.id)
         del heads[object_id]

@@ -1,7 +1,8 @@
 {
   "id": "foolscap-margin",
   "name": "Margin reader",
-  "version": "0.1.1",
+  "version": "0.1.2",
+  "requires": {"gluos": ">=1.0.0 <2.0.0"},
   "description": "Reads what you wrote recently and leaves quiet margin notes anchored to your exact words. It never edits your text.",
   "category": "notes",
   "mode": "hybrid",
