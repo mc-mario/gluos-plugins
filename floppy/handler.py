@@ -19,6 +19,12 @@ watched* or, once it is completed, *Change rating* beside *Open in Floppy*, draw
 plugin's own ``record`` and ``plan``, after one of a card's buttons and every six hours, so a
 change made inside Floppy itself reaches the note.
 
+**The head of a note** (slot ``object.head``, PLG.70), as ``plugins/trakt`` puts it, and only for a
+title whose card has its picture: ``record`` and ``plan`` keep the title they answered a card for
+(``asked``), the block of it drawn within ``ASKED_SECONDS`` claims its note's head (``heads``)
+unless the note has one, it is drawn with the block, and it goes once the note no longer holds a
+block of its title. One another plugin holds is left alone, and logged.
+
 A title is never guessed, in the menu as in the tools: an entry's actions and a card both carry the
 catalog's own ``source`` and ``media_id``, the one the owner picked, so a press acts on that title
 and on no other.
@@ -76,13 +82,16 @@ longer allows a write raises, so the line says it was not taken back and keeps i
 
 import hashlib
 import json
+import logging
 import unicodedata
 import urllib.error
 import urllib.parse
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from zoneinfo import ZoneInfo
+
+from glueos.domain.surfaces import HeadTaken
 
 ID = "floppy"
 CLASS = "floppy_record"
@@ -98,12 +107,18 @@ CANDIDATES = 5
 TIMEOUT_SECONDS = 10
 MAX_BYTES = 8_000_000  # a completed list of 30 series is about 1 MB
 VIEW = "card"
+ASKED, HEADS = "asked", "heads"
+ASKED_SECONDS = 3600  # a run's card reaches its note well within it: an older one was no run's
+HEADS_MAX = 200  # query_records' own cap
 MARK, ASK_RATING, RATE = "mark-done", "change-rating", "rate"
 RATINGS = range(1, 11)
 ENTRIES = 3
 MENTION_SECONDS = 0.9  # two rounds inside GLUEOS_MENTIONS_TIMEOUT_SEC (2 s), which drops us
 MONTHS = ("Jan", "Feb", "Mar", "Apr", "May", "Jun",
           "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")  # fmt: skip
+
+
+log = logging.getLogger(f"glueos.plugins.{ID}")
 
 
 class FloppyError(Exception):
@@ -159,6 +174,9 @@ def called(ctx, tool, payload):
     if tool not in READS and len(matches) == 1:
         params = _card_params(payload["kind"], matches[0])
         answer["card"] = {"view": VIEW, "label": params["title"][:200], "params": params}
+        if "image" in params:  # a head without its picture is not worth the place
+            ctx.put_record(ASKED, {"params": params, "at": ctx.at.isoformat()},
+                           record_id=f"{ID}:asked:{_title_key(params)}")  # fmt: skip
     if answer.get("planned") or answer.get("recorded"):
         _redraw(ctx, floppy)  # what the owner has placed in a note now says what Floppy holds
     return answer
@@ -358,7 +376,13 @@ def draw_block(ctx, payload):
     if not _set_up(ctx):
         return {"done": "Floppy has no address and token in this connector's settings"}
     block = {key: payload[key] for key in ("object_id", "block_id", "params")}
-    _draw(ctx, _floppy(ctx), block)
+    heads = _heads(ctx)
+    if _was_asked(ctx, block["params"]) and block["object_id"] not in heads:
+        heads[block["object_id"]] = ctx.put_record(
+            HEADS, {"object_id": block["object_id"], "params": block["params"]},
+            target_object_id=block["object_id"], record_id=f"{ID}:head:{block['object_id']}",
+        )  # fmt: skip
+    _draw(ctx, _floppy(ctx), block, heads=heads)
     return {"done": f"Drew the card of {payload['params']['title']}"}
 
 
@@ -374,30 +398,81 @@ def keep_cards(ctx):
 def _redraw(ctx, floppy):
     """Every card this plugin has placed, drawn again. One that Floppy cannot answer for keeps the
     drawing it has rather than failing what has already been done."""
-    placed = ctx.blocks(VIEW)
+    placed, heads = ctx.blocks(VIEW), _heads(ctx)
+    _drop_heads(ctx, placed, heads)
     if not placed:
         return 0, 0
     zone, drew = _zone(floppy), 0
     for block in placed:
         try:
-            _draw(ctx, floppy, block, zone=zone)
+            _draw(ctx, floppy, block, zone=zone, heads=heads)
             drew += 1
         except FloppyError:
             pass
     return drew, len(placed) - drew
 
 
-def _draw(ctx, floppy, block, zone=None, asking=False):
-    """One placed block, filled with the card of what Floppy holds of its title now."""
-    params = block["params"]
+def _draw(ctx, floppy, block, zone=None, asking=False, heads=None):
+    """One placed block, filled with the card of what Floppy holds of its title now, and its
+    note's head with the same card when the head holds that title."""
+    params, object_id = block["params"], block["object_id"]
     zone = _zone(floppy) if zone is None else zone
     held = _held(_consumptions(floppy, MEDIA[params["kind"]], params), zone)
+    drawn = _card(params, held, zone, block["block_id"], asking,
+                  ctx.config["base_url"].rstrip("/"))  # fmt: skip
     ctx.publish_surface(
         "object.block",
-        _card(params, held, zone, block["block_id"], asking, ctx.config["base_url"].rstrip("/")),
+        drawn,
         surface_id=f"plugin:{ID}:object.block:{block['block_id']}",
-        target_object_id=block["object_id"],
+        target_object_id=object_id,
     )
+    heads = _heads(ctx) if heads is None else heads
+    head = heads.get(object_id)
+    if head is None or _title_key(head.data["params"]) != _title_key(params):
+        return
+    try:
+        ctx.publish_surface("object.head", drawn, surface_id=_head_id(object_id),
+                            target_object_id=object_id)  # fmt: skip
+    except HeadTaken as taken:  # the first to publish keeps the place
+        log.info("left the head of a note alone: %s", taken)
+        ctx.delete_record(HEADS, head.id)
+        del heads[object_id]
+
+
+def _heads(ctx):
+    """The notes whose head this plugin holds, each with the record of the title it shows."""
+    return {row.data["object_id"]: row for row in ctx.query_records(HEADS, limit=HEADS_MAX)}
+
+
+def _drop_heads(ctx, placed, heads):
+    """Take down each head whose note no longer holds a block of its title."""
+    named = {(b["object_id"], _title_key(b["params"])) for b in placed}
+    for object_id, head in list(heads.items()):
+        if (object_id, _title_key(head.data["params"])) not in named:
+            ctx.remove_surface(_head_id(object_id))
+            ctx.delete_record(HEADS, head.id)
+            del heads[object_id]
+
+
+def _was_asked(ctx, params):
+    """Whether a ``record`` or ``plan`` answered a card of this title lately; the ask is used up,
+    and those of runs whose card never reached a note are dropped."""
+    asked, key = False, f"{ID}:asked:{_title_key(params)}"
+    for row in ctx.query_records(ASKED, limit=HEADS_MAX):
+        fresh = ctx.at - datetime.fromisoformat(row.data["at"]) < timedelta(seconds=ASKED_SECONDS)
+        if row.id == key:
+            asked = fresh
+        if row.id == key or not fresh:
+            ctx.delete_record(ASKED, row.id)
+    return asked
+
+
+def _title_key(params):
+    return f"{params['kind']}-{params['source']}-{params['media_id']}"
+
+
+def _head_id(object_id):
+    return f"plugin:{ID}:object.head:{object_id}"
 
 
 def _card(params, held, zone, block_id, asking, base):

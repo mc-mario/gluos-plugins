@@ -41,6 +41,9 @@ If Trakt ends the sign-in, the page says so: press **Connect again**.
   watchlist the title had before.
 - A card's poster is kept in Gluos while the card is in a note, as Trakt asks, and deleted after. The
   first 20 titles have one.
+- A title the assistant marks as watched or plans from a note also heads that note's details, with the
+  same card, unless another plugin's card got there first. It goes once the note no longer holds the
+  title's card, at the latest six hours later.
 - Marking, rating and planning are outside actions, so they follow the **Trakt record** level in
   Autonomy: turning the plugin on lets it act on its own; set it to ask first and it does nothing without
   you.
