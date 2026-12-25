@@ -1,7 +1,8 @@
 {
   "id": "llm-wiki",
   "name": "Knowledge compiler",
-  "version": "0.1.1",
+  "version": "0.1.2",
+  "requires": {"gluos": ">=1.0.0 <2.0.0"},
   "description": "Compiles your notes into wiki pages that link back to their sources. It creates pages and links, and extends only the pages it created; it never edits your notes.",
   "category": "notes",
   "mode": "hybrid",
