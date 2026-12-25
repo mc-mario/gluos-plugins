@@ -33,8 +33,6 @@ import hashlib
 import re
 from datetime import UTC, date, datetime, time, timedelta
 
-from glueos.mcp_tools import ToolError
-
 ID = "daily-prompt"
 SLOT = "headline"
 SURFACE = f"plugin:{ID}:headline"
@@ -736,7 +734,7 @@ def add(ctx, row, block, wrote):
         doc = note["blocks"] if isinstance(note["blocks"], dict) else {"version": 1}
         try:
             ctx.update_blocks(note["id"], {**doc, "blocks": blocks}, note["updated_at"])
-        except ToolError:
+        except ctx.ToolError:
             stored = ctx.get_object(note["id"])
             if stored is not None and stored["updated_at"] == note["updated_at"]:
                 raise  # refused for another reason

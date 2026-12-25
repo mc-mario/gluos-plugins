@@ -1,7 +1,8 @@
 {
   "id": "karakeep",
   "name": "Karakeep",
-  "version": "0.3.1",
+  "version": "0.3.2",
+  "requires": {"gluos": ">=1.0.0 <2.0.0"},
   "description": "Lets the assistant keep a link in your Karakeep, with your note and tags, find bookmarks there, list the latest ones and read the text Karakeep stored of one. Every Sunday morning, and when you ask, it suggests three to five unread bookmarks that fit what you have been writing about, each with a line on why.",
   "category": "apps",
   "mode": "hybrid",

@@ -1,7 +1,8 @@
 {
   "id": "home-chores",
   "name": "Home chores",
-  "version": "0.1.1",
+  "version": "0.1.2",
+  "requires": {"gluos": ">=1.0.0 <2.0.0"},
   "description": "A Room field for your notes and an Around the house list that gathers every note with a room, grouped by room. The Add a chore command makes a note to fill in.",
   "category": "notes",
   "mode": "deterministic",
