@@ -471,3 +471,46 @@ async def test_the_handler_offers_nothing_without_an_address_and_token() -> None
     spec.loader.exec_module(handler)
     unset = SimpleNamespace(config={})
     assert handler.handle(unset, {"type": "mentions"}, {"q": "dune"}) == {"entries": []}
+
+
+# --- the head of a note (PLG.70) ---
+
+
+async def recorded_in_a_note(client: httpx.AsyncClient, params: dict[str, Any]) -> str:
+    """``record`` run as a tool, then its card left in a note, as a capture run leaves it."""
+    asked = {"kind": "film", "title": "Dune: Part Three", "date": TODAY.isoformat()}
+    ran = await client.post(f"/api/v1/plugins/{ID}/run",
+                            json={"trigger": "tool:record", "input": asked})  # fmt: skip
+    assert ran.status_code == 200, ran.text
+    return await place(client, params)
+
+
+def head(conn: sqlite3.Connection, object_id: str) -> Any:
+    found = surfaces.list_surfaces(conn, slot="object.head", target_object_id=object_id)
+    return found[0] if found else None
+
+
+async def test_a_title_with_its_picture_heads_the_note_it_was_recorded_from(
+    client: httpx.AsyncClient, conn: sqlite3.Connection
+) -> None:
+    note = await recorded_in_a_note(client, THREE)
+    row = head(conn, note)
+    assert (row.surface_id, row.producer) == (f"plugin:{ID}:object.head:{note}", f"plugin:{ID}")
+    drawn = {c["id"]: c for c in row.a2ui_components}
+    assert drawn["poster"]["url"] == THREE["image"] and drawn["holds"]["text"].startswith("Watched")
+
+    await client.patch(f"{OBJECTS}/{note}", json={"blocks": {"version": 1, "blocks": []}})
+    ran = await client.post(f"/api/v1/plugins/{ID}/run", json={"trigger": "cron:0"})
+    assert ran.status_code == 200, ran.text
+    assert head(conn, note) is None
+    assert conn.execute("SELECT count(*) FROM plugin_records").fetchone()[0] == 0
+
+
+async def test_a_title_without_a_picture_heads_nothing(
+    client: httpx.AsyncClient, conn: sqlite3.Connection, shelf: Shelf
+) -> None:
+    bare = {k: v for k, v in result("Dune: Part Three", "d3", 2026).items() if k != "image"}
+    shelf.search = envelope(bare)
+    note = await recorded_in_a_note(client, {k: v for k, v in THREE.items() if k != "image"})
+    assert card(conn, note)["holds"]["text"].startswith("Watched") and head(conn, note) is None
+    assert conn.execute("SELECT count(*) FROM plugin_records").fetchone()[0] == 0
