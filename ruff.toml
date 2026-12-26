@@ -1,0 +1,10 @@
+# The core's ruff settings (server/pyproject.toml), so a plugin test reads as it did there.
+line-length = 100
+target-version = "py312"
+
+[lint]
+select = ["E", "F", "I", "UP", "B", "SIM"]
+
+[lint.isort]
+# As in the core, where glueos and tests are first-party; scripts/ is on the path of the tests.
+known-first-party = ["glueos", "tests", "check", "release", "plugin_repo"]
