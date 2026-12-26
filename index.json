@@ -1,6 +1,6 @@
 {
   "schema": "gluos-plugins/index@1",
-  "generated_at": "2026-12-26T00:25:47Z",
+  "generated_at": "2026-12-26T00:42:29Z",
   "plugins": [
     {
       "id": "daily-prompt",
@@ -73,10 +73,32 @@
     {
       "id": "floppy",
       "name": "Floppy",
-      "description": "Lets the assistant look a film, a series or a game up in your Floppy history, list what you finished lately, mark one as watched or played, with a rating and a date, and put one on your list of what to watch or play. A title Floppy cannot match is reported with the closest ones it has, never guessed. Typing @ in a note or in the bar offers your Floppy titles, each with what Floppy holds of it, and puts its card in the note, kept live.",
+      "description": "Lets the assistant look a film, a series or a game up in your Floppy history, list what you finished lately, mark one as watched or played, with a rating and a date, and put one on your list of what to watch or play. A title Floppy cannot match is reported with the closest ones it has, never guessed. Typing @ in a note or in the bar offers your Floppy titles, each with what Floppy holds of it, and puts its card in the note, kept live; a title with a picture that it records or plans from a note also heads that note's details, unless another plugin's card is there first.",
       "category": "apps",
       "icon": "film",
       "versions": [
+        {
+          "version": "0.8.0",
+          "published_at": "2026-12-26T00:42:18Z",
+          "sha256": "de2a1835daaa8e3e93282cff44e4abfb422086470ca2430466161a89fb796a5e",
+          "size": 16153,
+          "url": "https://github.com/mc-mario/gluos-plugins/releases/download/floppy-v0.8.0/floppy-0.8.0.tar.gz",
+          "api_url": "https://api.github.com/repos/mc-mario/gluos-plugins/releases/assets/943601548",
+          "requires": {
+            "gluos": ">=1.0.0 <2.0.0",
+            "python": []
+          },
+          "capabilities": [
+            "external:floppy_record",
+            "surfaces:object.block",
+            "surfaces:object.head",
+            "records:read",
+            "records:write"
+          ],
+          "hosts": [],
+          "self_hosted": true,
+          "notes": []
+        },
         {
           "version": "0.7.2",
           "published_at": "2026-12-26T00:24:02Z",
@@ -384,6 +406,34 @@
       ]
     },
     {
+      "id": "recipe-head",
+      "name": "Recipe head",
+      "description": "An example: a note that says how many it serves and how long it takes gets a card at the top of its details, Recipe · Serves 4 · 45 min, kept true as the note changes.",
+      "category": "notes",
+      "icon": "utensils",
+      "versions": [
+        {
+          "version": "0.1.0",
+          "published_at": "2026-12-26T00:42:28Z",
+          "sha256": "153e696010b187ade580aece414b807a2cfed8e0ca76bd125e8ae66ceec8bf25",
+          "size": 1746,
+          "url": "https://github.com/mc-mario/gluos-plugins/releases/download/recipe-head-v0.1.0/recipe-head-0.1.0.tar.gz",
+          "api_url": "https://api.github.com/repos/mc-mario/gluos-plugins/releases/assets/943602180",
+          "requires": {
+            "gluos": ">=1.0.0 <2.0.0",
+            "python": []
+          },
+          "capabilities": [
+            "objects:read",
+            "surfaces:object.head"
+          ],
+          "hosts": [],
+          "self_hosted": false,
+          "notes": []
+        }
+      ]
+    },
+    {
       "id": "sparky-meal-button",
       "name": "SparkyFitness meal log",
       "description": "Puts a Log meal button on each photo you capture. One tap sends the photo to your SparkyFitness food diary as a meal for that day. Nothing is sent until you approve it, unless you let it send on its own.",
@@ -416,10 +466,37 @@
     {
       "id": "trakt",
       "name": "Trakt",
-      "description": "Lets the assistant look a film or a series up in your Trakt history, list what you watched lately, mark one as watched, with a rating and a date, and put one on your watchlist. A title Trakt cannot match is reported with the closest ones it has, never guessed. Typing @ in a note or in the bar offers Trakt's titles, each with what your history says of it, and puts its card in the note, kept live. Setup is in README.md in this plugin's folder. Gluos uses Trakt but is not endorsed or certified by Trakt.",
+      "description": "Lets the assistant look a film or a series up in your Trakt history, list what you watched lately, mark one as watched, with a rating and a date, and put one on your watchlist. A title Trakt cannot match is reported with the closest ones it has, never guessed. Typing @ in a note or in the bar offers Trakt's titles, each with what your history says of it, and puts its card in the note, kept live; a title it records or plans from a note also heads that note's details, unless another plugin's card is there first. Setup is in README.md in this plugin's folder. Gluos uses Trakt but is not endorsed or certified by Trakt.",
       "category": "apps",
       "icon": "film",
       "versions": [
+        {
+          "version": "0.2.0",
+          "published_at": "2026-12-26T00:42:23Z",
+          "sha256": "5ef5ad6a0a1a82ab0f188798fa5911e0ea985d5fd70450ef976e57ce61118f13",
+          "size": 18330,
+          "url": "https://github.com/mc-mario/gluos-plugins/releases/download/trakt-v0.2.0/trakt-0.2.0.tar.gz",
+          "api_url": "https://api.github.com/repos/mc-mario/gluos-plugins/releases/assets/943601902",
+          "requires": {
+            "gluos": ">=1.0.0 <2.0.0",
+            "python": []
+          },
+          "capabilities": [
+            "external:trakt_record",
+            "surfaces:object.block",
+            "surfaces:object.head",
+            "files:write",
+            "records:read",
+            "records:write"
+          ],
+          "hosts": [
+            "api.trakt.tv",
+            "app.trakt.tv",
+            "developer.trakt.tv"
+          ],
+          "self_hosted": false,
+          "notes": []
+        },
         {
           "version": "0.1.1",
           "published_at": "2026-12-26T00:24:46Z",
