@@ -1,9 +1,9 @@
 {
   "id": "floppy",
   "name": "Floppy",
-  "version": "0.7.2",
+  "version": "0.8.0",
   "requires": {"gluos": ">=1.0.0 <2.0.0"},
-  "description": "Lets the assistant look a film, a series or a game up in your Floppy history, list what you finished lately, mark one as watched or played, with a rating and a date, and put one on your list of what to watch or play. A title Floppy cannot match is reported with the closest ones it has, never guessed. Typing @ in a note or in the bar offers your Floppy titles, each with what Floppy holds of it, and puts its card in the note, kept live.",
+  "description": "Lets the assistant look a film, a series or a game up in your Floppy history, list what you finished lately, mark one as watched or played, with a rating and a date, and put one on your list of what to watch or play. A title Floppy cannot match is reported with the closest ones it has, never guessed. Typing @ in a note or in the bar offers your Floppy titles, each with what Floppy holds of it, and puts its card in the note, kept live; a title with a picture that it records or plans from a note also heads that note's details, unless another plugin's card is there first.",
   "icon": "film",
   "category": "apps",
   "mode": "deterministic",
@@ -169,7 +169,22 @@
       }
     }
   ],
-  "capabilities": ["external:floppy_record", "surfaces:object.block"],
+  "capabilities": ["external:floppy_record", "surfaces:object.block", "surfaces:object.head",
+                   "records:read", "records:write"],
+  "collections": {
+    "asked": {
+      "type": "object",
+      "required": ["params", "at"],
+      "additionalProperties": false,
+      "properties": { "params": {"type": "object"}, "at": {"type": "string"} }
+    },
+    "heads": {
+      "type": "object",
+      "required": ["object_id", "params"],
+      "additionalProperties": false,
+      "properties": { "object_id": {"type": "string"}, "params": {"type": "object"} }
+    }
+  },
   "config_schema": {
     "type": "object",
     "required": ["base_url", "token"],
