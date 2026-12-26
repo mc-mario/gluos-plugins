@@ -1,0 +1,13 @@
+{
+  "id": "recipe-head",
+  "name": "Recipe head",
+  "version": "0.1.0",
+  "requires": {"gluos": ">=1.0.0 <2.0.0"},
+  "description": "An example: a note that says how many it serves and how long it takes gets a card at the top of its details, Recipe · Serves 4 · 45 min, kept true as the note changes.",
+  "icon": "utensils",
+  "category": "notes",
+  "mode": "deterministic",
+  "triggers": [{ "type": "on_object_saved", "kinds": ["note"] }],
+  "capabilities": ["objects:read", "surfaces:object.head"],
+  "entry": { "handler": "handler.py" }
+}

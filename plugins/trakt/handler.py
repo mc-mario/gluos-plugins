@@ -30,9 +30,17 @@ that ask the owner to connect again. It goes to ``api.trakt.tv`` alone, never to
 **Pictures.** Trakt's have to be kept, never loaded from its servers, and only for what is in use.
 So the poster of a title is one of this plugin's files while a card of it is in a note (core keeps
 20 files; a card past them has no picture), and the ``@`` menu shows none.
+
+**The head of a note** (slot ``object.head``, PLG.70). A tool's run does not know its note: core
+places the answer's ``card`` there after the run. So ``record`` and ``plan`` keep the title they
+answered a card for (``asked``), and the block of that title drawn within ``ASKED_SECONDS`` claims
+its note's head (``heads``) unless the note already has one: the same card, drawn with the block
+each time. A head goes once its note no longer holds a block of its title, checked in the same
+redraw; one another plugin holds is left alone, and logged.
 """
 
 import json
+import logging
 import re
 import time
 import unicodedata
@@ -40,7 +48,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from datetime import time as clock
 
 ID = "trakt"
@@ -70,9 +78,13 @@ MENTION_SECONDS = 0.9  # two rounds inside GLUEOS_MENTIONS_TIMEOUT_SEC (2 s), wh
 POSTERS = "posters"
 POSTERS_MAX = 20  # core's own cap on the files of a plugin
 POSTER_BYTES = 5_000_000
+ASKED, HEADS = "asked", "heads"
+ASKED_SECONDS = 3600  # a run's card reaches its note well within it: an older one was no run's
+HEADS_MAX = 200  # query_records' own cap
 SPECIAL = re.compile(r'([+\-!(){}\[\]^"~*?:/\\]|&&|\|\|)')  # a search reads these as operators
 MONTHS = ("Jan", "Feb", "Mar", "Apr", "May", "Jun",
           "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")  # fmt: skip
+log = logging.getLogger(f"glueos.plugins.{ID}")
 
 
 class TraktError(Exception):
@@ -133,6 +145,8 @@ def called(ctx, tool, payload):
     if tool not in READS and len(matches) == 1:
         params = _card_params(kind, matches[0])
         answer["card"] = {"view": VIEW, "label": params["title"][:200], "params": params}
+        ctx.put_record(ASKED, {"params": params, "at": ctx.at.isoformat()},
+                       record_id=f"{ID}:asked:{_file_name(params)}")  # fmt: skip
     if answer.get("planned") or answer.get("recorded"):
         _redraw(ctx, trakt)  # what the owner has placed in a note now says what Trakt holds
     return answer
@@ -371,7 +385,13 @@ def draw_block(ctx, payload):
     if not _connected(ctx):
         return {"done": "Trakt is not connected"}
     block = {key: payload[key] for key in ("object_id", "block_id", "params")}
-    _draw(ctx, Trakt(ctx), block, _tidy_posters(ctx))
+    heads = _heads(ctx)
+    if _was_asked(ctx, block["params"]) and block["object_id"] not in heads:
+        heads[block["object_id"]] = ctx.put_record(
+            HEADS, {"object_id": block["object_id"], "params": block["params"]},
+            target_object_id=block["object_id"], record_id=f"{ID}:head:{block['object_id']}",
+        )  # fmt: skip
+    _draw(ctx, Trakt(ctx), block, _tidy_posters(ctx), heads)
     return {"done": f"Drew the card of {payload['params']['title']}"}
 
 
@@ -379,6 +399,7 @@ def keep_cards(ctx):
     """The cron, every six hours: a change made in Trakt itself reaches the cards in notes."""
     if not ctx.blocks(VIEW):
         _tidy_posters(ctx)
+        _drop_heads(ctx, [], _heads(ctx))
         return None
     if not _connected(ctx):
         return {"done": "Trakt is not connected"}
@@ -390,29 +411,76 @@ def keep_cards(ctx):
 def _redraw(ctx, trakt):
     """Every card this plugin has placed, drawn again. One that Trakt cannot answer for keeps the
     drawing it has rather than failing what has already been done."""
-    placed = ctx.blocks(VIEW)
+    placed, heads = ctx.blocks(VIEW), _heads(ctx)
+    _drop_heads(ctx, placed, heads)
     if not placed:
         return 0, 0
     posters, drew = _tidy_posters(ctx), 0
     for block in placed:
         try:
-            _draw(ctx, trakt, block, posters)
+            _draw(ctx, trakt, block, posters, heads)
             drew += 1
         except TraktError:
             pass
     return drew, len(placed) - drew
 
 
-def _draw(ctx, trakt, block, posters, asking=False):
-    """One placed block, filled with the card of what Trakt holds of its title now."""
-    params = block["params"]
+def _draw(ctx, trakt, block, posters, heads=None, asking=False):
+    """One placed block, filled with the card of what Trakt holds of its title now, and its
+    note's head with the same card when the head holds that title."""
+    params, object_id = block["params"], block["object_id"]
     held = _held(trakt, params["kind"], params["id"], _watched(trakt, params["kind"], params["id"]))
+    drawn = _card(params, held, trakt, block["block_id"], asking,
+                  _poster(ctx, trakt, params, posters))  # fmt: skip
     ctx.publish_surface(
         "object.block",
-        _card(params, held, trakt, block["block_id"], asking, _poster(ctx, trakt, params, posters)),
+        drawn,
         surface_id=f"plugin:{ID}:object.block:{block['block_id']}",
-        target_object_id=block["object_id"],
+        target_object_id=object_id,
     )
+    heads = _heads(ctx) if heads is None else heads
+    head = heads.get(object_id)
+    if head is None or _file_name(head.data["params"]) != _file_name(params):
+        return
+    try:
+        ctx.publish_surface("object.head", drawn, surface_id=_head_id(object_id),
+                            target_object_id=object_id)  # fmt: skip
+    except ctx.HeadTaken as taken:  # the first to publish keeps the place
+        log.info("left the head of a note alone: %s", taken)
+        ctx.delete_record(HEADS, head.id)
+        del heads[object_id]
+
+
+def _heads(ctx):
+    """The notes whose head this plugin holds, each with the record of the title it shows."""
+    return {row.data["object_id"]: row for row in ctx.query_records(HEADS, limit=HEADS_MAX)}
+
+
+def _drop_heads(ctx, placed, heads):
+    """Take down each head whose note no longer holds a block of its title."""
+    named = {(b["object_id"], _file_name(b["params"])) for b in placed}
+    for object_id, head in list(heads.items()):
+        if (object_id, _file_name(head.data["params"])) not in named:
+            ctx.remove_surface(_head_id(object_id))
+            ctx.delete_record(HEADS, head.id)
+            del heads[object_id]
+
+
+def _was_asked(ctx, params):
+    """Whether a ``record`` or ``plan`` answered a card of this title lately; the ask is used up,
+    and those of runs whose card never reached a note are dropped."""
+    asked, key = False, f"{ID}:asked:{_file_name(params)}"
+    for row in ctx.query_records(ASKED, limit=HEADS_MAX):
+        fresh = ctx.at - datetime.fromisoformat(row.data["at"]) < timedelta(seconds=ASKED_SECONDS)
+        if row.id == key:
+            asked = fresh
+        if row.id == key or not fresh:
+            ctx.delete_record(ASKED, row.id)
+    return asked
+
+
+def _head_id(object_id):
+    return f"plugin:{ID}:object.head:{object_id}"
 
 
 def _card(params, held, trakt, block_id, asking, picture):
