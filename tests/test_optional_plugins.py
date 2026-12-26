@@ -40,6 +40,7 @@ PROJECTS = "projects"  # tests/test_projects_plugin_prj5.py
 PHOTO, SPARKY, WEATHER = "immich-daily-photo", "sparky-meal-button", "weather-daily"
 NOTES = "markdown-folder"
 DAILY = "daily-prompt"  # tests/test_daily_prompt.py
+RECIPE = "recipe-head"  # tests/test_recipe_head_plg70.py
 READ: dict[str, JsonValue] = {"type": "action", "id": "read"}
 COMPILE: dict[str, JsonValue] = {"type": "action", "id": "compile"}
 TOOLS = {
@@ -210,6 +211,7 @@ def test_discover_installs_them_disabled_and_enable_disable_work(
         "home-chores",  # tests/test_plugin_lists_lst11.py
         PHOTO,
         NOTES,
+        RECIPE,
         SPARKY,
         "voice-echo",  # tests/test_voice.py
         WEATHER,
@@ -221,14 +223,14 @@ def test_discover_installs_them_disabled_and_enable_disable_work(
     for m in found:
         registry.install(conn, m)
     enabled = lambda: [r[0] for r in conn.execute(ENABLED)]  # noqa: E731
-    assert enabled() == [0] * 21
+    assert enabled() == [0] * 22
     registry.enable(conn, WIKI)
     # by id: daily-prompt, feeds, floppy, foolscap, gemini-live, google-calendar, home-chores,
-    # immich, karakeep, llm-wiki, markdown-folder, obsidian, projects, sparky, trakt,
+    # immich, karakeep, llm-wiki, markdown-folder, obsidian, projects, recipe-head, sparky, trakt,
     # transcribe, vocabulary, voice-echo, weather, web, weekly-review
-    assert enabled() == [0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+    assert enabled() == [0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
     registry.disable(conn, WIKI)
-    assert enabled() == [0] * 21
+    assert enabled() == [0] * 22
 
 
 async def test_app_startup_installs_them_disabled_but_the_preinstalled_ones(
@@ -255,6 +257,7 @@ async def test_app_startup_installs_them_disabled_but_the_preinstalled_ones(
         (NOTES, 0),
         (OBSIDIAN, 0),
         (PROJECTS, 1),  # preinstalled (PLX.1)
+        (RECIPE, 0),
         (SPARKY, 0),
         (TRAKT, 0),
         (TRANSCRIBE, 0),
@@ -515,13 +518,19 @@ def test_margin_surface_targets_one_object_and_only_its_own_slot(
     one = cast(Any, call_tool(installed, scope(MARGIN), "publish_surface", card))
     two = cast(Any, call_tool(installed, scope(MARGIN), "publish_surface", card))  # replaces
     assert one["surface_id"] == two["surface_id"] == f"plugin:{MARGIN}:{note.id}"
-    assert installed.execute("SELECT count(*) FROM surfaces").fetchone()[0] == 1
-    row = installed.execute("SELECT slot, target_object_id, producer FROM surfaces").fetchone()
+    assert (
+        installed.execute("SELECT count(*) FROM surfaces WHERE slot <> 'mascot'").fetchone()[0] == 1
+    )
+    row = installed.execute(
+        "SELECT slot, target_object_id, producer FROM surfaces WHERE slot <> 'mascot'"
+    ).fetchone()
     assert tuple(row) == ("object.margin", note.id, f"plugin:{MARGIN}")
     quiet = {**card, "components": [{"id": "root", "component": "Column", "children": []}]}
     three = cast(Any, call_tool(installed, scope(MARGIN), "publish_surface", quiet))
     assert three["surface_id"] == one["surface_id"]  # an empty card replaces a stale one
-    assert installed.execute("SELECT count(*) FROM surfaces").fetchone()[0] == 1
+    assert (
+        installed.execute("SELECT count(*) FROM surfaces WHERE slot <> 'mascot'").fetchone()[0] == 1
+    )
     with pytest.raises(CapabilityDenied, match="surfaces:glance"):
         call_tool(installed, scope(MARGIN), "publish_surface", {**card, "slot": "glance"})
     with pytest.raises(CapabilityDenied):  # the wiki has no slot at all
