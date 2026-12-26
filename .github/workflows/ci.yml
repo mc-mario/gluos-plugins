@@ -1,0 +1,45 @@
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+jobs:
+  check:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - id: lock
+        run: echo "sha=$(cat core.lock)" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v4
+        with:
+          repository: mc-mario/gluos
+          ref: ${{ steps.lock.outputs.sha }}
+          token: ${{ secrets.GLUOS_CORE_TOKEN }}
+          path: core
+      - uses: astral-sh/setup-uv@v5
+      - run: uv run scripts/check.py --core core --base origin/${{ github.base_ref }}
+      - run: uv run --project core/server ruff check scripts tests && uv run --project core/server ruff format --check scripts tests
+      - run: uv run --project core/server pytest tests/
+
+  release:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    concurrency: release
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - run: git fetch origin index:refs/remotes/origin/index || true
+      - run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+      - run: python3 scripts/release.py
+        env:
+          GH_TOKEN: ${{ github.token }}

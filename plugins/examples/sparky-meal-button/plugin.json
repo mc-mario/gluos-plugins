@@ -1,7 +1,8 @@
 {
   "id": "sparky-meal-button",
   "name": "SparkyFitness meal log",
-  "version": "0.1.1",
+  "version": "0.1.2",
+  "requires": {"gluos": ">=1.0.0 <2.0.0"},
   "description": "Puts a Log meal button on each photo you capture. One tap sends the photo to your SparkyFitness food diary as a meal for that day. Nothing is sent until you approve it, unless you let it send on its own.",
   "category": "notes",
   "mode": "deterministic",
