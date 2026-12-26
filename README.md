@@ -16,10 +16,14 @@ Gluos lists what this repo has released and installs or updates a plugin in one 
 roadmap). Only what is merged here is listed: a plugin's code runs inside the Gluos server, so every plugin is
 reviewed before it reaches an install.
 
-## Status
+## How the core gets them
 
-Moving here from the core. Until `MKT.7` merges, the core's `plugins/` is still the source of truth and this repo
-is synced from it; send changes to the core until then.
+The core carries no plugin: this repo is where they live and change. The core's `plugins.lock` pins one release of
+each plugin its image ships; `scripts/plugins-lock.sh` there raises it to the newest releases, and
+`scripts/fetch-plugins.sh` fills a checkout's `plugins/` with what it pins. The core's own tests use small fixture
+plugins and copies of the manifests the lock pins (`schemas/vectors/plugin-manifest/valid/<id>.json`, checked
+against each pinned release by `tests/test_manifest_vectors_shipped.py`); the tests of the plugins themselves are
+here.
 
 ## Working on a plugin
 

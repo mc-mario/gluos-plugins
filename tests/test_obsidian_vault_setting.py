@@ -142,6 +142,7 @@ async def test_a_note_lands_in_the_vault_setting_when_pi_runs_the_tool(
     assert said == {
         "done": "Wrote Films/Blabla.md in your Obsidian vault",
         "path": "Films/Blabla.md",
+        "undo": {"tool": "take_back_note", "args": {"path": "Films/Blabla.md"}},
     }
     assert (chosen / "Films" / "Blabla.md").read_text() == "# Blabla\n\nRated 5."
     assert not (tmp_path / "vault").exists()  # nor next to the database

@@ -837,3 +837,111 @@ async def test_a_capture_leaves_the_films_live_card_in_its_note(
     assert (card["plugin"], card["label"], card["params"]) == (ID, "Dune: Part Three", DUNE)
     drawn = json.dumps(note["block_surfaces"])
     assert ("9 / 10" if tool == "record" else "On your list") in drawn
+
+
+# --- the head of a note (PLG.70) ---
+
+
+def head(conn: sqlite3.Connection, object_id: str) -> Any:
+    found = surfaces.list_surfaces(conn, slot="object.head", target_object_id=object_id)
+    return found[0] if found else None
+
+
+def kept(conn: sqlite3.Connection, collection: str) -> int:
+    rows = conn.execute("SELECT count(*) FROM plugin_records WHERE collection = ?", (collection,))
+    return int(rows.fetchone()[0])
+
+
+async def capture(client: httpx.AsyncClient, harness: FakeHarness, tool: str) -> str:
+    rating = {"rating": 9} if tool == "record" else {}
+    asked = {"kind": "film", "title": "Dune 3", "catalog_title": "Dune: Part Three", **rating}
+    harness.plan = [(f"trakt__{tool}", asked)]
+    return str((await ingest(client, "I watched Dune 3, a 9 for me"))["id"])
+
+
+@pytest.mark.parametrize("tool", ["record", "plan"])
+async def test_a_capture_puts_the_films_card_at_the_head_of_its_note(
+    client: httpx.AsyncClient, conn: sqlite3.Connection, harness: FakeHarness, tool: str
+) -> None:
+    note_id = await capture(client, harness, tool)
+    row = head(conn, note_id)
+    assert (row.surface_id, row.producer) == (f"plugin:{ID}:object.head:{note_id}", f"plugin:{ID}")
+    (block,) = surfaces.list_surfaces(conn, slot=plugin_blocks.SLOT, target_object_id=note_id)
+    assert row.a2ui_components == block.a2ui_components  # the very card of the block
+    drawn = {c["id"]: c for c in row.a2ui_components}
+    assert drawn["title"]["text"] == "Dune: Part Three" and drawn["about"]["text"] == "Film · 2026"
+    assert drawn["poster"]["url"] == f"/api/v1/plugins/{ID}/files/film-3.webp"
+    said = "Watched today · **9 / 10**" if tool == "record" else "On your list since today"
+    assert drawn["holds"]["text"] == said
+    assert (kept(conn, "asked"), kept(conn, "heads")) == (0, 1)
+
+
+async def test_a_card_placed_from_the_menu_heads_nothing(
+    client: httpx.AsyncClient, conn: sqlite3.Connection
+) -> None:
+    note = await place(client)
+    assert card(conn, note)["title"]["text"] == "Dune: Part Three" and head(conn, note) is None
+
+
+async def test_the_head_is_kept_live_and_goes_with_its_title(
+    client: httpx.AsyncClient, conn: sqlite3.Connection, harness: FakeHarness, trakt: FakeTrakt
+) -> None:
+    note_id = await capture(client, harness, "plan")
+
+    async def cron() -> None:
+        ran = await client.post(f"/api/v1/plugins/{ID}/run", json={"trigger": "cron:0"})
+        assert ran.status_code == 200, ran.text
+
+    trakt.play("movie", 3, NOW - timedelta(days=400))  # changed in Trakt itself
+    await cron()
+    drawn = {c["id"]: c for c in head(conn, note_id).a2ui_components}
+    assert drawn["holds"]["text"].startswith("Watched ")
+
+    note = (await client.get(f"{OBJECTS}/{note_id}")).json()
+    left = [b for b in note["blocks"]["blocks"] if b["type"] != plugin_blocks.TYPE]
+    await client.patch(f"{OBJECTS}/{note_id}", json={"blocks": {"version": 1, "blocks": left}})
+    await cron()
+    assert head(conn, note_id) is None
+    assert conn.execute("SELECT count(*) FROM plugin_records").fetchone()[0] == 0
+
+
+async def test_a_head_another_holds_is_left_alone(
+    client: httpx.AsyncClient, conn: sqlite3.Connection, caplog: pytest.LogCaptureFixture
+) -> None:
+    answer = film(conn)
+    assert answer["recorded"] is True and "head" not in json.dumps(answer)
+    assert kept(conn, "asked") == 1
+    note = (await client.post(OBJECTS, json={"kind": "note", "title": "Film night"})).json()["id"]
+    theirs = [{"id": "root", "component": "Text", "text": "Someone else's"}]
+    body = {"slot": "object.head", "components": theirs, "target_object_id": note}
+    assert (await client.put(f"/api/v1/surfaces/core:object.head:{note}", json=body)).is_success
+    block = {"id": "b7", "type": "plugin_view", "plugin": ID, "view": "card",
+             "label": "Dune: Part Three", "params": DUNE}  # fmt: skip
+    with caplog.at_level("INFO", logger=f"glueos.plugins.{ID}"):
+        placed = await client.patch(
+            f"{OBJECTS}/{note}", json={"blocks": {"version": 1, "blocks": [block]}}
+        )  # as core leaves a run's card in its note
+    assert placed.status_code == 200, placed.text
+    assert card(conn, note)["holds"]["text"].startswith("Watched today")
+    row = head(conn, note)
+    assert (row.producer, row.a2ui_components) == ("core", theirs)
+    assert "already has a head card from core" in caplog.text
+    assert (kept(conn, "asked"), kept(conn, "heads")) == (0, 0)
+
+
+async def test_the_heads_buttons_act_as_the_blocks_do(
+    client: httpx.AsyncClient, conn: sqlite3.Connection
+) -> None:
+    film(conn)  # as a capture's record, before its card reaches the note
+    note = (await client.post(OBJECTS, json={"kind": "note", "title": "Film night"})).json()["id"]
+    block = {"id": "b7", "type": "plugin_view", "plugin": ID, "view": "card",
+             "label": "Dune: Part Three", "params": DUNE}  # fmt: skip
+    await client.patch(f"{OBJECTS}/{note}", json={"blocks": {"version": 1, "blocks": [block]}})
+    sent = {"userAction": {"name": f"{ID}.change-rating", "context": {"block": "b7"},
+                           "surfaceId": f"plugin:{ID}:object.head:{note}"}}  # fmt: skip
+    assert (await client.post("/api/v1/actions", json=sent)).status_code == 200
+    drawn = {c["id"]: c for c in head(conn, note).a2ui_components}
+    assert drawn["rate_label"]["text"] == "Rate it" and "rate_label" in card(conn, note)
+    assert (await press(client, "rate", rating=8))["recorded"] is True
+    drawn = {c["id"]: c for c in head(conn, note).a2ui_components}
+    assert drawn["holds"]["text"] == "Watched today · **8 / 10**" and "rate_label" not in drawn
