@@ -17,12 +17,12 @@ record of its own: everything it brings is a field, a list or a question of the 
 
 ## How to make a project
 
-1. Open the Command Bar and type the project's name: **New project “GlueOS”** is offered.
+1. Open the Command Bar and type the project's name: **New project “Gluos”** is offered.
    Pressing it makes a note with that title, tagged `project`, with an empty *Goes here*, and opens
    it to write in. Its page holds two lists placed *With this note* by *Project*: your To do (once
    your space has one) and *Project notes*. *New note* on either, and the bar's *New note in
-   GlueOS* while the page is open, make notes that already point to it.
-2. Write in *Goes here* what belongs there ("feedback and ideas about GlueOS"). A project with
+   Gluos* while the page is open, make notes that already point to it.
+2. Write in *Goes here* what belongs there ("feedback and ideas about Gluos"). A project with
    nothing there is still offered, but System 1 has only its name to go on.
 3. Or tag any note `project` yourself (in its Tags, or `#project` in its text): it is a
    project too, and joins the question's options on its own.
