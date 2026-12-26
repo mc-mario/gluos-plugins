@@ -1,9 +1,9 @@
 {
   "id": "trakt",
   "name": "Trakt",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "requires": {"gluos": ">=1.0.0 <2.0.0"},
-  "description": "Lets the assistant look a film or a series up in your Trakt history, list what you watched lately, mark one as watched, with a rating and a date, and put one on your watchlist. A title Trakt cannot match is reported with the closest ones it has, never guessed. Typing @ in a note or in the bar offers Trakt's titles, each with what your history says of it, and puts its card in the note, kept live. Setup is in README.md in this plugin's folder. Gluos uses Trakt but is not endorsed or certified by Trakt.",
+  "description": "Lets the assistant look a film or a series up in your Trakt history, list what you watched lately, mark one as watched, with a rating and a date, and put one on your watchlist. A title Trakt cannot match is reported with the closest ones it has, never guessed. Typing @ in a note or in the bar offers Trakt's titles, each with what your history says of it, and puts its card in the note, kept live; a title it records or plans from a note also heads that note's details, unless another plugin's card is there first. Setup is in README.md in this plugin's folder. Gluos uses Trakt but is not endorsed or certified by Trakt.",
   "icon": "film",
   "category": "apps",
   "mode": "deterministic",
@@ -135,13 +135,25 @@
       }
     }
   ],
-  "capabilities": ["external:trakt_record", "surfaces:object.block", "files:write", "records:read", "records:write"],
+  "capabilities": ["external:trakt_record", "surfaces:object.block", "surfaces:object.head", "files:write", "records:read", "records:write"],
   "collections": {
     "posters": {
       "type": "object",
       "required": ["name", "path"],
       "additionalProperties": false,
       "properties": { "name": {"type": "string"}, "path": {"type": "string"} }
+    },
+    "asked": {
+      "type": "object",
+      "required": ["params", "at"],
+      "additionalProperties": false,
+      "properties": { "params": {"type": "object"}, "at": {"type": "string"} }
+    },
+    "heads": {
+      "type": "object",
+      "required": ["object_id", "params"],
+      "additionalProperties": false,
+      "properties": { "object_id": {"type": "string"}, "params": {"type": "object"} }
     }
   },
   "config_schema": {
