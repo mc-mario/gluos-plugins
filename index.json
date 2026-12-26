@@ -1,0 +1,624 @@
+{
+  "schema": "gluos-plugins/index@1",
+  "generated_at": "2026-12-26T00:25:47Z",
+  "plugins": [
+    {
+      "id": "daily-prompt",
+      "name": "Daily prompt",
+      "description": "A journal at the top of Home: up to four short prompts a day, in the morning, at midday, in the afternoon and in the evening. Press one and write a line there; every answer goes to one note of that day, tagged journal, with links to what else you wrote. Some prompts come from your own notes, such as one from a year ago, and up to four a day are prepared by the assistant, which reads your recent notes, open to-dos, reminders due and calendar events once a day, before the morning prompt; a setting turns that off. When nothing is worth asking about, it falls back to thoughtful prompts such as writing about something that made you laugh. One you skip or leave goes away and leaves nothing behind. Choose how often it asks in its settings, and each time under Schedule.",
+      "category": "home",
+      "versions": [
+        {
+          "version": "0.5.1",
+          "published_at": "2026-12-26T00:25:14Z",
+          "sha256": "48d5832373610e33ae4fd0a2ed833b9d34a0c154d68705108bf27e0768f9067d",
+          "size": 17170,
+          "url": "https://github.com/mc-mario/gluos-plugins/releases/download/daily-prompt-v0.5.1/daily-prompt-0.5.1.tar.gz",
+          "api_url": "https://api.github.com/repos/mc-mario/gluos-plugins/releases/assets/943533446",
+          "requires": {
+            "gluos": ">=1.0.0 <2.0.0",
+            "python": []
+          },
+          "capabilities": [
+            "objects:read",
+            "objects:create",
+            "objects:write_blocks",
+            "records:read",
+            "records:write",
+            "calendar:read",
+            "surfaces:headline"
+          ],
+          "hosts": [],
+          "self_hosted": false,
+          "notes": []
+        }
+      ]
+    },
+    {
+      "id": "feeds",
+      "name": "Feeds",
+      "description": "Shows news on Home in one card, with a tab for each source you add, up to 20: Hacker News, Lobsters, a subreddit, or any RSS or Atom address. Each source is read every 30 minutes, and when you refresh the card, and shows its newest 15 items. Keep on a row saves it in your Karakeep when that plugin is on, or makes a note with its link and source. Reddit needs an app you register once at reddit.com/prefs/apps (see Settings). A source that can't be read keeps its last items and says so on its tab. No assistant run.",
+      "category": "home",
+      "versions": [
+        {
+          "version": "0.2.1",
+          "published_at": "2026-12-26T00:23:57Z",
+          "sha256": "816cf57d20c76a0b64cfa74b5dae90c298260334a050f759ed6820904c67b3d9",
+          "size": 14033,
+          "url": "https://github.com/mc-mario/gluos-plugins/releases/download/feeds-v0.2.1/feeds-0.2.1.tar.gz",
+          "api_url": "https://api.github.com/repos/mc-mario/gluos-plugins/releases/assets/943528570",
+          "requires": {
+            "gluos": ">=1.0.0 <2.0.0",
+            "python": []
+          },
+          "capabilities": [
+            "objects:create",
+            "records:read",
+            "records:write",
+            "surfaces:glance",
+            "tools:karakeep.save_link"
+          ],
+          "hosts": [
+            "hn.algolia.com",
+            "lobste.rs",
+            "news.ycombinator.com",
+            "oauth.reddit.com",
+            "www.reddit.com"
+          ],
+          "self_hosted": false,
+          "notes": []
+        }
+      ]
+    },
+    {
+      "id": "floppy",
+      "name": "Floppy",
+      "description": "Lets the assistant look a film, a series or a game up in your Floppy history, list what you finished lately, mark one as watched or played, with a rating and a date, and put one on your list of what to watch or play. A title Floppy cannot match is reported with the closest ones it has, never guessed. Typing @ in a note or in the bar offers your Floppy titles, each with what Floppy holds of it, and puts its card in the note, kept live.",
+      "category": "apps",
+      "icon": "film",
+      "versions": [
+        {
+          "version": "0.7.2",
+          "published_at": "2026-12-26T00:24:02Z",
+          "sha256": "831cc1fe144bd23b7009c0da4ec5219074eb4f3eacbafc5b66cd71df2eaf8eda",
+          "size": 14973,
+          "url": "https://github.com/mc-mario/gluos-plugins/releases/download/floppy-v0.7.2/floppy-0.7.2.tar.gz",
+          "api_url": "https://api.github.com/repos/mc-mario/gluos-plugins/releases/assets/943528974",
+          "requires": {
+            "gluos": ">=1.0.0 <2.0.0",
+            "python": []
+          },
+          "capabilities": [
+            "external:floppy_record",
+            "surfaces:object.block"
+          ],
+          "hosts": [],
+          "self_hosted": true,
+          "notes": []
+        }
+      ]
+    },
+    {
+      "id": "foolscap-margin",
+      "name": "Margin reader",
+      "description": "Reads what you wrote recently and leaves quiet margin notes anchored to your exact words. It never edits your text.",
+      "category": "notes",
+      "versions": [
+        {
+          "version": "0.1.2",
+          "published_at": "2026-12-26T00:24:08Z",
+          "sha256": "1851bfb8ce02fbd35d21cffa230171388b24976e2e4056ef828744e73a659b4b",
+          "size": 2871,
+          "url": "https://github.com/mc-mario/gluos-plugins/releases/download/foolscap-margin-v0.1.2/foolscap-margin-0.1.2.tar.gz",
+          "api_url": "https://api.github.com/repos/mc-mario/gluos-plugins/releases/assets/943529288",
+          "requires": {
+            "gluos": ">=1.0.0 <2.0.0",
+            "python": []
+          },
+          "capabilities": [
+            "objects:read",
+            "records:read",
+            "records:write",
+            "surfaces:object.margin"
+          ],
+          "hosts": [],
+          "self_hosted": false,
+          "notes": []
+        }
+      ]
+    },
+    {
+      "id": "gemini-live",
+      "name": "Gemini Live",
+      "description": "Talk to Gluos by voice through Google's Gemini Live. Your voice goes from this server to Google with your Gemini API key; the key never reaches your phone or browser. Gemini hears you, answers aloud and uses Gluos's tools on the call.",
+      "category": "voice",
+      "versions": [
+        {
+          "version": "0.1.3",
+          "published_at": "2026-12-26T00:24:13Z",
+          "sha256": "1159c795e2d7a7e05570e20ef07371b89d0e8f8dbba3cefa0f2522d7dee866c5",
+          "size": 8762,
+          "url": "https://github.com/mc-mario/gluos-plugins/releases/download/gemini-live-v0.1.3/gemini-live-0.1.3.tar.gz",
+          "api_url": "https://api.github.com/repos/mc-mario/gluos-plugins/releases/assets/943529587",
+          "requires": {
+            "gluos": ">=1.0.0 <2.0.0",
+            "python": [
+              "websockets"
+            ]
+          },
+          "capabilities": [
+            "external:gemini_live"
+          ],
+          "hosts": [],
+          "self_hosted": false,
+          "notes": []
+        }
+      ]
+    },
+    {
+      "id": "google-calendar",
+      "name": "Google Calendar",
+      "description": "Lets the assistant put an event on your Google Calendar when a capture names a day and a time, list what is coming up and find an event by words; Notes shows the calendar's events on each day. Times are read in your timezone, and one that cannot be read is reported, never guessed. Setup is in README.md in this plugin's folder.",
+      "category": "apps",
+      "versions": [
+        {
+          "version": "0.2.1",
+          "published_at": "2026-12-26T00:24:19Z",
+          "sha256": "52928dbe3114b93df2d4e6fe29ae9084c3aa3a6ec0a623c1deee8922927c1632",
+          "size": 9301,
+          "url": "https://github.com/mc-mario/gluos-plugins/releases/download/google-calendar-v0.2.1/google-calendar-0.2.1.tar.gz",
+          "api_url": "https://api.github.com/repos/mc-mario/gluos-plugins/releases/assets/943529956",
+          "requires": {
+            "gluos": ">=1.0.0 <2.0.0",
+            "python": [
+              "httpx"
+            ]
+          },
+          "capabilities": [
+            "external:google_calendar_write"
+          ],
+          "hosts": [
+            "oauth2.googleapis.com",
+            "www.googleapis.com"
+          ],
+          "self_hosted": false,
+          "notes": []
+        }
+      ]
+    },
+    {
+      "id": "home-chores",
+      "name": "Home chores",
+      "description": "A Room field for your notes and an Around the house list that gathers every note with a room, grouped by room. The Add a chore command makes a note to fill in.",
+      "category": "notes",
+      "versions": [
+        {
+          "version": "0.1.2",
+          "published_at": "2026-12-26T00:25:19Z",
+          "sha256": "7b2e02d37e062122db2ef08f0a138c5665778f65d1d9b95462d299cfe2358a79",
+          "size": 970,
+          "url": "https://github.com/mc-mario/gluos-plugins/releases/download/home-chores-v0.1.2/home-chores-0.1.2.tar.gz",
+          "api_url": "https://api.github.com/repos/mc-mario/gluos-plugins/releases/assets/943533856",
+          "requires": {
+            "gluos": ">=1.0.0 <2.0.0",
+            "python": []
+          },
+          "capabilities": [
+            "objects:create"
+          ],
+          "hosts": [],
+          "self_hosted": false,
+          "notes": []
+        }
+      ]
+    },
+    {
+      "id": "immich-daily-photo",
+      "name": "Photo of the day",
+      "description": "Each morning, shows one photo from an Immich album on Home: one taken on this day in an earlier year when the album has one. Needs your Immich address, the album and an API key with the album.read, asset.read and asset.view permissions.",
+      "category": "home",
+      "versions": [
+        {
+          "version": "0.1.4",
+          "published_at": "2026-12-26T00:25:24Z",
+          "sha256": "533f2fb6a7c71a2335bfae6b23f29aae712152af0d030e1e11c353b343ff9a0c",
+          "size": 6227,
+          "url": "https://github.com/mc-mario/gluos-plugins/releases/download/immich-daily-photo-v0.1.4/immich-daily-photo-0.1.4.tar.gz",
+          "api_url": "https://api.github.com/repos/mc-mario/gluos-plugins/releases/assets/943534179",
+          "requires": {
+            "gluos": ">=1.0.0 <2.0.0",
+            "python": []
+          },
+          "capabilities": [
+            "surfaces:glance",
+            "files:write",
+            "records:read",
+            "records:write"
+          ],
+          "hosts": [
+            "api.immich.app"
+          ],
+          "self_hosted": true,
+          "notes": []
+        }
+      ]
+    },
+    {
+      "id": "karakeep",
+      "name": "Karakeep",
+      "description": "Lets the assistant keep a link in your Karakeep, with your note and tags, find bookmarks there, list the latest ones and read the text Karakeep stored of one. Every Sunday morning, and when you ask, it suggests three to five unread bookmarks that fit what you have been writing about, each with a line on why.",
+      "category": "apps",
+      "versions": [
+        {
+          "version": "0.3.2",
+          "published_at": "2026-12-26T00:24:25Z",
+          "sha256": "dfcf91286c5c480077c243bea990ac5f212d00dde3535d94ec93099780b3f205",
+          "size": 9942,
+          "url": "https://github.com/mc-mario/gluos-plugins/releases/download/karakeep-v0.3.2/karakeep-0.3.2.tar.gz",
+          "api_url": "https://api.github.com/repos/mc-mario/gluos-plugins/releases/assets/943530297",
+          "requires": {
+            "gluos": ">=1.0.0 <2.0.0",
+            "python": []
+          },
+          "capabilities": [
+            "external:karakeep_write",
+            "objects:read",
+            "objects:create",
+            "records:read",
+            "records:write",
+            "surfaces:glance"
+          ],
+          "hosts": [],
+          "self_hosted": true,
+          "notes": []
+        }
+      ]
+    },
+    {
+      "id": "llm-wiki",
+      "name": "Knowledge compiler",
+      "description": "Compiles your notes into wiki pages that link back to their sources. It creates pages and links, and extends only the pages it created; it never edits your notes.",
+      "category": "notes",
+      "versions": [
+        {
+          "version": "0.1.2",
+          "published_at": "2026-12-26T00:24:31Z",
+          "sha256": "9496eb07a0a6a497c4c9475caca9f6c88f592bdd046a7617042ec1b9a180d97c",
+          "size": 3099,
+          "url": "https://github.com/mc-mario/gluos-plugins/releases/download/llm-wiki-v0.1.2/llm-wiki-0.1.2.tar.gz",
+          "api_url": "https://api.github.com/repos/mc-mario/gluos-plugins/releases/assets/943530636",
+          "requires": {
+            "gluos": ">=1.0.0 <2.0.0",
+            "python": []
+          },
+          "capabilities": [
+            "objects:read",
+            "objects:create",
+            "objects:write_blocks",
+            "links:write",
+            "records:read",
+            "records:write"
+          ],
+          "hosts": [],
+          "self_hosted": false,
+          "notes": []
+        }
+      ]
+    },
+    {
+      "id": "markdown-folder",
+      "name": "Markdown folder",
+      "description": "Lets the assistant write and add to Markdown notes in a folder on this server, such as an Obsidian vault. It never touches anything outside that folder.",
+      "category": "apps",
+      "versions": [
+        {
+          "version": "0.1.2",
+          "published_at": "2026-12-26T00:25:30Z",
+          "sha256": "b8d560c3cb0127d9f369d8d5bbb1d8615a5d6c9c5ff0c69a887cbe2af519888e",
+          "size": 1707,
+          "url": "https://github.com/mc-mario/gluos-plugins/releases/download/markdown-folder-v0.1.2/markdown-folder-0.1.2.tar.gz",
+          "api_url": "https://api.github.com/repos/mc-mario/gluos-plugins/releases/assets/943534553",
+          "requires": {
+            "gluos": ">=1.0.0 <2.0.0",
+            "python": []
+          },
+          "capabilities": [
+            "external:note_write"
+          ],
+          "hosts": [],
+          "self_hosted": false,
+          "notes": []
+        }
+      ]
+    },
+    {
+      "id": "obsidian",
+      "name": "Obsidian",
+      "description": "Lets the assistant find, read, write and add to notes in an Obsidian vault that Gluos keeps on this server, through Obsidian itself. It never touches anything outside that vault.",
+      "category": "apps",
+      "versions": [
+        {
+          "version": "0.4.1",
+          "published_at": "2026-12-26T00:24:36Z",
+          "sha256": "2c4621d8dbd728c8a489e87b3b0d023014d6b93db5155924017bb8ded8d25109",
+          "size": 8415,
+          "url": "https://github.com/mc-mario/gluos-plugins/releases/download/obsidian-v0.4.1/obsidian-0.4.1.tar.gz",
+          "api_url": "https://api.github.com/repos/mc-mario/gluos-plugins/releases/assets/943530937",
+          "requires": {
+            "gluos": ">=1.0.0 <2.0.0",
+            "python": []
+          },
+          "capabilities": [
+            "external:obsidian_write"
+          ],
+          "hosts": [],
+          "self_hosted": false,
+          "notes": []
+        }
+      ]
+    },
+    {
+      "id": "projects",
+      "name": "Projects",
+      "description": "Make notes into projects and let what you capture find its project. A project is a note tagged project; New project in the Command Bar makes one, with your To do and the project's notes placed in it. A note's Project field points to it, and once a note is finished the assistant picks the project it is for, or offers one.",
+      "category": "notes",
+      "versions": [
+        {
+          "version": "0.1.4",
+          "published_at": "2026-12-26T00:24:41Z",
+          "sha256": "427df27f2693e662ca90701aff5b3c14d9f7053fcad33d2e1ba905c5e649b720",
+          "size": 3155,
+          "url": "https://github.com/mc-mario/gluos-plugins/releases/download/projects-v0.1.4/projects-0.1.4.tar.gz",
+          "api_url": "https://api.github.com/repos/mc-mario/gluos-plugins/releases/assets/943531171",
+          "requires": {
+            "gluos": ">=1.0.0 <2.0.0",
+            "python": []
+          },
+          "capabilities": [
+            "objects:create"
+          ],
+          "hosts": [],
+          "self_hosted": false,
+          "notes": []
+        }
+      ]
+    },
+    {
+      "id": "sparky-meal-button",
+      "name": "SparkyFitness meal log",
+      "description": "Puts a Log meal button on each photo you capture. One tap sends the photo to your SparkyFitness food diary as a meal for that day. Nothing is sent until you approve it, unless you let it send on its own.",
+      "category": "notes",
+      "versions": [
+        {
+          "version": "0.1.2",
+          "published_at": "2026-12-26T00:25:35Z",
+          "sha256": "4fa72f0e158c387eee1058a5e7dcf943754d088d5502cc799a0fb5b8049aa0e8",
+          "size": 6754,
+          "url": "https://github.com/mc-mario/gluos-plugins/releases/download/sparky-meal-button-v0.1.2/sparky-meal-button-0.1.2.tar.gz",
+          "api_url": "https://api.github.com/repos/mc-mario/gluos-plugins/releases/assets/943534911",
+          "requires": {
+            "gluos": ">=1.0.0 <2.0.0",
+            "python": []
+          },
+          "capabilities": [
+            "objects:read",
+            "records:read",
+            "records:write",
+            "surfaces:timeline_card",
+            "external:sparky_post"
+          ],
+          "hosts": [],
+          "self_hosted": true,
+          "notes": []
+        }
+      ]
+    },
+    {
+      "id": "trakt",
+      "name": "Trakt",
+      "description": "Lets the assistant look a film or a series up in your Trakt history, list what you watched lately, mark one as watched, with a rating and a date, and put one on your watchlist. A title Trakt cannot match is reported with the closest ones it has, never guessed. Typing @ in a note or in the bar offers Trakt's titles, each with what your history says of it, and puts its card in the note, kept live. Setup is in README.md in this plugin's folder. Gluos uses Trakt but is not endorsed or certified by Trakt.",
+      "category": "apps",
+      "icon": "film",
+      "versions": [
+        {
+          "version": "0.1.1",
+          "published_at": "2026-12-26T00:24:46Z",
+          "sha256": "ff278b626f143cb14285fad84cf3a2844b85388584b4a62731061c628bfd3f38",
+          "size": 17093,
+          "url": "https://github.com/mc-mario/gluos-plugins/releases/download/trakt-v0.1.1/trakt-0.1.1.tar.gz",
+          "api_url": "https://api.github.com/repos/mc-mario/gluos-plugins/releases/assets/943531482",
+          "requires": {
+            "gluos": ">=1.0.0 <2.0.0",
+            "python": []
+          },
+          "capabilities": [
+            "external:trakt_record",
+            "surfaces:object.block",
+            "files:write",
+            "records:read",
+            "records:write"
+          ],
+          "hosts": [
+            "api.trakt.tv",
+            "app.trakt.tv",
+            "developer.trakt.tv"
+          ],
+          "self_hosted": false,
+          "notes": []
+        }
+      ]
+    },
+    {
+      "id": "transcribe",
+      "name": "Transcribe",
+      "description": "Writes down what you said in each voice capture, so search finds it by its words. Runs on this server with faster-whisper (installed separately), or sends the audio to a speech-to-text service you choose.",
+      "category": "notes",
+      "versions": [
+        {
+          "version": "0.1.2",
+          "published_at": "2026-12-26T00:24:52Z",
+          "sha256": "ec7977979f80707cf2adedcf19434a87b3ed2e5ea676db4a1feb6f1a4a5db18b",
+          "size": 3734,
+          "url": "https://github.com/mc-mario/gluos-plugins/releases/download/transcribe-v0.1.2/transcribe-0.1.2.tar.gz",
+          "api_url": "https://api.github.com/repos/mc-mario/gluos-plugins/releases/assets/943531820",
+          "requires": {
+            "gluos": ">=1.0.0 <2.0.0",
+            "python": []
+          },
+          "capabilities": [
+            "objects:read",
+            "attachments:write_transcript"
+          ],
+          "hosts": [
+            "api.openai.com"
+          ],
+          "self_hosted": true,
+          "notes": []
+        }
+      ]
+    },
+    {
+      "id": "vocabulary-review",
+      "name": "Vocabulary review",
+      "description": "Finds words you may not know in your notes and makes one card per word, with the sentence you read it in. Each card comes back when it is time to look at it again. It never edits your notes.",
+      "category": "notes",
+      "versions": [
+        {
+          "version": "0.2.2",
+          "published_at": "2026-12-26T00:24:57Z",
+          "sha256": "6994a8c09b66d495ce5ea74b28bd09e4819530527a8ccb442d2d062733521384",
+          "size": 9205,
+          "url": "https://github.com/mc-mario/gluos-plugins/releases/download/vocabulary-review-v0.2.2/vocabulary-review-0.2.2.tar.gz",
+          "api_url": "https://api.github.com/repos/mc-mario/gluos-plugins/releases/assets/943532171",
+          "requires": {
+            "gluos": ">=1.0.0 <2.0.0",
+            "python": []
+          },
+          "capabilities": [
+            "objects:read",
+            "objects:create",
+            "links:write",
+            "records:read",
+            "records:write",
+            "pulse:write",
+            "surfaces:screen",
+            "highlights:read"
+          ],
+          "hosts": [],
+          "self_hosted": false,
+          "notes": []
+        }
+      ]
+    },
+    {
+      "id": "voice-echo",
+      "name": "Voice echo",
+      "description": "An example voice for trying a call without a provider: it plays back what it hears and says back what you type. It calls one of Gluos's tools when you type tool and its name.",
+      "category": "voice",
+      "versions": [
+        {
+          "version": "0.1.3",
+          "published_at": "2026-12-26T00:25:41Z",
+          "sha256": "4184fabda6ef9aec79c443bf8ce234d2bbe7bb2263a73e24dc7d50cdbeeaf3fd",
+          "size": 1452,
+          "url": "https://github.com/mc-mario/gluos-plugins/releases/download/voice-echo-v0.1.3/voice-echo-0.1.3.tar.gz",
+          "api_url": "https://api.github.com/repos/mc-mario/gluos-plugins/releases/assets/943535259",
+          "requires": {
+            "gluos": ">=1.0.0 <2.0.0",
+            "python": []
+          },
+          "capabilities": [],
+          "hosts": [],
+          "self_hosted": false,
+          "notes": []
+        }
+      ]
+    },
+    {
+      "id": "weather-daily",
+      "name": "Today's weather",
+      "description": "Shows the weather for one place on Home: now, the next 12 hours, and today and the next three days with their low, high and chance of rain. Uses the free Open-Meteo forecast service; no account needed.",
+      "category": "home",
+      "versions": [
+        {
+          "version": "0.10.1",
+          "published_at": "2026-12-26T00:25:46Z",
+          "sha256": "8477a87f07fdde670c2aa74daffa73df6db6c5eb8517cf47c8cc9964fea23e75",
+          "size": 7756,
+          "url": "https://github.com/mc-mario/gluos-plugins/releases/download/weather-daily-v0.10.1/weather-daily-0.10.1.tar.gz",
+          "api_url": "https://api.github.com/repos/mc-mario/gluos-plugins/releases/assets/943535597",
+          "requires": {
+            "gluos": ">=1.0.0 <2.0.0",
+            "python": []
+          },
+          "capabilities": [
+            "surfaces:glance"
+          ],
+          "hosts": [
+            "api.open-meteo.com"
+          ],
+          "self_hosted": false,
+          "notes": []
+        }
+      ]
+    },
+    {
+      "id": "web-search",
+      "name": "Web search",
+      "description": "Lets the assistant search the web and read public pages as text. Search uses your SearXNG or a Brave Search key; reading pages needs neither. Addresses on your own network are never read.",
+      "category": "apps",
+      "versions": [
+        {
+          "version": "0.1.3",
+          "published_at": "2026-12-26T00:25:02Z",
+          "sha256": "b4d93c3496f9dc5578881abf664f0f269429b878f048b19d45aab1bd70716497",
+          "size": 5968,
+          "url": "https://github.com/mc-mario/gluos-plugins/releases/download/web-search-v0.1.3/web-search-0.1.3.tar.gz",
+          "api_url": "https://api.github.com/repos/mc-mario/gluos-plugins/releases/assets/943532587",
+          "requires": {
+            "gluos": ">=1.0.0 <2.0.0",
+            "python": []
+          },
+          "capabilities": [],
+          "hosts": [
+            "api.search.brave.com"
+          ],
+          "self_hosted": true,
+          "notes": []
+        }
+      ]
+    },
+    {
+      "id": "weekly-review",
+      "name": "Weekly review",
+      "description": "Every Sunday evening, and when you ask, writes a note on your week (what you captured each day, what is still open) and asks you one or two questions about how the week felt, whose answers join that note.",
+      "category": "notes",
+      "versions": [
+        {
+          "version": "0.2.2",
+          "published_at": "2026-12-26T00:25:09Z",
+          "sha256": "d19130cd17510105a560e6e4271153ae266dcf436f59328977a9d212c681dce2",
+          "size": 8128,
+          "url": "https://github.com/mc-mario/gluos-plugins/releases/download/weekly-review-v0.2.2/weekly-review-0.2.2.tar.gz",
+          "api_url": "https://api.github.com/repos/mc-mario/gluos-plugins/releases/assets/943533034",
+          "requires": {
+            "gluos": ">=1.0.0 <2.0.0",
+            "python": []
+          },
+          "capabilities": [
+            "objects:read",
+            "objects:create",
+            "objects:write_blocks",
+            "records:read",
+            "records:write",
+            "nodes:propose",
+            "surfaces:screen"
+          ],
+          "hosts": [],
+          "self_hosted": false,
+          "notes": []
+        }
+      ]
+    }
+  ]
+}
