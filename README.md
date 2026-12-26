@@ -21,6 +21,20 @@ reviewed before it reaches an install.
 Moving here from the core. Until `MKT.7` merges, the core's `plugins/` is still the source of truth and this repo
 is synced from it; send changes to the core until then.
 
+## Working on a plugin
+
+`core.lock` names the core commit the plugins are checked and tested against. With a checkout of the core at that
+commit (`<core>`):
+
+```
+uv run scripts/check.py --core <core> [--base origin/main]   # manifests, folder names, no import of glueos, versions raised
+uv run --project <core>/server pytest tests/                 # the plugins' tests, inside the core
+python3 scripts/release.py --dry-run                         # the tarballs into dist/ and the index it would publish
+```
+
+On `main`, CI runs `scripts/release.py`: a tag `<id>-v<version>` and a release with `<id>-<version>.tar.gz` for each
+new version, and `index.json` on the `index` branch.
+
 ## Contributing
 
 See [CONTRIBUTING.md](CONTRIBUTING.md).
