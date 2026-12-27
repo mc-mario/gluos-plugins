@@ -7,10 +7,11 @@ stored of one.
 A curator (PLG.43, #704), hybrid: on its Sunday cron or ``suggest-something-to-read`` this handler
 picks the candidates (unread, not marked *not interested*, not suggested in the last
 :data:`QUIET_DAYS`, at most :data:`CANDIDATES_MAX`) and the owner's latest notes, and
-``prompt.md`` chooses three to five that fit those notes, stores them in ``suggested`` and
-publishes the Home card. The handler draws the same card from those records on its
-:data:`PUBLISH` cron and after every press (:func:`draw`), so the card keeps one shape whatever
-the model drew. Its buttons are ``handler_only`` actions answered here at once: ``open`` makes
+``prompt.md`` chooses three to five that fit those notes and stores them in ``suggested``.
+The handler draws the Home card from those records right after the prompt (the ``later``
+trigger), on its :data:`PUBLISH` cron and after every press (:func:`draw`), so the card keeps
+one shape and each row's buttons carry that bookmark's own id. Its buttons are
+``handler_only`` actions answered here at once: ``open`` makes
 (or reopens) a note with the bookmark's link card and opens it, ``mark-read`` tags the bookmark
 ``read`` in Karakeep (it stays where it is, unarchived), ``not-interested`` keeps it out of every
 later suggestion; both take it off the card.
@@ -62,6 +63,9 @@ SUGGEST = "suggest-something-to-read"
 PUBLISH = "*/30 * * * *"  # upkeep cron: draws the Home card from the picks the prompt stored
 READ_TAG = "read"  # the Karakeep tag mark-read puts on a bookmark, and what keeps it unsuggested
 SURFACE = "plugin:karakeep:glance"
+ID = "karakeep"
+HEAD_SLOT = "object.head"
+HEAD_TAGS = 3  # of the bookmark's tags, on its card's quiet line
 UNREAD_READ = 50  # the newest unread bookmarks the curator looks at
 CANDIDATES_MAX = 15  # what the prompt chooses from
 NOTES_MAX = 20  # the owner's latest notes the prompt is pointed at
@@ -80,9 +84,14 @@ class NotFound(KarakeepError):
 
 
 def handle(ctx, trigger, payload):
-    if trigger["type"] == "cron" and trigger.get("expr") == PUBLISH:
+    if trigger["type"] == "later":
         draw(ctx)
-        return None  # upkeep only: the card is redrawn, no prompt run follows
+        return None  # redraw after the prompt stored the picks, no prompt run follows
+    if trigger["type"] == "cron" and trigger.get("expr") == PUBLISH:
+        sync_all_highlights(ctx)
+        sync_all_heads(ctx)
+        draw(ctx)
+        return None  # upkeep only: highlights and heads synced, card redrawn, no prompt run follows
     if trigger["type"] != "tool":
         return curate(ctx, trigger, payload)
     tool = trigger["name"]
@@ -182,7 +191,12 @@ def read(karakeep, payload):
 
 def curate(ctx, trigger, payload):
     if trigger["type"] == "cron" or trigger["id"] == SUGGEST:
-        return candidates(ctx, trigger)
+        candidates_for_prompt = candidates(ctx, trigger)
+        if candidates_for_prompt is not None:
+            # the prompt stores the picks; draw them here once it is done (and again as a backup)
+            ctx.run_later("draw-after-suggest-1", {"draw": True}, in_seconds=90)
+            ctx.run_later("draw-after-suggest-2", {"draw": True}, in_seconds=300)
+        return candidates_for_prompt
     bookmark_id = payload.get("id")
     if not isinstance(bookmark_id, str) or not BOOKMARK_ID.fullmatch(bookmark_id):
         return None  # not a press on one of our cards: nothing to do
@@ -280,23 +294,28 @@ def _picks(ctx):
     return [r.data for r in reversed(batch)]  # in the order they were picked
 
 
-def _card(picks, done="You went through these suggestions"):
-    """The Home card, as ``prompt.md`` draws it: one List, a row per pick drawn as Feeds draws its
-    rows (WEB.167): its title opens the bookmark, one quiet line says where it is from, when it was
-    saved and why it was picked, and the other ways to answer (as a note, read, not interested)
-    stand behind the row's "more" button; or one line when none is left with a way to ask for
-    more."""
+def _name(title):
+    """A page's title without what its site adds to it: ``Post | Site`` and GitHub's description."""
+    repo = re.match(r"GitHub - ([^:]+):", title)
+    return repo[1] if repo else title.rsplit(" | ", 1)[0].strip() or title
+
+
+def _card(picks, done="You went through these suggestions", base=None):
+    """The Home card: one List, a row per pick drawn as Feeds draws its rows (WEB.167): its title
+    opens the bookmark in Karakeep, one quiet line says why it was picked, where
+    it is from and when it was saved, and the other ways to answer (as a note, read, not interested) stand behind the
+    row's "more" button; or one line when none is left with a way to ask for more."""
     if not picks:
         more = {"event": {"name": f"karakeep.{SUGGEST}"}}
         return [{"id": "root", "component": "GlanceCard", "title": done,
                  "actions": [{"label": "Suggest more", "action": more}]}]  # fmt: skip
     rows = []
     for pick in picks:
-        row = {"title": pick["title"]}
-        url = pick.get("url")
-        if isinstance(url, str) and url.startswith(("http://", "https://")):
-            row["address"] = url
-        row["caption"] = " · ".join(p for p in (pick.get("context"), pick["why"]) if p)
+        row = {"title": _name(pick["title"])}
+        address = _preview(base, pick["bookmark_id"]) if base else pick.get("url")
+        if isinstance(address, str) and address.startswith(("http://", "https://")):
+            row["address"] = address
+        row["caption"] = " · ".join(p for p in (pick["why"], pick.get("context")) if p)
         row["actions"] = [
             {"label": label, "action": {"event": {"name": f"karakeep.{action}",
                                                    "context": {"id": pick["bookmark_id"]}}}}
@@ -308,6 +327,10 @@ def _card(picks, done="You went through these suggestions"):
             {"id": "picks", "component": "List", "items": rows}]  # fmt: skip
 
 
+def _preview(base, bookmark_id):
+    return f"{base}/dashboard/preview/{urllib.parse.quote(bookmark_id, safe='')}"
+
+
 def draw(ctx):
     """Draw the Home card from the picks ``prompt.md`` stored (collection ``suggested``), less
     what the owner already acted on: on the :data:`PUBLISH` cron and after every press."""
@@ -317,7 +340,7 @@ def draw(ctx):
         return
     done = _acted(ctx)
     left = [p for p in picks if p["bookmark_id"] not in done]
-    ctx.publish_surface("glance", _card(left), surface_id=SURFACE)
+    ctx.publish_surface("glance", _card(left, base=_base(ctx)), surface_id=SURFACE)
 
 
 def _act(ctx, bookmark_id, choice):
@@ -333,6 +356,11 @@ def open_note(ctx, bookmark_id):
         if row.data["bookmark_id"] == bookmark_id:
             note = ctx.get_object(row.data["object_id"])
             if note is not None and not note.get("archived_at"):
+                try:
+                    sync_highlights(ctx, bookmark_id, note["id"])
+                    sync_head(ctx, bookmark_id, note["id"])
+                except KarakeepError:
+                    pass  # the note opens even when Karakeep cannot be reached right now
                 return {"open": note["id"]}
     path = f"/bookmarks/{urllib.parse.quote(bookmark_id, safe='')}?includeContent=false"
     try:
@@ -346,17 +374,212 @@ def open_note(ctx, bookmark_id):
         url = f"{_base(ctx)}/dashboard/preview/{urllib.parse.quote(bookmark_id, safe='')}"
     title = shown["title"][:300]
     content = bookmark.get("content") if isinstance(bookmark.get("content"), dict) else {}
-    card = {"type": "link_card", "url": url, "title": title}
+    card = {"type": "link_card", "url": _preview(_base(ctx), bookmark_id), "title": title}
     if isinstance(content.get("description"), str) and content["description"].strip():
         card["description"] = content["description"][:1000]
     blocks = [card]
     why = next((p["why"] for p in _picks(ctx) if p["bookmark_id"] == bookmark_id), None)
     if why:
         blocks.append({"type": "markdown", "text": f"Suggested because: {why}"})
+    highlights = _highlights_markdown(_highlights(ctx, bookmark_id))
+    if highlights:
+        blocks.append({"id": "highlights", "type": "markdown", "text": highlights})
     note = ctx.create_object("note", title=title, blocks={"version": 1, "blocks": blocks})
     ctx.put_record("opened", {"bookmark_id": bookmark_id, "object_id": note["id"]},
                    record_id=f"karakeep:opened:{bookmark_id}")  # fmt: skip
+    _publish_head(ctx, bookmark, note["id"])
     return {"open": note["id"]}
+
+
+def _highlights_markdown(highlights):
+    """The Highlights section for these Karakeep highlights, or ``None`` when there is none."""
+    lines = ["## Highlights"]
+    for h in highlights:
+        text = " ".join(str(h.get("text") or "").split())
+        note = " ".join(str(h.get("note") or "").split())
+        if not text and not note:
+            continue
+        line = f"> {text}" if text else ""
+        if note:
+            line = f"{line} ({note})" if line else f"> {note}"
+        lines.append(line)
+    return "\n\n".join(lines) if len(lines) > 1 else None
+
+
+def _is_highlights_block(block):
+    if not isinstance(block, dict):
+        return False
+    if block.get("id") == "highlights":
+        return True
+    text = block.get("text")
+    if block.get("type") != "markdown" or not isinstance(text, str):
+        return False
+    first = next((line.strip() for line in text.lstrip().splitlines() if line.strip()), "")
+    return first == "## Highlights"
+
+
+def sync_highlights(ctx, bookmark_id, note_id):
+    """Keep the Highlights section of a bookmark's note in step with Karakeep; leaves every other
+    block (including what the owner wrote in the note) as it is."""
+    note = ctx.get_object(note_id)
+    if note is None or note.get("archived_at"):
+        return False
+    doc = note.get("blocks")
+    if not isinstance(doc, dict) or not isinstance(doc.get("blocks"), list):
+        return False
+    current = doc["blocks"]
+    wanted = _highlights_markdown(_highlights(ctx, bookmark_id))
+    updated, found = [], False
+    for block in current:
+        if not _is_highlights_block(block):
+            updated.append(block)
+            continue
+        if found or not wanted:
+            continue  # a duplicate or a section Karakeep no longer has
+        replacement = dict(block)
+        replacement.setdefault("id", "highlights")
+        replacement["type"] = "markdown"
+        replacement["text"] = wanted
+        updated.append(replacement)
+        found = True
+    if not found and wanted:
+        updated.append({"id": "highlights", "type": "markdown", "text": wanted})
+    if updated == current:
+        return False
+    new_doc = dict(doc)
+    new_doc["blocks"] = updated
+    ctx.update_blocks(note_id, new_doc, expected_updated_at=note["updated_at"])
+    return True
+
+
+def sync_all_highlights(ctx):
+    """Sync every note opened from a bookmark; one bookmark Karakeep cannot answer for does not
+    stop the others."""
+    for row in _records(ctx, "opened"):
+        try:
+            sync_highlights(ctx, row.data["bookmark_id"], row.data["object_id"])
+        except KarakeepError:
+            continue
+
+
+def _head_card(ctx, bookmark):
+    """The live card at the top of an opened note's details, under the note's own title: the page
+    and the bookmark in Karakeep, each a link, one quiet line with the day it was saved and its
+    first tags, and the owner's note in Karakeep."""
+    shown = _shown(bookmark)
+    url = shown.get("url") or ""
+    host = (urllib.parse.urlsplit(url).hostname or "").removeprefix("www.")
+    saved = _date(shown.get("saved"))
+    links = [_link("Karakeep", _preview(_base(ctx), shown["id"]))]
+    if host and url.startswith(("http://", "https://")) and len(url) <= 2048:
+        links.insert(0, _link(host, url))
+    quiet = [
+        f"Saved {saved.day} {saved:%b %Y}" if saved else "",
+        *shown["tags"][:HEAD_TAGS],
+        "Archived" if shown["archived"] else "",
+    ]
+    lines = [
+        {"id": "links", "component": "Text", "text": " · ".join(links)},
+        {
+            "id": "quiet",
+            "component": "Text",
+            "variant": "caption",
+            "tone": "muted",
+            "text": " · ".join(q for q in quiet if q),
+        },
+        {
+            "id": "note",
+            "component": "Text",
+            "text": " ".join((shown.get("note") or "").split())[:300],
+        },
+    ]
+    lines = [line for line in lines if line["text"]]
+    root = {"id": "root", "component": "Column", "children": [line["id"] for line in lines]}
+    return [{**root, "gap": "tight"}, *lines]
+
+
+def _link(words, address):
+    return f"[{words}]({address.replace('(', '%28').replace(')', '%29')})"
+
+
+def _head_id(note_id):
+    return f"plugin:{ID}:object.head:{note_id}"
+
+
+def _publish_head(ctx, bookmark, note_id):
+    """Put the bookmark's live card at the top of this note's details; leave it alone when
+    another plugin holds the place."""
+    try:
+        ctx.publish_surface(
+            HEAD_SLOT,
+            _head_card(ctx, bookmark),
+            surface_id=_head_id(note_id),
+            target_object_id=note_id,
+        )
+    except ctx.HeadTaken:
+        return False
+    return True
+
+
+def _remove_head(ctx, note_id):
+    try:
+        ctx.remove_surface(_head_id(note_id))
+    except ctx.ToolError:
+        pass
+
+
+def sync_head(ctx, bookmark_id, note_id, bookmark=None):
+    """Keep one opened note's head card true to Karakeep; remove it once the note is gone."""
+    note = ctx.get_object(note_id)
+    if note is None or note.get("archived_at"):
+        _remove_head(ctx, note_id)
+        return False
+    if bookmark is None:
+        path = f"/bookmarks/{urllib.parse.quote(bookmark_id, safe='')}?includeContent=false"
+        bookmark = _call(_karakeep(ctx), "GET", path)
+    return _publish_head(ctx, bookmark, note_id)
+
+
+def sync_all_heads(ctx):
+    """Refresh every opened note's head card; a bookmark Karakeep cannot answer for is left as
+    it is, and one it no longer holds loses the card."""
+    for row in _records(ctx, "opened"):
+        bookmark_id, note_id = row.data["bookmark_id"], row.data["object_id"]
+        try:
+            sync_head(ctx, bookmark_id, note_id)
+        except NotFound:
+            _remove_head(ctx, note_id)
+        except KarakeepError:
+            continue
+
+
+def refresh_head(ctx, bookmark_id):
+    """Redraw the head card of notes opened from this bookmark after a change in Karakeep."""
+    ids = [r.data["object_id"] for r in _records(ctx, "opened")
+           if r.data["bookmark_id"] == bookmark_id]  # fmt: skip
+    if not ids:
+        return
+    path = f"/bookmarks/{urllib.parse.quote(bookmark_id, safe='')}?includeContent=false"
+    try:
+        bookmark = _call(_karakeep(ctx), "GET", path)
+    except KarakeepError:
+        return
+    for note_id in ids:
+        sync_head(ctx, bookmark_id, note_id, bookmark=bookmark)
+
+
+def _highlights(ctx, bookmark_id):
+    """The highlights the owner added to this bookmark in Karakeep, in reading order."""
+    path = f"/bookmarks/{urllib.parse.quote(bookmark_id, safe='')}/highlights"
+    try:
+        answer = _call(_karakeep(ctx), "GET", path)
+    except NotFound:
+        return []  # a Karakeep from before the highlights endpoint
+    rows = answer.get("highlights") if isinstance(answer, dict) else None
+    if not isinstance(rows, list):
+        return []
+    found = [h for h in rows if isinstance(h, dict)]
+    return sorted(found, key=lambda h: h.get("startOffset") or 0)
 
 
 def mark_read(ctx, bookmark_id):
@@ -368,6 +591,7 @@ def mark_read(ctx, bookmark_id):
     except NotFound:
         pass  # gone from Karakeep: nothing left to tag
     _act(ctx, bookmark_id, "read")
+    refresh_head(ctx, bookmark_id)
     return {"done": f"Tagged {READ_TAG} in Karakeep"}
 
 
