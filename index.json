@@ -1,6 +1,6 @@
 {
   "schema": "gluos-plugins/index@1",
-  "generated_at": "2026-12-26T00:42:29Z",
+  "generated_at": "2026-12-27T14:33:52Z",
   "plugins": [
     {
       "id": "daily-prompt",
@@ -271,6 +271,30 @@
       "description": "Lets the assistant keep a link in your Karakeep, with your note and tags, find bookmarks there, list the latest ones and read the text Karakeep stored of one. Every Sunday morning, and when you ask, it suggests three to five unread bookmarks that fit what you have been writing about, each with a line on why.",
       "category": "apps",
       "versions": [
+        {
+          "version": "0.4.0",
+          "published_at": "2026-12-27T14:33:51Z",
+          "sha256": "874a2114f70aefb1078699b06918503cbc4f66830f28e6eeb5d493da73f72d12",
+          "size": 11864,
+          "url": "https://github.com/mc-mario/gluos-plugins/releases/download/karakeep-v0.4.0/karakeep-0.4.0.tar.gz",
+          "api_url": "https://api.github.com/repos/mc-mario/gluos-plugins/releases/assets/952704006",
+          "requires": {
+            "gluos": ">=1.0.0 <2.0.0",
+            "python": []
+          },
+          "capabilities": [
+            "external:karakeep_write",
+            "objects:read",
+            "objects:create",
+            "records:read",
+            "records:write",
+            "surfaces:glance",
+            "surfaces:object.head"
+          ],
+          "hosts": [],
+          "self_hosted": true,
+          "notes": []
+        },
         {
           "version": "0.3.2",
           "published_at": "2026-12-26T00:24:25Z",
