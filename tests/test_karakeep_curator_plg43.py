@@ -9,6 +9,7 @@ at once, with no model run. Karakeep's HTTP is the fake of ``test_karakeep_plugi
 
 import asyncio
 import json
+import runpy
 import sqlite3
 import urllib.request
 from pathlib import Path
@@ -190,8 +191,8 @@ async def test_suggests_from_the_bar_and_each_button_answers_at_once(
     # The card the button redrew is Feeds' row (WEB.167): the title opens the bookmark, one quiet
     # line, the answers behind the row's "more" button
     (row,) = card_rows(conn)
-    assert row["address"] == "https://calm.example/ai-fatigue" and "figures" not in row
-    assert row["caption"].endswith(curator.picks["bm01"]) and row["caption"].count("\n") == 0
+    assert row["address"] == f"{BASE}/dashboard/preview/bm01" and "figures" not in row
+    assert row["caption"].startswith(curator.picks["bm01"]) and row["caption"].count("\n") == 0
     assert [a["label"] for a in row["actions"]] == ["Open as a note", "Mark as read",
                                                      "Not interested"]  # fmt: skip
 
@@ -202,8 +203,17 @@ async def test_suggests_from_the_bar_and_each_button_answers_at_once(
     note = (await client.get(f"/api/v1/objects/{note_id}")).json()
     assert note["title"] == "Coping with AI fatigue" and note["created_by"] == "plugin:karakeep"
     link, why = note["blocks"]["blocks"]
-    assert (link["type"], link["url"]) == ("link_card", "https://calm.example/ai-fatigue")
+    assert (link["type"], link["url"]) == ("link_card", f"{BASE}/dashboard/preview/bm01")
     assert why["text"] == f"Suggested because: {curator.picks['bm01']}"
+    # its card at the head of the details: the page, the way to Karakeep, one quiet line, and never
+    # the title the note shows right above it
+    head = surfaces.get_surface(conn, f"plugin:karakeep:object.head:{note_id}")
+    assert head is not None and isinstance(head.a2ui_components, list)
+    parts = {c["id"]: c for c in head.a2ui_components if isinstance(c, dict)}
+    said = [c["text"] for c in parts.values() if c["component"] == "Text"]
+    kept, page = f"{BASE}/dashboard/preview/bm01", "https://calm.example/ai-fatigue"
+    assert said == [f"[calm.example]({page}) · [Karakeep]({kept})", "Saved 1 Dec 2026"]
+
     again = await client.post(ACTIONS, json=act("open", "bm01"))
     assert again.json()["result"] == {"open": note_id}
 
@@ -258,8 +268,8 @@ async def test_the_sunday_run_and_an_empty_shelf(
     await asyncio.to_thread(tick, upkeep)
     (row,) = card_rows(conn)
     assert row["title"] == "Coping with AI fatigue"
-    assert row["address"] == "https://calm.example/ai-fatigue"
-    assert row["caption"] == "calm.example · saved 1 Dec · You wrote about AI tools."
+    assert row["address"] == f"{BASE}/dashboard/preview/bm01"
+    assert row["caption"] == "You wrote about AI tools. · calm.example · saved 1 Dec"
     assert len(curator.data) == 1
 
     # a denied write leaves Karakeep alone; a dismissed bookmark is still taken off
@@ -276,3 +286,17 @@ async def test_the_sunday_run_and_an_empty_shelf(
     assert asked.status_code == 200 and asked.json()["queued"] is False
     assert titles(conn) == ["Nothing unread in Karakeep to suggest"]
     assert len(curator.data) == 1
+
+
+@pytest.mark.parametrize(
+    ("title", "name"),
+    [
+        ("Mistral 5 Nano and Flash | Hacker News", "Mistral 5 Nano and Flash"),
+        ("GitHub - riozilla/hermes-proactive: A set of instructions", "riozilla/hermes-proactive"),
+        ("Sphinx \u2014 outsource your thinking", "Sphinx \u2014 outsource your thinking"),
+    ],
+)
+def test_a_row_names_the_page_without_what_its_site_adds(title: str, name: str) -> None:
+    source = runpy.run_path(str(PLUGINS / ID / "handler.py"))
+    (_, rows) = source["_card"]([{"bookmark_id": "bm01", "title": title, "why": "You asked."}])
+    assert [r["title"] for r in rows["items"]] == [name]
