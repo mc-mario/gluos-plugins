@@ -1,7 +1,7 @@
 {
   "id": "gemini-live",
   "name": "Gemini Live",
-  "version": "0.1.3",
+  "version": "0.1.4",
   "requires": {"gluos": ">=1.0.0 <2.0.0", "python": ["websockets"]},
   "description": "Talk to Gluos by voice through Google's Gemini Live. Your voice goes from this server to Google with your Gemini API key; the key never reaches your phone or browser. Gemini hears you, answers aloud and uses Gluos's tools on the call.",
   "category": "voice",

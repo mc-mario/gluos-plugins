@@ -151,7 +151,9 @@ def _gemini_schema(schema, defs=None, seen=()):
 def setup(config, instructions, tools, handle_=None):
     """The first message of a session: the model, its voice and language, the call's instructions
     and tools, transcription both ways, the owner always interrupting, resumption and a sliding
-    window."""
+    window. Start of speech is the less sensitive setting: on a phone's loudspeaker the default
+    took a noise or the tail of Glu's own voice for the owner, cut Glu off and talked over
+    itself."""
     model = str(config.get("model") or MODEL)
     voice = str(config.get("voice") or VOICE)
     language = str(config.get("language") or "")
@@ -178,7 +180,10 @@ def setup(config, instructions, tools, handle_=None):
         },
         "systemInstruction": {"parts": [{"text": instructions}]},
         "realtimeInputConfig": {
-            "automaticActivityDetection": {"disabled": False},
+            "automaticActivityDetection": {
+                "disabled": False,
+                "startOfSpeechSensitivity": "START_SENSITIVITY_LOW",
+            },
             "activityHandling": "START_OF_ACTIVITY_INTERRUPTS",
         },
         "inputAudioTranscription": {},
