@@ -1,9 +1,9 @@
 {
   "id": "daily-prompt",
-  "name": "Daily prompt",
-  "version": "0.5.1",
-  "requires": {"gluos": ">=1.0.0 <2.0.0"},
-  "description": "A journal at the top of Home: up to four short prompts a day, in the morning, at midday, in the afternoon and in the evening. Press one and write a line there; every answer goes to one note of that day, tagged journal, with links to what else you wrote. Some prompts come from your own notes, such as one from a year ago, and up to four a day are prepared by the assistant, which reads your recent notes, open to-dos, reminders due and calendar events once a day, before the morning prompt; a setting turns that off. When nothing is worth asking about, it falls back to thoughtful prompts such as writing about something that made you laugh. One you skip or leave goes away and leaves nothing behind. Choose how often it asks in its settings, and each time under Schedule.",
+  "name": "Journal",
+  "version": "1.0.0",
+  "requires": {"gluos": ">=1.1.0 <2.0.0"},
+  "description": "A journal on the page of each day: the day in one line, the measures you choose (each a tick, a number, a choice or a few words), your own words, and a month that shows its days as a sheet. Start with journal: in the Command Bar to write on today's page. Up to four short prompts a day appear at the top of Home, in the morning, at midday, in the afternoon and in the evening: press one, write a line there, and it goes on that day's page. Nothing has to be written, and a prompt you skip or leave goes away and leaves nothing behind. Some prompts come from your own notes, such as one from a year ago, and up to four a day are prepared by the assistant: once a day, before the morning prompt, it reads your recent notes, open to-dos, reminders due and calendar events and sends them to the model you set up, leaving out the pages of your days; a setting turns that off. Choose how often it asks in its settings, and each time under Schedule. Journal notes it made before become the pages of their days. Turned off, every page stays with its words and values; the prompts, the empty measures and the month go.",
   "category": "home",
   "mode": "hybrid",
   "triggers": [
@@ -22,8 +22,8 @@
     { "type": "cron", "expr": "30 16 * * *", "handler_only": true }
   ],
   "capabilities": [
-    "objects:read", "objects:create", "objects:write_blocks", "records:read", "records:write",
-    "calendar:read", "surfaces:headline"
+    "objects:read", "day:page", "records:read", "records:write", "calendar:read",
+    "surfaces:headline"
   ],
   "prompt_capabilities": ["records:write"],
   "collections": {
@@ -118,6 +118,43 @@
     "type": "object",
     "additionalProperties": false,
     "properties": {
+      "line": {
+        "title": "The day in one line",
+        "type": "boolean",
+        "default": true
+      },
+      "measures": {
+        "title": "Measures",
+        "type": "array",
+        "maxItems": 20,
+        "default": [],
+        "description": "What today's page asks for. Days already written keep what they hold.",
+        "items": {
+          "title": "Measure",
+          "type": "object",
+          "required": ["name", "kind"],
+          "additionalProperties": false,
+          "properties": {
+            "name": { "title": "Name", "type": "string" },
+            "kind": {
+              "title": "Kind",
+              "type": "string",
+              "enum": ["tick", "number", "choice", "text"],
+              "default": "tick"
+            },
+            "options": { "title": "Options, separated by commas", "type": "string" },
+            "line": { "title": "Drawn as a line", "type": "boolean" }
+          }
+        }
+      },
+      "words": {
+        "title": "Also written as",
+        "type": "array",
+        "maxItems": 10,
+        "default": ["journal", "diario"],
+        "description": "Names of today's page. Start with one and a colon in the Command Bar to write on it.",
+        "items": { "title": "Name", "type": "string" }
+      },
       "times": {
         "title": "When it asks",
         "type": "string",
@@ -147,6 +184,20 @@
         "maximum": 24
       }
     }
+  },
+  "lists": [
+    {
+      "id": "month",
+      "title": "Journal",
+      "definition": { "views": [{ "name": "Month", "layout": "month", "by": "$day" }] }
+    }
+  ],
+  "day_page": {
+    "line": "The day in one line",
+    "line_if": "line",
+    "fields_from": "measures",
+    "words": "words",
+    "month": "month"
   },
   "max_tool_calls": 8,
   "output_schema": {
