@@ -1,0 +1,350 @@
+{
+  "id": "tandoor",
+  "name": "Tandoor",
+  "version": "0.6.2",
+  "requires": {"gluos": ">=1.0.0 <2.0.0"},
+  "description": "Conecta Gluos con tu Tandoor (Tandoor Recipes, en tu propio servidor): crea recetas a partir de tus notas, busca las que ya tienes, pone foto a tus recetas y planifica el menú de la semana en su calendario de comidas. Necesita la dirección de tu Tandoor y un token de API; cómo se consiguen está en el README.md del plugin.",
+  "category": "apps",
+  "mode": "deterministic",
+  "triggers": [
+    {
+      "type": "cron",
+      "expr": "0 7 * * *"
+    },
+    {
+      "type": "tool",
+      "name": "status",
+      "read_only": true,
+      "description": "Comprueba que el plugin llega a Tandoor. Changes nothing. Returns {done}, cuántas recetas hay (recipes) y los tipos de comida que Tandoor tiene (meal_types), que son los nombres que acepta plan_meal.",
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {}
+      }
+    },
+    {
+      "type": "tool",
+      "name": "find_recipes",
+      "read_only": true,
+      "description": "Busca recetas en el Tandoor del dueño por palabras de su nombre o de su descripción. Changes nothing. Returns {done, recipes}: cada receta con id, name y servings. Sin query devuelve las últimas del recetario.",
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "query": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100,
+            "description": "Las palabras a buscar en el recetario; vacío para las últimas recetas"
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 50,
+            "default": 10,
+            "description": "Cuántas recetas como mucho"
+          }
+        }
+      }
+    },
+    {
+      "type": "tool",
+      "name": "week_plan",
+      "read_only": true,
+      "description": "Lee el menú del Tandoor del dueño: qué receta tiene planificada cada día. Changes nothing. Returns {done, days}: cada día con date, weekday y meals (meal = tipo de comida, recipe, recipe_id, note, servings).",
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "from": {
+            "type": "string",
+            "format": "date",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+            "description": "Primer día del menú (AAAA-MM-DD); hoy cuando se deja fuera"
+          },
+          "days": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 14,
+            "default": 7,
+            "description": "Cuántos días a partir de ese"
+          }
+        }
+      }
+    },
+    {
+      "type": "tool",
+      "name": "create_recipe",
+      "description": "Añade una receta al recetario del Tandoor del dueño, con sus ingredientes y sus pasos. Nada se envía si el dueño no lo ha permitido. Returns {done, created, recipe_id}; done dice en palabras cuántos pasos e ingredientes guardó Tandoor.",
+      "input_schema": {
+        "type": "object",
+        "required": ["name"],
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200,
+            "description": "El nombre de la receta, como lo diría el dueño"
+          },
+          "description": {
+            "type": "string",
+            "maxLength": 4000,
+            "description": "Una o dos frases sobre la receta"
+          },
+          "servings": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 50,
+            "description": "Para cuántas raciones es"
+          },
+          "ingredients": {
+            "type": "array",
+            "maxItems": 60,
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            "description": "Un ingrediente por elemento, con su cantidad cuando se sepa («200 g de arroz»)"
+          },
+          "steps": {
+            "type": "array",
+            "maxItems": 40,
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 1000
+            },
+            "description": "Un paso por elemento, en el orden en que se hacen"
+          },
+          "source_url": {
+            "type": "string",
+            "maxLength": 500,
+            "description": "De dónde sale la receta, si es un enlace"
+          },
+          "note_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "description": "La nota de Gluos de la que sale la receta, para no crearla dos veces"
+          }
+        }
+      }
+    },
+    {
+      "type": "tool",
+      "name": "update_recipe",
+      "description": "Corrige el nombre, la descripción, las raciones, los ingredientes o los pasos de una receta ya creada en Tandoor; si solo se dan los pasos se conservan sus ingredientes, y al revés. Nada se envía si el dueño no lo ha permitido. Returns {done, updated, recipe_id}.",
+      "input_schema": {
+        "type": "object",
+        "required": ["recipe_id"],
+        "additionalProperties": false,
+        "properties": {
+          "recipe_id": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "El número de la receta en Tandoor"
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200,
+            "description": "El nombre de la receta, como lo diría el dueño"
+          },
+          "description": {
+            "type": "string",
+            "maxLength": 4000,
+            "description": "Una o dos frases sobre la receta"
+          },
+          "servings": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 50,
+            "description": "Para cuántas raciones es"
+          },
+          "ingredients": {
+            "type": "array",
+            "maxItems": 60,
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            "description": "Un ingrediente por elemento, con su cantidad cuando se sepa («200 g de arroz»)"
+          },
+          "steps": {
+            "type": "array",
+            "maxItems": 40,
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 1000
+            },
+            "description": "Un paso por elemento, en el orden en que se hacen"
+          }
+        }
+      }
+    },
+    {
+      "type": "tool",
+      "name": "set_recipe_image",
+      "description": "Pone o cambia la foto de una receta de Tandoor con una imagen adjunta de Gluos o con una imagen ya codificada en base64. Tandoor solo guarda JPEG, PNG, WebP o GIF de hasta 15 megapíxeles: otra imagen (HEIC, AVIF) se rechaza sin mandarla. Nada se envía si el dueño no lo ha permitido. Returns {done, image_set}.",
+      "input_schema": {
+        "type": "object",
+        "required": ["recipe_id"],
+        "additionalProperties": false,
+        "properties": {
+          "recipe_id": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "El número de la receta en Tandoor"
+          },
+          "attachment_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "description": "El adjunto de imagen de la nota en Gluos"
+          },
+          "image_base64": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 8000000,
+            "description": "La imagen ya codificada en base64 (o una URL de datos)"
+          },
+          "image_mime": {
+            "type": "string",
+            "maxLength": 60,
+            "description": "No hace falta: el tipo se lee de la propia imagen"
+          }
+        }
+      }
+    },
+    {
+      "type": "tool",
+      "name": "plan_meal",
+      "description": "Pone una receta en el menú de un día del Tandoor del dueño, en el tipo de comida que se diga (los nombres son los que devuelve status). Nada se envía si el dueño no lo ha permitido. Una receta o un tipo de comida que Tandoor no tiene claros no se adivinan: done lo dice y candidates trae las recetas parecidas.",
+      "input_schema": {
+        "type": "object",
+        "required": ["date", "meal"],
+        "additionalProperties": false,
+        "properties": {
+          "date": {
+            "type": "string",
+            "format": "date",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+            "description": "El día del menú, AAAA-MM-DD"
+          },
+          "meal": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 60,
+            "description": "El tipo de comida como lo llama Tandoor, por ejemplo Comida o Cena"
+          },
+          "recipe_id": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "El número de la receta en Tandoor"
+          },
+          "recipe_name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200,
+            "description": "El nombre de la receta; solo se usa si coincide con una sola"
+          },
+          "servings": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 50,
+            "description": "Para cuántas raciones se cocina"
+          },
+          "note": {
+            "type": "string",
+            "maxLength": 500,
+            "description": "Una nota corta para ese día del menú"
+          }
+        }
+      }
+    }
+  ],
+  "capabilities": [
+    "external:tandoor_recipe",
+    "objects:read",
+    "records:read",
+    "records:write",
+    "surfaces:glance"
+  ],
+  "collections": {
+    "recipes": {
+      "type": "object",
+      "required": ["object_id", "recipe_id", "name"],
+      "additionalProperties": false,
+      "properties": {
+        "object_id": {
+          "type": "string"
+        },
+        "recipe_id": {
+          "type": "integer"
+        },
+        "name": {
+          "type": "string"
+        }
+      }
+    },
+    "api": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "mealplan_path": {
+          "type": "string"
+        },
+        "mealplan_shape": {
+          "type": "string"
+        },
+        "mealtype_path": {
+          "type": "string"
+        }
+      }
+    }
+  },
+  "home_blocks": [
+    {
+      "surface_id": "plugin:tandoor:week",
+      "title": "Menú de la semana",
+      "sizes": [
+        "small",
+        "medium"
+      ],
+      "default_size": "medium",
+      "chromes": [
+        "card"
+      ],
+      "default_chrome": "card",
+      "show": "relevant"
+    }
+  ],
+  "config_schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "base_url": {
+        "title": "Dirección de Tandoor",
+        "description": "Donde abres Tandoor, por ejemplo http://tandoor:8080 o http://host.docker.internal:9928. Si Gluos va en Docker, «localhost» no es tu ordenador.",
+        "type": "string",
+        "pattern": "^https?://",
+        "maxLength": 300
+      },
+      "api_token": {
+        "title": "Token de API de Tandoor",
+        "description": "El «token de API» de tu perfil de Tandoor («Restablecer token de API»), pegado tal cual; también vale el token de sesión (cabecera X-Session-Token) o uno OAuth2.",
+        "type": "string",
+        "writeOnly": true,
+        "minLength": 1,
+        "maxLength": 500
+      }
+    }
+  },
+  "entry": {
+    "handler": "handler.py"
+  }
+}

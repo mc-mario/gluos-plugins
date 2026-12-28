@@ -5,12 +5,12 @@ from pathlib import Path
 
 from tests.test_plugin_home_blocks import Client
 
-EXAMPLES = Path(__file__).resolve().parents[1] / "plugins" / "examples"
+PLUGINS = Path(__file__).resolve().parents[1] / "plugins"
 
 
 async def test_the_bundled_plugins_list_their_blocks(make_client: Client, tmp_path: Path) -> None:
     for name in ("weather-daily", "immich-daily-photo"):
-        shutil.copytree(EXAMPLES / name, tmp_path / "examples" / name)
+        shutil.copytree(PLUGINS / name, tmp_path / name)
     async with make_client(GLUEOS_PLUGINS_DIR=str(tmp_path)) as client:
         views = {v["id"]: v["home_blocks"] for v in (await client.get("/api/v1/plugins")).json()}
     assert views == {

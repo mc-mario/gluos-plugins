@@ -1,7 +1,7 @@
 {
   "id": "daily-prompt",
   "name": "Journal",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "requires": {"gluos": ">=1.1.0 <2.0.0"},
   "description": "A journal on the page of each day: the day in one line, the measures you choose (each a tick, a number, a choice or a few words), your own words, and a month that shows its days as a sheet. Start with journal: in the Command Bar to write on today's page. Up to four short prompts a day appear at the top of Home, in the morning, at midday, in the afternoon and in the evening: press one, write a line there, and it goes on that day's page. Nothing has to be written, and a prompt you skip or leave goes away and leaves nothing behind. Some prompts come from your own notes, such as one from a year ago, and up to four a day are prepared by the assistant: once a day, before the morning prompt, it reads your recent notes, open to-dos, reminders due and calendar events and sends them to the model you set up, leaving out the pages of your days; a setting turns that off. Choose how often it asks in its settings, and each time under Schedule. Journal notes it made before become the pages of their days. Turned off, every page stays with its words and values; the prompts, the empty measures and the month go.",
   "category": "home",
