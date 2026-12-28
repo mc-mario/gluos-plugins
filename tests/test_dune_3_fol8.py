@@ -1,8 +1,9 @@
 """FOL.8: the "Dune 3" case of #1091, from a wish typed in one line to what the owner thought of it.
 
-Real app, database, queue (immediate), Floppy connector and Markdown folder connector, driven over
-HTTP on a clock the test moves. Faked: Floppy's HTTP edge (``test_floppy_plugin``), which here
-remembers what it is told, and the model, scripted to do what its prompt says. Each ``step_<n>_...``
+Real app, database, queue (immediate), Floppy connector and a notes folder connector (the core's
+``fixtures/plugins/notes-folder``), driven over HTTP on a clock the test moves. Faked: Floppy's
+HTTP edge (``test_floppy_plugin``), which here remembers what it is told, and the model, scripted
+to do what its prompt says. Each ``step_<n>_...``
 is the step of #1091 it is named after. Posting the review to Letterboxd (the end of step 4) is not
 built: FOL.7.
 """
@@ -27,6 +28,7 @@ from glueos import tasks
 from glueos.domain import capture, glance
 from glueos.harness import HarnessResult
 from glueos.mcp_tools import Scope
+from tests.shipped import FIXTURES
 from tests.test_capture_run import FakeHarness, answer, ingest
 from tests.test_floppy_plugin import (
     BASE,
@@ -47,7 +49,7 @@ WISH = "- A film I want to watch goes on my Floppy list; ask me a week later whe
 SEEN, THOUGHT = "¿Has visto ya Dune 3?", "¿Qué te pareció Dune 3?"
 YES, NOT_YET = "Sí, la vi ayer", "Todavía no"
 REVIEW = "Un 9. El final me dejó clavado en la butaca."
-PLAN, RECORD, WRITE = "floppy__plan", "floppy__record", "markdown_folder__write_note"
+PLAN, RECORD, WRITE = "floppy__plan", "floppy__record", "notes_folder__write_note"
 CARD = "[Dune 3]"
 MADRID = ZoneInfo("Europe/Madrid")
 Client = Callable[..., AbstractAsyncContextManager[httpx.AsyncClient]]
@@ -166,10 +168,10 @@ async def home(
     """The owner's install: both connectors on, and the line about films to watch in their text."""
     folder = tmp_path / "plugins"
     shutil.copytree(PLUGINS / "floppy", folder / "floppy")
-    shutil.copytree(PLUGINS / "examples" / "markdown-folder", folder / "markdown-folder")
+    shutil.copytree(FIXTURES / "notes-folder", folder / "notes-folder")
     configs = {
         "floppy": {"base_url": BASE, "token": TOKEN},
-        "markdown-folder": {"folder": str(vault)},
+        "notes-folder": {"folder": str(vault)},
     }
     env = {"GLUEOS_PLUGINS_DIR": str(folder), "GLUEOS_TIMEZONE": "Europe/Madrid"}
     async with make_client(**env) as client:
