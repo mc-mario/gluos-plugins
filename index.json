@@ -1,13 +1,36 @@
 {
   "schema": "gluos-plugins/index@1",
-  "generated_at": "2026-12-27T14:33:52Z",
+  "generated_at": "2026-12-28T03:05:17Z",
   "plugins": [
     {
       "id": "daily-prompt",
-      "name": "Daily prompt",
-      "description": "A journal at the top of Home: up to four short prompts a day, in the morning, at midday, in the afternoon and in the evening. Press one and write a line there; every answer goes to one note of that day, tagged journal, with links to what else you wrote. Some prompts come from your own notes, such as one from a year ago, and up to four a day are prepared by the assistant, which reads your recent notes, open to-dos, reminders due and calendar events once a day, before the morning prompt; a setting turns that off. When nothing is worth asking about, it falls back to thoughtful prompts such as writing about something that made you laugh. One you skip or leave goes away and leaves nothing behind. Choose how often it asks in its settings, and each time under Schedule.",
+      "name": "Journal",
+      "description": "A journal on the page of each day: the day in one line, the measures you choose (each a tick, a number, a choice or a few words), your own words, and a month that shows its days as a sheet. Start with journal: in the Command Bar to write on today's page. Up to four short prompts a day appear at the top of Home, in the morning, at midday, in the afternoon and in the evening: press one, write a line there, and it goes on that day's page. Nothing has to be written, and a prompt you skip or leave goes away and leaves nothing behind. Some prompts come from your own notes, such as one from a year ago, and up to four a day are prepared by the assistant: once a day, before the morning prompt, it reads your recent notes, open to-dos, reminders due and calendar events and sends them to the model you set up, leaving out the pages of your days; a setting turns that off. Choose how often it asks in its settings, and each time under Schedule. Journal notes it made before become the pages of their days. Turned off, every page stays with its words and values; the prompts, the empty measures and the month go.",
       "category": "home",
       "versions": [
+        {
+          "version": "1.0.0",
+          "published_at": "2026-12-28T03:05:16Z",
+          "sha256": "5ee8e611fc71665c3f236b73441e22a8b770b580a0bfcb8f61887fed42cd0b35",
+          "size": 16767,
+          "url": "https://github.com/mc-mario/gluos-plugins/releases/download/daily-prompt-v1.0.0/daily-prompt-1.0.0.tar.gz",
+          "api_url": "https://api.github.com/repos/mc-mario/gluos-plugins/releases/assets/955871020",
+          "requires": {
+            "gluos": ">=1.1.0 <2.0.0",
+            "python": []
+          },
+          "capabilities": [
+            "objects:read",
+            "day:page",
+            "records:read",
+            "records:write",
+            "calendar:read",
+            "surfaces:headline"
+          ],
+          "hosts": [],
+          "self_hosted": false,
+          "notes": []
+        },
         {
           "version": "0.5.1",
           "published_at": "2026-12-26T00:25:14Z",
