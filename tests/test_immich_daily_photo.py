@@ -31,7 +31,7 @@ from tests.test_plugin_rescan import fire
 
 PLUGINS = Path(__file__).resolve().parents[1] / "plugins"
 ID = "immich-daily-photo"
-FOLDER = PLUGINS / "examples" / ID
+FOLDER = PLUGINS / ID
 SURFACE = f"plugin:{ID}:today"
 CRON: dict[str, JsonValue] = {"type": "cron", "expr": "0 7 * * *"}
 REFRESH: dict[str, JsonValue] = {"type": "action", "id": "refresh"}

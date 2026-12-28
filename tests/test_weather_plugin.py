@@ -1,4 +1,4 @@
-"""PLG.15: the weather-daily example plugin, and plugins discovered under ``plugins/examples``.
+"""PLG.15: the weather-daily plugin, and plugins discovered under ``plugins/examples``.
 
 The repo's real ``plugins/`` folder, database, app and Huey; the only fake is the outbound HTTP
 call (``urllib.request.urlopen``), so no test touches the network.
@@ -10,6 +10,7 @@ import json
 import re
 import socket
 import sqlite3
+import time
 import urllib.error
 import urllib.request
 from datetime import UTC, datetime, timedelta
@@ -33,7 +34,7 @@ from tests.test_plugin_rescan import fire
 
 PLUGINS = Path(__file__).resolve().parents[1] / "plugins"
 ID = "weather-daily"
-FOLDER = PLUGINS / "examples" / ID
+FOLDER = PLUGINS / ID
 SURFACE = f"plugin:{ID}:today"
 CRON: dict[str, JsonValue] = {"type": "cron", "expr": "0 6,12,18 * * *"}
 REFRESH: dict[str, JsonValue] = {"type": "action", "id": "refresh"}
@@ -110,19 +111,23 @@ class FakeResponse(io.BytesIO):
 
 
 class FakeForecast:
-    """Stands in for ``urllib.request.urlopen``: records each request, then answers or raises."""
+    """Stands in for ``urllib.request.urlopen``: records each request, then answers or raises
+    with the first of ``replies`` while there are any, else with ``reply``."""
 
     def __init__(self) -> None:
         self.requests: list[tuple[str, float | None]] = []
         self.sent: list[urllib.request.Request] = []
         self.reply: Any = answer()
+        self.replies: list[Any] = []
+        self.slept: list[float] = []
 
     def __call__(self, request: urllib.request.Request, timeout: float | None = None) -> Any:
         self.requests.append((request.full_url, timeout))
         self.sent.append(request)
-        if isinstance(self.reply, BaseException):
-            raise self.reply
-        body = self.reply if isinstance(self.reply, bytes) else json.dumps(self.reply).encode()
+        reply = self.replies.pop(0) if self.replies else self.reply
+        if isinstance(reply, BaseException):
+            raise reply
+        body = reply if isinstance(reply, bytes) else json.dumps(reply).encode()
         return FakeResponse(body)
 
     def query(self) -> dict[str, list[str]]:
@@ -135,6 +140,7 @@ class FakeForecast:
 def forecast(monkeypatch: pytest.MonkeyPatch) -> FakeForecast:
     fake = FakeForecast()
     monkeypatch.setattr(urllib.request, "urlopen", fake)
+    monkeypatch.setattr(time, "sleep", fake.slept.append)  # a retry never waits for real
 
     def no_network(*args: object) -> None:
         raise AssertionError("tests never open a real connection")
@@ -285,7 +291,7 @@ def test_an_invalid_example_stops_discovery_like_any_plugin(tmp_path: Path) -> N
         registry.discover(tmp_path)
 
 
-def test_the_repo_ships_weather_daily_as_a_valid_deterministic_example() -> None:
+def test_the_repo_ships_weather_daily_as_a_valid_deterministic_plugin() -> None:
     ids = [m["id"] for m in registry.discover(PLUGINS)]
     assert ID in ids and len(ids) == len(set(ids))
     assert sorted(p.name for p in FOLDER.iterdir() if not p.name.startswith(("_", "."))) == [
@@ -299,7 +305,7 @@ def test_the_repo_ships_weather_daily_as_a_valid_deterministic_example() -> None
     assert json.loads(vector.read_text()) == doc
 
 
-async def test_an_example_installs_disabled_and_is_listed(make_client: Any, no_model: None) -> None:
+async def test_it_installs_disabled_and_is_listed(make_client: Any, no_model: None) -> None:
     async with make_client(GLUEOS_PLUGINS_DIR=str(PLUGINS)) as client:
         listed = {p["id"]: p for p in (await client.get("/api/v1/plugins")).json()}
     assert listed[ID]["enabled"] is False and listed[ID]["actions"] == ["refresh"]
@@ -812,6 +818,49 @@ def test_a_failure_names_the_step_that_failed(
     assert said in row["last_error"]
     assert "html" not in row["last_error"].lower()
     assert [r.status for r in runs(installed)] == ["error"]
+
+
+def test_a_passing_503_is_tried_again_and_the_forecast_shows(
+    installed: sqlite3.Connection, forecast: FakeForecast
+) -> None:
+    registry.enable(installed, ID, PLACE)
+    forecast.replies = [http_error(503)]
+    run(installed, CRON)
+    assert len(forecast.requests) == 2 and forecast.slept == [0.5]
+    assert card(installed) is not None and health(installed).state == "ok"
+
+
+def test_a_network_error_is_tried_again_and_a_retry_after_is_waited(
+    installed: sqlite3.Connection, forecast: FakeForecast
+) -> None:
+    registry.enable(installed, ID, PLACE)
+    busy = http_error(429)
+    busy.headers["Retry-After"] = "2"
+    forecast.replies = [urllib.error.URLError(ConnectionResetError("reset")), busy]
+    run(installed, CRON)
+    assert len(forecast.requests) == 3 and forecast.slept == [0.5, 2.0]
+    assert health(installed).state == "ok"
+
+
+def test_three_503s_fail_as_one_did(installed: sqlite3.Connection, forecast: FakeForecast) -> None:
+    registry.enable(installed, ID, PLACE)
+    forecast.replies = [http_error(503), http_error(503)]
+    forecast.reply = http_error(503, b'{"error": true, "reason": "Too busy"}')
+    with pytest.raises(RuntimeError) as raised:
+        run(installed, CRON)
+    assert str(raised.value) == f"{STEP} answered HTTP 503: Too busy"
+    assert len(forecast.requests) == 3 and forecast.slept == [0.5, 1.5]
+    assert card(installed) is None and health(installed).state == "failed"
+
+
+def test_a_refusal_is_not_tried_again(
+    installed: sqlite3.Connection, forecast: FakeForecast
+) -> None:
+    registry.enable(installed, ID, PLACE)
+    forecast.reply = http_error(400, b'{"error": true, "reason": "Latitude must be in range"}')
+    with pytest.raises(RuntimeError, match="HTTP 400"):
+        run(installed, CRON)
+    assert len(forecast.requests) == 1 and forecast.slept == []
 
 
 def test_recovery_clears_the_degraded_state(
