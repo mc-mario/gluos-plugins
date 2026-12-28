@@ -1,11 +1,10 @@
-"""PLG.47: the weekly review's Week screen and vocabulary review's Words screen.
+"""PLG.47: the weekly review's Week screen.
 
-Each plugin's handler fills its screen section by section (``plugin:<id>:screen:<screen>:<section>``
-in slot ``screen``) on its runs: the weekly review on its Sunday cron, *Write this week*, its
-buttons and a refresh cron; vocabulary review on its crons and *Find new words*. A refresh cron
-only fills the screen and never reaches the model; opening a screen runs nothing; a row's Open is a
-``handler_only`` action that answers ``{"open": <id>}``, or ``{"open": "now", "node": <id>}`` for a
-question about no note (WEB.188). Real plugin folders, real SQLite, Huey
+Its handler fills the screen section by section (``plugin:<id>:screen:<screen>:<section>`` in slot
+``screen``) on its runs: its Sunday cron, *Write this week*, its buttons and a refresh cron. A
+refresh cron only fills the screen and never reaches the model; opening a screen runs nothing; a
+row's Open is a ``handler_only`` action that answers ``{"open": <id>}``, or ``{"open": "now",
+"node": <id>}`` for a question about no note (WEB.188). Real plugin folders, real SQLite, Huey
 inline; the harness is never called.
 """
 
@@ -30,7 +29,7 @@ from glueos.validation import validate_surface
 
 Client = Callable[..., AbstractAsyncContextManager[httpx.AsyncClient]]
 PLUGINS = Path(__file__).resolve().parents[1] / "plugins"
-WEEK, VOCAB = "weekly-review", "vocabulary-review"
+WEEK = "weekly-review"
 MADRID = ZoneInfo("Europe/Madrid")
 AT = datetime(2026, 12, 9, 10, 0, tzinfo=MADRID)  # Wednesday of week 50 (7 to 13 December)
 CHOICE = {"type": "choice", "options": [{"label": "Rye", "value": "rye"},
@@ -42,7 +41,7 @@ def manifest(plugin_id: str) -> dict[str, Any]:
 
 
 def refresh(plugin_id: str) -> dict[str, Any]:
-    """The cron that only fills the screen (the second one each plugin declares)."""
+    """The cron that only fills the screen (the second one the plugin declares)."""
     return [t for t in manifest(plugin_id)["triggers"] if t["type"] == "cron"][1]
 
 
@@ -95,26 +94,19 @@ def installed(conn: sqlite3.Connection, monkeypatch: pytest.MonkeyPatch) -> sqli
         raise AssertionError("a screen is filled without a model")
 
     monkeypatch.setattr(agentic, "harness_port", no_model)
-    for plugin_id in (WEEK, VOCAB):
-        registry.install(conn, manifest(plugin_id))
-        registry.enable(conn, plugin_id)
+    registry.install(conn, manifest(WEEK))
+    registry.enable(conn, WEEK)
     return conn
 
 
-def test_both_declare_a_screen_behind_its_capability() -> None:
-    week, words = manifest(WEEK), manifest(VOCAB)
-    assert "surfaces:screen" in week["capabilities"] and "surfaces:screen" in words["capabilities"]
+def test_it_declares_a_screen_behind_its_capability() -> None:
+    week = manifest(WEEK)
+    assert "surfaces:screen" in week["capabilities"]
     assert [(s["id"], s["label"], s["icon"]) for s in week["screens"]] == [
         ("week", "Week", "calendar")
     ]
     assert [(x["id"], x["column"]) for x in week["screens"][0]["sections"]] == [
         ("days", "main"), ("open", "main"), ("numbers", "side"), ("past", "side"),
-    ]  # fmt: skip
-    assert [(s["id"], s["label"], s["icon"]) for s in words["screens"]] == [
-        ("words", "Words", "book")
-    ]
-    assert [(x["id"], x["column"]) for x in words["screens"][0]["sections"]] == [
-        ("today", "main"), ("numbers", "side"),
     ]  # fmt: skip
 
 
@@ -131,7 +123,7 @@ def test_the_week_screen_counts_the_week_and_opens_what_is_open(
     note(conn, monday - timedelta(days=2), "Walk on Saturday")  # last week's: the comparison
     pulse.put(conn, old, pulse.PulsePut(regime="once", due_at="2026-12-09T09:00:00"),
               AT - timedelta(days=1), MADRID)  # fmt: skip
-    word = objects.create_object(conn, kind="vocab.card", title="atisbar", actor=f"plugin:{VOCAB}")
+    word = objects.create_object(conn, kind="vocab.card", title="atisbar", actor="plugin:other")
     pulse.put(
         conn,
         word.id,
@@ -246,108 +238,23 @@ def test_skip_is_offered_only_beside_the_reviews_own_question(
     assert titles == ["How did it feel?", "Which bread?"]
 
 
-def test_an_empty_words_screen_says_how_it_fills_and_what_comes_next(
-    installed: sqlite3.Connection,
-) -> None:
-    conn = installed
-    handle(conn, VOCAB, refresh(VOCAB))
-    today = parts(sections(conn, VOCAB)["today"])
-    assert today["about"]["text"].startswith("Words you may not know from your notes")
-    assert today["list"]["text"] == "No words come back now."
-    assert today["find_label"]["text"] == "Find new words"
-
-    card = objects.create_object(conn, kind="vocab.card", title="atisbar",
-                                 actor=f"plugin:{VOCAB}").id  # fmt: skip
-    _, ctx = handle(conn, VOCAB, refresh(VOCAB))
-    ctx.put_record("cards", {"word": "atisbar", "card_id": card}, target_object_id=card,
-                   record_id="c0")  # fmt: skip
-    for due, said in (
-        ("2026-12-09T18:00:00", "later today"),
-        ("2026-12-10T09:00:00", "tomorrow"),
-        ("2026-12-12T09:00:00", "on Saturday"),
-        ("2027-01-14T09:00:00", "on 14 January"),
-    ):
-        pulse.put(conn, card, pulse.PulsePut(regime="once", due_at=due), AT, MADRID)
-        handle(conn, VOCAB, refresh(VOCAB))
-        today = parts(sections(conn, VOCAB)["today"])
-        assert today["list"]["text"] == f"The next one comes back {said}."
-
-    handle(conn, VOCAB, refresh(VOCAB), {"max_cards": 1})  # full: a search adds nothing
-    assert "find" not in parts(sections(conn, VOCAB)["today"])
-
-
-def test_the_words_screen_lists_the_words_that_come_back(installed: sqlite3.Connection) -> None:
-    conn = installed
-    source = note(conn, AT - timedelta(days=3), "# Balcony plan\nDesde el balcón se atisba el mar.")
-    cards = {}
-    for n, word in enumerate(("atisbar", "sobremesa")):
-        card = objects.create_object(conn, kind="vocab.card", title=word,
-                                     actor=f"plugin:{VOCAB}").id  # fmt: skip
-        cards[word] = card
-        data = {"word": word, "sentence": "Desde el balcón se atisba el mar.",
-                "source_id": source, "card_id": card}  # fmt: skip
-        _, ctx = handle(conn, VOCAB, {"type": "cron", "expr": "0 6,18 * * *"})
-        ctx.put_record("words", data, target_object_id=card, record_id=f"w{n}")
-        ctx.put_record("cards", {"word": word, "card_id": card}, target_object_id=card,
-                       record_id=f"c{n}")  # fmt: skip
-    # The handler's clock is AT, while records are stamped by the database's clock: put them at AT
-    # so the 8-week sparkline is deterministic whenever the test runs.
-    stamp = AT.astimezone(UTC).isoformat(timespec="milliseconds").replace("+00:00", "Z")
-    with db.transaction(conn):
-        conn.execute("UPDATE plugin_records SET updated_at = ? WHERE plugin_id = ?", (stamp, VOCAB))
-    due = pulse.PulsePut(regime="once", due_at="2026-12-09T09:30:00")
-    pulse.put(conn, cards["atisbar"], due, AT - timedelta(days=1), MADRID)
-    stranger = note(conn, AT - timedelta(days=2), "Not a word")
-    pulse.put(conn, stranger, due, AT - timedelta(days=1), MADRID)  # due, but not a card
-
-    result, _ = handle(conn, VOCAB, refresh(VOCAB), {"language": "Spanish", "level": "B2"})
-    assert result is None
-    screen = sections(conn, VOCAB)
-    assert set(screen) == {"today", "numbers"}
-    today = parts(screen["today"])
-    assert today["list"]["title"] == "Today"
-    assert today["list"]["items"] == [{
-        "title": "atisbar",
-        "caption": "“Desde el balcón se atisba el mar.” · Balcony plan",
-        "action": {"label": "Open", "action": {"event": {
-            "name": f"{VOCAB}.open-card", "context": {"id": cards["atisbar"]}}}},
-    }]  # fmt: skip
-    assert today["find"]["action"] == {"event": {"name": f"{VOCAB}.find-words"}}
-    numbers = parts(screen["numbers"])
-    assert "words" not in numbers  # a total that only grows is not shown
-    assert (numbers["month"]["value"], numbers["month"]["caption"]) == ("2", "None last month")
-    assert numbers["line"]["kind"] == "sparkline"
-    assert numbers["line"]["series"][0]["values"] == [0, 0, 0, 0, 0, 0, 0, 2]
-
-    pulse.unschedule(conn, cards["atisbar"])  # looked at: a regular run fills it again
-    handle(conn, VOCAB, {"type": "cron", "expr": "0 6,18 * * *"})
-    assert parts(sections(conn, VOCAB)["today"])["list"] == {
-        "id": "list",
-        "component": "Text",
-        "variant": "caption",
-        "text": "No words come back now.",
-    }
-
-
 @pytest.fixture
 async def app(make_client: Client) -> AsyncIterator[httpx.AsyncClient]:
     async with make_client(GLUEOS_PLUGINS_DIR=str(PLUGINS)) as client:
         yield client
 
 
-async def test_opening_runs_nothing_and_the_menu_offers_both(
+async def test_opening_runs_nothing_and_the_menu_offers_it(
     app: httpx.AsyncClient, db_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     def no_model(*_: Any, **__: Any) -> None:
         raise AssertionError("a screen is filled without a model")
 
     monkeypatch.setattr(agentic, "harness_port", no_model)
-    for plugin_id in (WEEK, VOCAB):
-        assert (await app.post(f"/api/v1/plugins/{plugin_id}/enable")).status_code == 204
+    assert (await app.post(f"/api/v1/plugins/{WEEK}/enable")).status_code == 204
     listed = {p["id"]: p for p in (await app.get("/api/v1/plugins")).json()}
     assert listed[WEEK]["screens"][0]["title"] == "Week"
-    assert listed[VOCAB]["screens"][0]["title"] == "Words"
-    menu = {"items": ["home", "notes", f"{WEEK}/week", f"{VOCAB}/words"]}
+    menu = {"items": ["home", "notes", f"{WEEK}/week"]}
     reply = await app.put("/api/v1/settings/places.menu", json=menu)
     assert reply.status_code == 200 and reply.json() == menu
 
@@ -358,12 +265,11 @@ async def test_opening_runs_nothing_and_the_menu_offers_both(
         assert (await app.get("/api/v1/surfaces", params={"slot": "screen"})).json() == []
         assert runs() == before  # opening a screen reads; it runs nothing
 
-        for plugin_id in (WEEK, VOCAB):  # a refresh cron's Run now: the handler only
-            ran = await app.post(f"/api/v1/plugins/{plugin_id}/run", json={"trigger": "cron:1"})
-            assert ran.status_code == 200 and ran.json()["run"]["status"] == "ok", ran.text
+        # a refresh cron's Run now: the handler only
+        ran = await app.post(f"/api/v1/plugins/{WEEK}/run", json={"trigger": "cron:1"})
+        assert ran.status_code == 200 and ran.json()["run"]["status"] == "ok", ran.text
         shown = (await app.get("/api/v1/surfaces", params={"slot": "screen"})).json()
         assert sorted(s["surface_id"] for s in shown) == [
-            f"plugin:{VOCAB}:screen:words:numbers", f"plugin:{VOCAB}:screen:words:today",
             f"plugin:{WEEK}:screen:week:days", f"plugin:{WEEK}:screen:week:numbers",
             f"plugin:{WEEK}:screen:week:open", f"plugin:{WEEK}:screen:week:past",
         ]  # fmt: skip
@@ -374,14 +280,13 @@ async def test_opening_runs_nothing_and_the_menu_offers_both(
         conn.close()
 
     made = (await app.post("/api/v1/objects", json={"kind": "note", "title": "Boiler"})).json()
-    for name, target in ((f"{WEEK}.open-note", made["id"]), (f"{VOCAB}.open-card", made["id"])):
-        press = {"userAction": {"name": name, "surfaceId": "core-glance",
-                                "context": {"id": target}}}  # fmt: skip
-        reply = await app.post("/api/v1/actions", json=press)
-        assert reply.status_code == 200 and reply.json()["result"] == {"open": target}
-        press["userAction"]["context"] = {"id": "nope"}
-        gone = (await app.post("/api/v1/actions", json=press)).json()["result"]
-        assert "open" not in gone and gone["done"].endswith("no longer here")
+    press = {"userAction": {"name": f"{WEEK}.open-note", "surfaceId": "core-glance",
+                            "context": {"id": made["id"]}}}  # fmt: skip
+    reply = await app.post("/api/v1/actions", json=press)
+    assert reply.status_code == 200 and reply.json()["result"] == {"open": made["id"]}
+    press["userAction"]["context"] = {"id": "nope"}
+    gone = (await app.post("/api/v1/actions", json=press)).json()["result"]
+    assert "open" not in gone and gone["done"].endswith("no longer here")
 
     conn = db.connect(db_path)
     try:  # a question about no note, still waiting: Now on Home, with it in view
