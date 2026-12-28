@@ -1,6 +1,6 @@
 {
   "schema": "gluos-plugins/index@1",
-  "generated_at": "2026-12-28T20:26:24Z",
+  "generated_at": "2026-12-28T21:19:36Z",
   "plugins": [
     {
       "id": "daily-prompt",
@@ -8,6 +8,29 @@
       "description": "A journal on the page of each day: the day in one line, the measures you choose (each a tick, a number, a choice or a few words), your own words, and a month that shows its days as a sheet. Start with journal: in the Command Bar to write on today's page. Up to four short prompts a day appear at the top of Home, in the morning, at midday, in the afternoon and in the evening: press one, write a line there, and it goes on that day's page. Nothing has to be written, and a prompt you skip or leave goes away and leaves nothing behind. Some prompts come from your own notes, such as one from a year ago, and up to four a day are prepared by the assistant: once a day, before the morning prompt, it reads your recent notes, open to-dos, reminders due and calendar events and sends them to the model you set up, leaving out the pages of your days; a setting turns that off. Choose how often it asks in its settings, and each time under Schedule. Journal notes it made before become the pages of their days. Turned off, every page stays with its words and values; the prompts, the empty measures and the month go.",
       "category": "home",
       "versions": [
+        {
+          "version": "1.0.1",
+          "published_at": "2026-12-28T21:19:15Z",
+          "sha256": "8bea33b1ae60ae6a5a1e3b3f665d29a4e3d934d3a6f857dba97a96b424e6381b",
+          "size": 16768,
+          "url": "https://github.com/mc-mario/gluos-plugins/releases/download/daily-prompt-v1.0.1/daily-prompt-1.0.1.tar.gz",
+          "api_url": "https://api.github.com/repos/mc-mario/gluos-plugins/releases/assets/960943306",
+          "requires": {
+            "gluos": ">=1.1.0 <2.0.0",
+            "python": []
+          },
+          "capabilities": [
+            "objects:read",
+            "day:page",
+            "records:read",
+            "records:write",
+            "calendar:read",
+            "surfaces:headline"
+          ],
+          "hosts": [],
+          "self_hosted": false,
+          "notes": []
+        },
         {
           "version": "1.0.0",
           "published_at": "2026-12-28T03:05:16Z",
@@ -52,6 +75,38 @@
             "surfaces:headline"
           ],
           "hosts": [],
+          "self_hosted": false,
+          "notes": []
+        }
+      ]
+    },
+    {
+      "id": "daily-unsplash-banner",
+      "name": "Unsplash banner",
+      "description": "Cada mañana muestra en Home un banner con una foto horizontal al azar de Unsplash, sin clave de API y sin atribución: solo la foto. Guarda las últimas fotos (14 por defecto) con su enlace en unsplash.com; pídele al asistente el enlace o la copia de cualquiera con la herramienta recent_photos. Si Unsplash no responde, usa picsum.photos ese día.",
+      "category": "home",
+      "versions": [
+        {
+          "version": "0.1.1",
+          "published_at": "2026-12-28T21:19:20Z",
+          "sha256": "644af3c33379303410ed19f40f9aa848aaf04d8e64d27ed30712774d3cdfb148",
+          "size": 5512,
+          "url": "https://github.com/mc-mario/gluos-plugins/releases/download/daily-unsplash-banner-v0.1.1/daily-unsplash-banner-0.1.1.tar.gz",
+          "api_url": "https://api.github.com/repos/mc-mario/gluos-plugins/releases/assets/960943756",
+          "requires": {
+            "gluos": ">=1.0.0 <2.0.0",
+            "python": []
+          },
+          "capabilities": [
+            "surfaces:glance",
+            "files:write",
+            "records:read",
+            "records:write"
+          ],
+          "hosts": [
+            "picsum.photos",
+            "unsplash.com"
+          ],
           "self_hosted": false,
           "notes": []
         }
@@ -283,6 +338,29 @@
       "description": "Each morning, shows one photo from an Immich album on Home: one taken on this day in an earlier year when the album has one. Needs your Immich address, the album and an API key with the album.read, asset.read and asset.view permissions.",
       "category": "home",
       "versions": [
+        {
+          "version": "0.1.5",
+          "published_at": "2026-12-28T21:19:25Z",
+          "sha256": "775e2471dc1af2725237c7d8f5f35c1f0d30cf4c46ae5d59a761c4f6de7cbb65",
+          "size": 6227,
+          "url": "https://github.com/mc-mario/gluos-plugins/releases/download/immich-daily-photo-v0.1.5/immich-daily-photo-0.1.5.tar.gz",
+          "api_url": "https://api.github.com/repos/mc-mario/gluos-plugins/releases/assets/960944104",
+          "requires": {
+            "gluos": ">=1.0.0 <2.0.0",
+            "python": []
+          },
+          "capabilities": [
+            "surfaces:glance",
+            "files:write",
+            "records:read",
+            "records:write"
+          ],
+          "hosts": [
+            "api.immich.app"
+          ],
+          "self_hosted": true,
+          "notes": []
+        },
         {
           "version": "0.1.4",
           "published_at": "2026-12-26T00:25:24Z",
@@ -531,6 +609,36 @@
       ]
     },
     {
+      "id": "tandoor",
+      "name": "Tandoor",
+      "description": "Conecta Gluos con tu Tandoor (Tandoor Recipes, en tu propio servidor): crea recetas a partir de tus notas, busca las que ya tienes, pone foto a tus recetas y planifica el menú de la semana en su calendario de comidas. Necesita la dirección de tu Tandoor y un token de API; cómo se consiguen está en el README.md del plugin.",
+      "category": "apps",
+      "versions": [
+        {
+          "version": "0.6.2",
+          "published_at": "2026-12-28T21:19:30Z",
+          "sha256": "364a1bd9d3325acf34e3ee1626455721606b9f61db91cdbb1ce8422d589b3fa0",
+          "size": 15665,
+          "url": "https://github.com/mc-mario/gluos-plugins/releases/download/tandoor-v0.6.2/tandoor-0.6.2.tar.gz",
+          "api_url": "https://api.github.com/repos/mc-mario/gluos-plugins/releases/assets/960944593",
+          "requires": {
+            "gluos": ">=1.0.0 <2.0.0",
+            "python": []
+          },
+          "capabilities": [
+            "external:tandoor_recipe",
+            "objects:read",
+            "records:read",
+            "records:write",
+            "surfaces:glance"
+          ],
+          "hosts": [],
+          "self_hosted": true,
+          "notes": []
+        }
+      ]
+    },
+    {
       "id": "trakt",
       "name": "Trakt",
       "description": "Lets the assistant look a film or a series up in your Trakt history, list what you watched lately, mark one as watched, with a rating and a date, and put one on your watchlist. A title Trakt cannot match is reported with the closest ones it has, never guessed. Typing @ in a note or in the bar offers Trakt's titles, each with what your history says of it, and puts its card in the note, kept live; a title it records or plans from a note also heads that note's details, unless another plugin's card is there first. Setup is in README.md in this plugin's folder. Gluos uses Trakt but is not endorsed or certified by Trakt.",
@@ -684,6 +792,26 @@
       "description": "Shows the weather for one place on Home: now, the next 12 hours, and today and the next three days with their low, high and chance of rain. Uses the free Open-Meteo forecast service; no account needed.",
       "category": "home",
       "versions": [
+        {
+          "version": "0.10.3",
+          "published_at": "2026-12-28T21:19:35Z",
+          "sha256": "3c6ca266924f8ffdd1bf5fed356b2942cb9a46f73c7d5a747818d3b56963faa6",
+          "size": 8144,
+          "url": "https://github.com/mc-mario/gluos-plugins/releases/download/weather-daily-v0.10.3/weather-daily-0.10.3.tar.gz",
+          "api_url": "https://api.github.com/repos/mc-mario/gluos-plugins/releases/assets/960945119",
+          "requires": {
+            "gluos": ">=1.0.0 <2.0.0",
+            "python": []
+          },
+          "capabilities": [
+            "surfaces:glance"
+          ],
+          "hosts": [
+            "api.open-meteo.com"
+          ],
+          "self_hosted": false,
+          "notes": []
+        },
         {
           "version": "0.10.1",
           "published_at": "2026-12-26T00:25:46Z",
