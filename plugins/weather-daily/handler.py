@@ -10,6 +10,7 @@ good card stays only until the end of its own day (``expires_at``), never into t
 import json
 import math
 import re
+import time as clock
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -17,6 +18,10 @@ from datetime import UTC, date, datetime, time, timedelta
 
 API = "https://api.open-meteo.com/v1/forecast"
 TIMEOUT_SECONDS = 5
+# Open-Meteo answers a passing 503 now and then (2026-12-26): two more tries before failing
+RETRY_DELAYS = (0.5, 1.5)
+RETRY_STATUSES = (429, 500, 502, 503, 504)
+MAX_RETRY_AFTER = 3.0  # seconds; a longer Retry-After is waited out by the next cron tick instead
 # its own User-Agent: Cloudflare and many proxies refuse urllib's default with a 403 (issue #344)
 USER_AGENT = "GlueOS-weather-daily/0.1.0"
 STEP = "Open-Meteo forecast request (GET /v1/forecast)"
@@ -118,7 +123,8 @@ def read_place(config):
 
 def fetch(place):
     """Open-Meteo's answer for ``place``; raises, naming the step, on a timeout, an HTTP
-    error or a body that is not a JSON object."""
+    error or a body that is not a JSON object. A 429, a 5xx or a network error is tried twice more
+    first (:data:`RETRY_DELAYS`)."""
     query = {
         "latitude": place["latitude"],
         "longitude": place["longitude"],
@@ -136,16 +142,19 @@ def fetch(place):
         f"{API}?{urllib.parse.urlencode(query)}",
         headers={"Accept": "application/json", "User-Agent": USER_AGENT},
     )
-    try:
-        with urllib.request.urlopen(request, timeout=TIMEOUT_SECONDS) as response:
-            if response.status != 200:
-                raise RuntimeError(f"{STEP} answered HTTP {response.status}")
-            body = response.read(MAX_BODY + 1)
-    except urllib.error.HTTPError as error:
-        raise RuntimeError(refusal(error)) from None
-    except (urllib.error.URLError, OSError) as error:  # timeouts, DNS, refused connections
-        reason = getattr(error, "reason", None) or error
-        raise RuntimeError(f"{STEP} failed: {type(reason).__name__}") from None
+    for delay in (*RETRY_DELAYS, None):
+        try:
+            body = read(request)
+            break
+        except urllib.error.HTTPError as error:
+            if error.code not in RETRY_STATUSES or delay is None:
+                raise RuntimeError(refusal(error)) from None
+            delay = retry_after(error.headers, delay)
+        except (urllib.error.URLError, OSError) as error:  # timeouts, DNS, refused connections
+            reason = getattr(error, "reason", None) or error
+            if delay is None:
+                raise RuntimeError(f"{STEP} failed: {type(reason).__name__}") from None
+        clock.sleep(delay)
     if len(body) > MAX_BODY:
         raise ValueError(f"{STEP} answer is too large")
     try:
@@ -155,6 +164,23 @@ def fetch(place):
     if not isinstance(data, dict):
         raise ValueError(f"{STEP} answer is not a JSON object")
     return data
+
+
+def read(request):
+    with urllib.request.urlopen(request, timeout=TIMEOUT_SECONDS) as response:
+        if response.status != 200:
+            raise RuntimeError(f"{STEP} answered HTTP {response.status}")
+        return response.read(MAX_BODY + 1)
+
+
+def retry_after(headers, delay):
+    """The seconds a ``Retry-After`` asks for, kept between ``delay`` and :data:`MAX_RETRY_AFTER`;
+    ``delay`` when there is none or it is a date."""
+    try:
+        asked = float((headers or {}).get("Retry-After") or "")
+    except ValueError:
+        return delay
+    return min(max(asked, delay), MAX_RETRY_AFTER)
 
 
 def refusal(error):

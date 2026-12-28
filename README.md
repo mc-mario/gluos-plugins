@@ -5,7 +5,7 @@ improved, released and updated on their own, and so others can send their own.
 
 ```
 plugins/<id>/            one folder per plugin: plugin.json, handler.py and/or prompt.md, README.md
-plugins/examples/<id>/   small plugins that show one idea each
+plugins/examples/<id>/   small plugins that show one idea each (the list folds them under Examples)
 ```
 
 How a plugin is written (manifest, handler, prompt, capabilities) is the core's `docs/EXTENDING.md`.

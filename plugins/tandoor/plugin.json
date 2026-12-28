@@ -1,8 +1,9 @@
 {
   "id": "tandoor",
   "name": "Tandoor",
-  "version": "0.6.1",
-  "description": "Conecta GluOS con tu Tandoor: crea recetas a partir de tus notas, busca las que ya tienes, pone foto a tus recetas y planifica el menú de la semana en su calendario de comidas.",
+  "version": "0.6.2",
+  "requires": {"gluos": ">=1.0.0 <2.0.0"},
+  "description": "Conecta Gluos con tu Tandoor (Tandoor Recipes, en tu propio servidor): crea recetas a partir de tus notas, busca las que ya tienes, pone foto a tus recetas y planifica el menú de la semana en su calendario de comidas. Necesita la dirección de tu Tandoor y un token de API; cómo se consiguen está en el README.md del plugin.",
   "category": "apps",
   "mode": "deterministic",
   "triggers": [
@@ -126,7 +127,7 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 64,
-            "description": "La nota de GlueOS de la que sale la receta, para no crearla dos veces"
+            "description": "La nota de Gluos de la que sale la receta, para no crearla dos veces"
           }
         }
       }
@@ -134,7 +135,7 @@
     {
       "type": "tool",
       "name": "update_recipe",
-      "description": "Corrige el nombre, la descripción, las raciones, los ingredientes o los pasos de una receta ya creada en Tandoor. Nada se envía si el dueño no lo ha permitido. Returns {done, updated, recipe_id}.",
+      "description": "Corrige el nombre, la descripción, las raciones, los ingredientes o los pasos de una receta ya creada en Tandoor; si solo se dan los pasos se conservan sus ingredientes, y al revés. Nada se envía si el dueño no lo ha permitido. Returns {done, updated, recipe_id}.",
       "input_schema": {
         "type": "object",
         "required": ["recipe_id"],
@@ -188,7 +189,7 @@
     {
       "type": "tool",
       "name": "set_recipe_image",
-      "description": "Pone o cambia la foto de una receta de Tandoor con una imagen adjunta de GlueOS o con una imagen ya codificada en base64. Nada se envía si el dueño no lo ha permitido. Returns {done, image_set}.",
+      "description": "Pone o cambia la foto de una receta de Tandoor con una imagen adjunta de Gluos o con una imagen ya codificada en base64. Tandoor solo guarda JPEG, PNG, WebP o GIF de hasta 15 megapíxeles: otra imagen (HEIC, AVIF) se rechaza sin mandarla. Nada se envía si el dueño no lo ha permitido. Returns {done, image_set}.",
       "input_schema": {
         "type": "object",
         "required": ["recipe_id"],
@@ -203,7 +204,7 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 64,
-            "description": "El adjunto de imagen de la nota en GlueOS"
+            "description": "El adjunto de imagen de la nota en Gluos"
           },
           "image_base64": {
             "type": "string",
@@ -214,7 +215,7 @@
           "image_mime": {
             "type": "string",
             "maxLength": 60,
-            "description": "El tipo de imagen, si no empieza por data: (por defecto image/jpeg)"
+            "description": "No hace falta: el tipo se lee de la propia imagen"
           }
         }
       }
@@ -328,7 +329,7 @@
     "properties": {
       "base_url": {
         "title": "Dirección de Tandoor",
-        "description": "Donde abres Tandoor, por ejemplo http://tandoor:8080 o http://host.docker.internal:9928. Si GluOS va en Docker, «localhost» no es tu ordenador.",
+        "description": "Donde abres Tandoor, por ejemplo http://tandoor:8080 o http://host.docker.internal:9928. Si Gluos va en Docker, «localhost» no es tu ordenador.",
         "type": "string",
         "pattern": "^https?://",
         "maxLength": 300

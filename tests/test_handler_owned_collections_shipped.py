@@ -16,7 +16,7 @@ PLUGINS = Path(__file__).resolve().parents[1] / "plugins"
 
 def test_daily_prompts_given_is_not_the_models_to_move(conn: sqlite3.Connection) -> None:
     """The reproduction of #2194, on the shipped manifest."""
-    manifest = json.loads((PLUGINS / "examples" / "daily-prompt" / "plugin.json").read_text())
+    manifest = json.loads((PLUGINS / "daily-prompt" / "plugin.json").read_text())
     registry.install(conn, manifest)
     registry.enable(conn, "daily-prompt")
     given = records.put_record(

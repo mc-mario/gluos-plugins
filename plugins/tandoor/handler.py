@@ -1,4 +1,4 @@
-"""Tandoor en GlueOS: recetas y menú semanal. Ninguna llamada a un modelo.
+"""Tandoor en Gluos: recetas y menú semanal. Ninguna llamada a un modelo.
 
 Conecta con la instancia de Tandoor del dueño (la aplicación de recetas de su localhost) y le da
 al asistente las herramientas: ``status`` (si Tandoor responde y qué tipos de comida tiene),
@@ -15,26 +15,31 @@ API de Tandoor (Django REST Framework):
   token de sesión de allauth). El plugin las prueba en ese orden y usa la que Tandoor acepta.
 - Las peticiones llevan un User-Agent de navegador: un Tandoor detrás de Cloudflare bloquea
   el de Python (Error 1010: Access denied) y la petición no llega a Tandoor.
-  Los ajustes del plugin son ``base_url`` y ``api_token``. El token no se pone nunca en una respuesta, un registro ni un error.
+  Los ajustes del plugin son ``base_url`` y ``api_token``. El token no se pone nunca en una
+  respuesta, un registro ni un error.
 - ``GET /api/recipe/?query=<texto>&page_size=<n>`` devuelve las recetas (``{count, results}`` o
   una lista según la versión).
-- ``POST /api/recipe/`` crea una receta con ``name``, ``description``, ``servings``, ``steps``
-  (``instruction``) e ``ingredients`` (``note``/``original_text``); después se lee la receta
-  creada para contar lo que Tandoor guardó de verdad.
+- ``POST /api/recipe/`` crea una receta con ``name``, ``description``, ``servings`` y ``steps``
+  (``instruction`` e ``ingredients``, con ``note``/``original_text``). ``steps`` y los
+  ``ingredients`` de cada paso son obligatorios aunque vayan vacíos (``StepSerializer``); después
+  se lee la receta creada para contar lo que Tandoor guardó de verdad.
 - ``GET /api/meal-plan/date/<from>/<to>/`` (o ``/api/meal-plan/?from_date=&to_date=``, o las
   mismas con ``/api/mealplan``): el menú del periodo. El camino y la forma del cuerpo que
   Tandoor acepta se recuerdan en un registro, para no probar dos veces.
 - ``POST /api/meal-plan/``: una comida del menú (``date``, ``meal_type``, ``recipe``).
-- ``PUT /api/recipe/<id>/image/`` (multipart, campo ``image``): la foto de la receta.
+- ``PUT /api/recipe/<id>/image/`` (multipart, campo ``image``): la foto de la receta. Tandoor
+  abre el cuerpo con Pillow y solo guarda JPEG, PNG, WebP o GIF de hasta 15 megapíxeles, digan lo
+  que digan el nombre del archivo o su tipo (``cookbook/helper/image_processing.py``); lo demás
+  lo rechaza con «Unsupported image type.», así que el plugin lo mira antes de mandarlo.
 
-Solo ``create_recipe``, ``update_recipe``, ``set_recipe_image`` y ``plan_meal`` cambian algo fuera de GlueOS, así que solo ellos preguntan
-antes a ``ctx.gate`` por ``tandoor_recipe``; las lecturas funcionan con ese permiso como esté. Un
-problema que solo el dueño puede arreglar (la dirección, el token, Tandoor apagado) se levanta con
-palabras suyas.
+Solo ``create_recipe``, ``update_recipe``, ``set_recipe_image`` y ``plan_meal`` cambian algo fuera
+de Gluos, así que solo ellos preguntan antes a ``ctx.gate`` por ``tandoor_recipe``; las lecturas
+funcionan con ese permiso como esté. Un problema que solo el dueño puede arreglar (la dirección, el
+token, Tandoor apagado) se levanta con palabras suyas.
 """
 
 import base64
-import io
+import contextlib
 import json
 import re
 import secrets
@@ -55,6 +60,9 @@ MEALTYPE_PATHS = ("/api/meal-type", "/api/mealtype")
 API_RECORD = f"{PLUGIN}:api"
 PLAIN_ID = re.compile(r"[A-Za-z0-9_-]{1,64}")
 DAY_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+IMAGE_TYPES = {"image/jpeg": "jpg", "image/png": "png", "image/webp": "webp", "image/gif": "gif"}
+MAX_PIXELS = 15_000_000  # Tandoor's handle_image refuses a larger picture
+UNSUPPORTED = "Unsupported image type."
 WEEKDAYS = ("Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado", "Domingo")
 MONTHS = (
     "enero", "febrero", "marzo", "abril", "mayo", "junio",
@@ -64,6 +72,7 @@ UNREACHABLE = (
     "No se pudo llegar a Tandoor. Comprueba su dirección en los ajustes del plugin "
     "y que esté en marcha."
 )
+LATE = "Tandoor no respondió a tiempo. Comprueba que está en marcha."
 MISSING = "Faltan la dirección o el token de Tandoor en los ajustes del plugin."
 NOT_TANDOOR = "En esa dirección no responde Tandoor: revisa la dirección en los ajustes del plugin."
 
@@ -128,7 +137,7 @@ def refused_by_gate(ctx, tool, payload):
     }.get(tool, "escribir en Tandoor")
     return {
         "done": f"No he tocado Tandoor: el plugin no tiene permiso para {what}. "
-                "El dueño puede dárselo en Ajustes, en el plugin.",
+        "El dueño puede dárselo en Ajustes, en el plugin.",
         "done_work": False,
     }
 
@@ -156,7 +165,8 @@ def find_recipes(config, payload):
     found = search(config, query, limit)
     recipes = [
         {"id": r.get("id"), "name": str(r.get("name") or ""), "servings": r.get("servings")}
-        for r in found if isinstance(r.get("id"), int)
+        for r in found
+        if isinstance(r.get("id"), int)
     ]
     if not recipes:
         if query:
@@ -164,12 +174,13 @@ def find_recipes(config, payload):
         return {"done": "Tandoor no tiene recetas todavía.", "recipes": []}
     names = ", ".join(r["name"] for r in recipes)
     if query:
-        return {"done": f"{len(recipes)} recetas de Tandoor con «{query}»: {names}.", "recipes": recipes}
+        said = f"{len(recipes)} recetas de Tandoor con «{query}»: {names}."
+        return {"done": said, "recipes": recipes}
     return {"done": f"Recetas de Tandoor: {names}.", "recipes": recipes}
 
 
 def week_plan(ctx, config, payload):
-    start = parse_day(payload.get("from")) or date.today()
+    start = parse_day(payload.get("from")) or today(ctx)
     days = payload.get("days")
     days = days if isinstance(days, int) and 1 <= days <= 14 else 7
     end = start + timedelta(days=days - 1)
@@ -206,9 +217,7 @@ def create_recipe(ctx, config, payload):
         body["servings"] = servings
     steps = [str(s).strip() for s in (payload.get("steps") or []) if str(s).strip()]
     ingredients = [str(i).strip() for i in (payload.get("ingredients") or []) if str(i).strip()]
-    rows = recipe_steps(steps, ingredients)
-    if rows:
-        body["steps"] = rows
+    body["steps"] = recipe_steps(steps, ingredients)
     source_url = str(payload.get("source_url") or "").strip()
     if source_url:
         body["source_url"] = source_url
@@ -237,15 +246,21 @@ def create_recipe(ctx, config, payload):
 
 
 def recipe_steps(steps, ingredients):
-    """Pasos de Tandoor con sus ingredientes anidados (los ingredientes van en el primer paso)."""
+    """Pasos de Tandoor con sus ingredientes anidados (los ingredientes van en el primer paso).
+    Cada paso lleva ``ingredients``, aunque sea vacío: Tandoor lo exige."""
     rows = [
-        {"instruction": step, "order": index, "ingredients": []}
-        for index, step in enumerate(steps)
+        {"instruction": step, "order": index, "ingredients": []} for index, step in enumerate(steps)
     ]
     if ingredients:
         ingredient_rows = [
-            {"amount": 0, "note": line, "original_text": line,
-             "food": None, "unit": None, "order": index}
+            {
+                "amount": 0,
+                "note": line,
+                "original_text": line,
+                "food": None,
+                "unit": None,
+                "order": index,
+            }
             for index, line in enumerate(ingredients)
         ]
         if rows:
@@ -258,8 +273,10 @@ def recipe_steps(steps, ingredients):
 def update_recipe(ctx, config, payload):
     recipe_id = payload.get("recipe_id")
     if not isinstance(recipe_id, int) or recipe_id < 1:
-        return {"done": "No he actualizado nada: falta el número de la receta en Tandoor.",
-                "updated": False}
+        return {
+            "done": "No he actualizado nada: falta el número de la receta en Tandoor.",
+            "updated": False,
+        }
     body = {}
     name = " ".join(str(payload.get("name") or "").split())
     if name:
@@ -272,10 +289,13 @@ def update_recipe(ctx, config, payload):
     steps = [str(s).strip() for s in (payload.get("steps") or []) if str(s).strip()]
     ingredients = [str(i).strip() for i in (payload.get("ingredients") or []) if str(i).strip()]
     if steps or ingredients:
+        steps, ingredients = with_the_rest(config, recipe_id, steps, ingredients)
         body["steps"] = recipe_steps(steps, ingredients)
     if not body:
-        return {"done": "No he actualizado nada: no indicaste campos que cambiar.",
-                "updated": False}
+        return {
+            "done": "No he actualizado nada: no indicaste campos que cambiar.",
+            "updated": False,
+        }
     code, answer = send(config, "PATCH", f"/api/recipe/{recipe_id}/", body)
     if code >= 400:
         raise TandoorProblem(failure(code, answer))
@@ -295,79 +315,203 @@ def update_recipe(ctx, config, payload):
     return {"done": said + ".", "updated": True, "recipe_id": recipe_id}
 
 
-def prepare_image(content, mime):
-    """Reduce una imagen que supera el límite de píxeles de Tandoor, si Pillow está disponible."""
-    try:
-        from PIL import Image, ImageOps
-    except Exception:
-        return content, mime
-    try:
-        image = Image.open(io.BytesIO(content))
-        if image.width * image.height <= 14_000_000:
-            return content, mime
-        image = ImageOps.exif_transpose(image).convert("RGB")
-        ratio = 1600.0 / max(image.size)
-        size = (max(1, int(image.width * ratio)), max(1, int(image.height * ratio)))
-        image = image.resize(size, Image.LANCZOS)
-        out = io.BytesIO()
-        image.save(out, "JPEG", quality=88, optimize=True)
-        return out.getvalue(), "image/jpeg"
-    except Exception:
-        return content, mime
+def with_the_rest(config, recipe_id, steps, ingredients):
+    """Los pasos y los ingredientes que mandar cuando solo cambia una de las dos cosas: Tandoor
+    guarda los ingredientes dentro de los pasos, así que mandar solo una borraría la otra."""
+    if steps and ingredients:
+        return steps, ingredients
+    code, recipe = send(config, "GET", f"/api/recipe/{recipe_id}/")
+    if code >= 400:
+        raise TandoorProblem(failure(code, recipe))
+    if not isinstance(recipe, dict):
+        raise TandoorProblem(NOT_TANDOOR)
+    now = [s for s in (recipe.get("steps") or []) if isinstance(s, dict)]
+    if not steps:
+        steps = [str(s.get("instruction") or "").strip() for s in now]
+    if not ingredients:
+        ingredients = [
+            ingredient_text(i)
+            for s in now
+            for i in (s.get("ingredients") or [])
+            if isinstance(i, dict)
+        ]
+    return [s for s in steps if s], [i for i in ingredients if i]
+
+
+def ingredient_text(row):
+    """Un ingrediente de Tandoor en una línea: su texto original, o cantidad, unidad, alimento y
+    nota."""
+    said = " ".join(str(row.get("original_text") or "").split())
+    if said:
+        return said
+    amount = row.get("amount")
+    parts = []
+    if isinstance(amount, (int, float)) and amount and not row.get("no_amount"):
+        parts.append(f"{amount:g}")
+    for key in ("unit", "food"):
+        named = row.get(key)
+        if isinstance(named, dict) and named.get("name"):
+            parts.append(str(named["name"]))
+    if row.get("note"):
+        parts.append(str(row["note"]))
+    return " ".join(" ".join(parts).split())
+
+
+def kind_of(content):
+    """El tipo de imagen que son los bytes por cómo empiezan, o ``None``."""
+    if content.startswith(b"\xff\xd8\xff"):
+        return "image/jpeg"
+    if content.startswith(b"\x89PNG\r\n\x1a\n"):
+        return "image/png"
+    if content.startswith((b"GIF87a", b"GIF89a")):
+        return "image/gif"
+    if content[:4] == b"RIFF" and content[8:12] == b"WEBP":
+        return "image/webp"
+    return None
+
+
+def what_it_is(content):
+    """Qué es lo que no es una imagen que Tandoor guarda, en palabras."""
+    if content[4:8] == b"ftyp":
+        brand = content[8:12]
+        if brand in (b"avif", b"avis"):
+            return "una imagen AVIF"
+        if brand in (b"heic", b"heix", b"hevc", b"mif1", b"msf1"):
+            return "una imagen HEIC (la de las fotos del iPhone)"
+    if content.lstrip()[:1] == b"<":
+        return "una página web, no una imagen"
+    return "un archivo que no es una imagen JPEG, PNG, WebP o GIF"
+
+
+def jpeg_segments(content):
+    """(inicio, marcador, fin) de cada segmento de cabecera de un JPEG, hasta el de la imagen."""
+    at = 2
+    while at + 4 <= len(content) and content[at] == 0xFF:
+        marker = content[at + 1]
+        if marker == 0xFF:  # relleno
+            at += 1
+            continue
+        end = at + 2 + int.from_bytes(content[at + 2 : at + 4], "big")
+        yield at, marker, end
+        if marker == 0xDA:  # empieza la imagen: no hay más cabeceras
+            return
+        at = end
+
+
+def without_mpf(content):
+    """El JPEG sin su segmento MPF (APP2), el que añaden los iPhone y muchos móviles para una
+    segunda imagen: Pillow lo lee entonces como MPO, que Tandoor no guarda; sin él es un JPEG."""
+    for start, marker, end in jpeg_segments(content):
+        if marker == 0xE2 and content[start + 4 : start + 8] == b"MPF\x00":
+            return content[:start] + content[end:]
+    return content
+
+
+def dimensions(content, kind):
+    """(ancho, alto) leídos de la cabecera de la imagen, o ``None`` si no se encuentran."""
+    if kind == "image/png" and len(content) >= 24:
+        return int.from_bytes(content[16:20], "big"), int.from_bytes(content[20:24], "big")
+    if kind == "image/gif" and len(content) >= 10:
+        return int.from_bytes(content[6:8], "little"), int.from_bytes(content[8:10], "little")
+    if kind == "image/webp" and len(content) >= 30:
+        chunk = content[12:16]
+        if chunk == b"VP8X":
+            return (
+                int.from_bytes(content[24:27], "little") + 1,
+                int.from_bytes(content[27:30], "little") + 1,
+            )
+        if chunk == b"VP8L":
+            bits = int.from_bytes(content[21:25], "little")
+            return (bits & 0x3FFF) + 1, ((bits >> 14) & 0x3FFF) + 1
+        if chunk == b"VP8 ":
+            return (
+                int.from_bytes(content[26:28], "little") & 0x3FFF,
+                int.from_bytes(content[28:30], "little") & 0x3FFF,
+            )
+    if kind == "image/jpeg":
+        for start, marker, _end in jpeg_segments(content):
+            if 0xC0 <= marker <= 0xCF and marker not in (0xC4, 0xC8, 0xCC):
+                return (
+                    int.from_bytes(content[start + 7 : start + 9], "big"),
+                    int.from_bytes(content[start + 5 : start + 7], "big"),
+                )
+    return None
+
+
+def for_tandoor(content):
+    """(bytes, tipo) tal como Tandoor los guarda, o (None, por qué no) en palabras del dueño."""
+    kind = kind_of(content)
+    if kind is None:
+        return None, f"es {what_it_is(content)}; Tandoor solo guarda fotos JPEG, PNG, WebP o GIF"
+    if kind == "image/jpeg":
+        content = without_mpf(content)
+    size = dimensions(content, kind)
+    if size and size[0] * size[1] > MAX_PIXELS:
+        width, height = size
+        return None, (
+            f"mide {width}×{height} ({width * height / 1e6:.0f} megapíxeles) y Tandoor no guarda "
+            "fotos de más de 15; mándala más pequeña"
+        )
+    return content, kind
 
 
 def set_recipe_image(ctx, config, payload):
     recipe_id = payload.get("recipe_id")
     if not isinstance(recipe_id, int) or recipe_id < 1:
-        return {"done": "No he puesto la foto: falta el número de la receta en Tandoor.",
-                "image_set": False}
+        return {
+            "done": "No he puesto la foto: falta el número de la receta en Tandoor.",
+            "image_set": False,
+        }
     attachment_id = payload.get("attachment_id")
     image_base64 = payload.get("image_base64")
     if isinstance(image_base64, str) and image_base64.strip():
         raw = image_base64.strip()
-        mime = "image/jpeg"
         if raw.startswith("data:") and "," in raw:
-            header, raw = raw.split(",", 1)
-            mime = header[5:].split(";")[0].strip().lower() or mime
-        else:
-            mime = str(payload.get("image_mime") or mime).strip().lower()
+            raw = raw.split(",", 1)[1]
         try:
             content = base64.b64decode(raw, validate=True)
         except Exception:
-            return {"done": "No he puesto la foto: la imagen no es base64 válido.",
-                    "image_set": False}
+            return {
+                "done": "No he puesto la foto: la imagen no es base64 válido.",
+                "image_set": False,
+            }
     elif isinstance(attachment_id, str) and attachment_id.strip():
         try:
-            content, mime = ctx.read_attachment(attachment_id.strip())
+            content, _declared = ctx.read_attachment(attachment_id.strip())
         except LookupError:
-            return {"done": "No he puesto la foto: ese adjunto ya no está en la nota.",
-                    "image_set": False}
+            return {
+                "done": "No he puesto la foto: ese adjunto ya no está en la nota.",
+                "image_set": False,
+            }
         except ValueError as error:
             return {"done": f"No he puesto la foto: {error}.", "image_set": False}
     else:
-        return {"done": "No he puesto la foto: falta el adjunto o la imagen.",
-                "image_set": False}
+        return {"done": "No he puesto la foto: falta el adjunto o la imagen.", "image_set": False}
     if not content:
         return {"done": "No he puesto la foto: el adjunto está vacío.", "image_set": False}
-    mime = str(mime or "image/jpeg").split(";")[0].strip().lower()
-    content, mime = prepare_image(bytes(content), mime)
-    ext = {
-        "image/jpeg": "jpg", "image/jpg": "jpg", "image/png": "png",
-        "image/webp": "webp", "image/gif": "gif",
-    }.get(mime, "jpg")
-    if mime == "image/jpg":
-        mime = "image/jpeg"
+    content, mime = for_tandoor(bytes(content))
+    if content is None:
+        return {"done": f"No he puesto la foto: {mime}.", "image_set": False}
+    ext = IMAGE_TYPES[mime]
     boundary = "----GlueOS" + secrets.token_hex(12)
     head = (
         f"--{boundary}\r\n"
         f'Content-Disposition: form-data; name="image"; filename="photo.{ext}"\r\n'
         f"Content-Type: {mime}\r\n\r\n"
-    ).encode("utf-8")
+    ).encode()
     body = head + bytes(content) + f"\r\n--{boundary}--\r\n".encode("ascii")
-    code, answer = send_upload(
-        config, "PUT", f"/api/recipe/{recipe_id}/image/", body,
-        f"multipart/form-data; boundary={boundary}"
+    code, answer = send_bytes(
+        config,
+        "PUT",
+        f"/api/recipe/{recipe_id}/image/",
+        body,
+        f"multipart/form-data; boundary={boundary}",
     )
+    if code == 400 and UNSUPPORTED in str(answer):
+        raise TandoorProblem(
+            "Tandoor no aceptó la imagen: solo guarda fotos JPEG, PNG, WebP o GIF de hasta 15 "
+            "megapíxeles."
+        )
     if code >= 400:
         raise TandoorProblem(failure(code, answer))
     check_code, recipe = send(config, "GET", f"/api/recipe/{recipe_id}/")
@@ -389,7 +533,7 @@ def plan_meal(ctx, config, payload):
         names = ", ".join(str(t.get("name")) for t in types if t.get("name"))
         return {
             "done": f"No he planificado nada: Tandoor no tiene un tipo de comida «{wanted}»"
-                    + (f"; tiene: {names}." if names else "."),
+            + (f"; tiene: {names}." if names else "."),
             "planned": False,
             "meal_types": names,
         }
@@ -398,10 +542,8 @@ def plan_meal(ctx, config, payload):
         return problem
     answer = post_plan(ctx, config, plan_bodies(day, chosen, recipe, payload))
     entry_id = answer.get("id") if isinstance(answer, dict) else None
-    try:
-        publish_week(ctx, config)  # el bloque de inicio cuenta el cambio en seguida
-    except TandoorProblem:
-        pass
+    with contextlib.suppress(TandoorProblem):  # el bloque de inicio cuenta el cambio en seguida
+        publish_week(ctx, config)
     meal_name = str(chosen.get("name") or wanted)
     return {
         "done": f"«{recipe['name']}» está en el menú del {span(day, day)} ({meal_name}).",
@@ -419,7 +561,8 @@ def pick_meal_type(types, wanted):
     if exact:
         return exact[0]
     part = [
-        t for t in types
+        t
+        for t in types
         if folded in fold(str(t.get("name") or "")) or fold(str(t.get("name") or "")) in folded
     ]
     if len(part) == 1:
@@ -449,7 +592,7 @@ def pick_recipe(config, payload):
     if not matches:
         return None, {
             "done": f"No he planificado nada: Tandoor no tiene ninguna receta que coincida con "
-                    f"«{wanted}».",
+            f"«{wanted}».",
             "planned": False,
             "candidates": [],
         }
@@ -457,10 +600,11 @@ def pick_recipe(config, payload):
         names = "; ".join(str(r.get("name")) for r in matches[:5])
         return None, {
             "done": f"No he planificado nada: hay varias recetas con «{wanted}» ({names}). "
-                    "Pide una por su nombre exacto o su número.",
+            "Pide una por su nombre exacto o su número.",
             "planned": False,
-            "candidates": [{"id": r.get("id"), "name": str(r.get("name") or "")}
-                           for r in matches[:5]],
+            "candidates": [
+                {"id": r.get("id"), "name": str(r.get("name") or "")} for r in matches[:5]
+            ],
         }
     return {"id": matches[0]["id"], "name": str(matches[0].get("name") or wanted)}, None
 
@@ -479,12 +623,28 @@ def plan_bodies(day, meal_type, recipe, payload):
     recipe_id, recipe_name = recipe["id"], recipe["name"]
     bodies = []
     if isinstance(meal_id, int):
-        bodies.append(("objects", {**base, "meal_type": {"id": meal_id, "name": meal_name},
-                                   "recipe": {"id": recipe_id, "name": recipe_name}}))
+        bodies.append(
+            (
+                "objects",
+                {
+                    **base,
+                    "meal_type": {"id": meal_id, "name": meal_name},
+                    "recipe": {"id": recipe_id, "name": recipe_name},
+                },
+            )
+        )
         bodies.append(("ids", {**base, "meal_type": meal_id, "recipe": recipe_id}))
     if meal_name:
-        bodies.append(("name-objects", {**base, "meal_type": {"name": meal_name},
-                                        "recipe": {"id": recipe_id, "name": recipe_name}}))
+        bodies.append(
+            (
+                "name-objects",
+                {
+                    **base,
+                    "meal_type": {"name": meal_name},
+                    "recipe": {"id": recipe_id, "name": recipe_name},
+                },
+            )
+        )
         bodies.append(("name-ids", {**base, "meal_type": meal_name, "recipe": recipe_id}))
     return bodies
 
@@ -540,7 +700,8 @@ USER_AGENT = (
 
 
 def auth_headers(scheme, token):
-    """La cabecera con la que Tandoor acepta el token: sesión (allauth), OAuth2 o API de Tandoor 1."""
+    """La cabecera con la que Tandoor acepta el token: sesión (allauth), OAuth2 o su token de
+    API."""
     if scheme == "session":
         return {"X-Session-Token": token}
     if scheme == "bearer":
@@ -549,28 +710,34 @@ def auth_headers(scheme, token):
 
 
 def send(config, method, path, body=None):
+    """(código, respuesta) de una petición JSON a Tandoor."""
+    if body is None:
+        return send_bytes(config, method, path, None, None)
+    return send_bytes(config, method, path, json.dumps(body).encode("utf-8"), "application/json")
+
+
+def send_bytes(config, method, path, data, content_type):
     """(código, respuesta) probando las cabeceras que Tandoor acepta; usa la que vale."""
     tried = [config["scheme"]] if config.get("scheme") else []
     tried += [scheme for scheme in SCHEMES if scheme not in tried]
     code, answer = 500, ""
     for scheme in tried:
-        code, answer = send_as(config, scheme, method, path, body)
+        code, answer = send_as(config, scheme, method, path, data, content_type)
         if code not in (401, 403):
             config["scheme"] = scheme
             return code, answer
     return code, answer
 
 
-def send_as(config, scheme, method, path, body=None):
+def send_as(config, scheme, method, path, data, content_type):
     """(código, respuesta): el JSON ya leído, o el texto de lo que dijo Tandoor."""
-    data = None if body is None else json.dumps(body).encode("utf-8")
     headers = {
         "Accept": "application/json",
         "User-Agent": USER_AGENT,
         **auth_headers(scheme, config["token"]),
     }
-    if data is not None:
-        headers["Content-Type"] = "application/json"
+    if content_type:
+        headers["Content-Type"] = content_type
     request = urllib.request.Request(
         config["base_url"] + path, data=data, method=method, headers=headers
     )
@@ -588,72 +755,10 @@ def send_as(config, scheme, method, path, body=None):
         error.close()
         return code, raw.decode("utf-8", "replace")
     except TimeoutError:
-        raise TandoorProblem("Tandoor no respondió a tiempo. Comprueba que está en marcha.") from None
+        raise TandoorProblem(LATE) from None
     except urllib.error.URLError as error:
         if isinstance(error.reason, TimeoutError):
-            raise TandoorProblem(
-                "Tandoor no respondió a tiempo. Comprueba que está en marcha."
-            ) from None
-        raise TandoorProblem(UNREACHABLE) from None
-    except OSError:
-        raise TandoorProblem(UNREACHABLE) from None
-    if len(raw) > MAX_ANSWER:
-        raise TandoorProblem("Tandoor devolvió una respuesta demasiado grande para leerla.")
-    text = raw.decode("utf-8", "replace")
-    if code >= 300:
-        return code, text
-    if not text.strip():
-        return code, None
-    try:
-        return code, json.loads(text)
-    except ValueError:
-        return code, text
-
-
-def send_upload(config, method, path, data, content_type):
-    """(código, respuesta) subiendo un cuerpo multipart; prueba las cabeceras de Tandoor."""
-    tried = [config["scheme"]] if config.get("scheme") else []
-    tried += [scheme for scheme in SCHEMES if scheme not in tried]
-    code, answer = 500, ""
-    for scheme in tried:
-        code, answer = send_upload_as(config, scheme, method, path, data, content_type)
-        if code not in (401, 403):
-            config["scheme"] = scheme
-            return code, answer
-    return code, answer
-
-
-def send_upload_as(config, scheme, method, path, data, content_type):
-    """(código, respuesta) de una subida multipart a Tandoor."""
-    headers = {
-        "Accept": "application/json",
-        "User-Agent": USER_AGENT,
-        "Content-Type": content_type,
-        **auth_headers(scheme, config["token"]),
-    }
-    request = urllib.request.Request(
-        config["base_url"] + path, data=data, method=method, headers=headers
-    )
-    try:
-        with urllib.request.build_opener(NoRedirect()).open(
-            request, timeout=TIMEOUT_SECONDS
-        ) as response:
-            code, raw = response.status, response.read(MAX_ANSWER + 1)
-    except urllib.error.HTTPError as error:
-        code = error.code
-        try:
-            raw = error.read(MAX_SAID * 8)
-        except Exception:
-            raw = b""
-        error.close()
-        return code, raw.decode("utf-8", "replace")
-    except TimeoutError:
-        raise TandoorProblem("Tandoor no respondió a tiempo. Comprueba que está en marcha.") from None
-    except urllib.error.URLError as error:
-        if isinstance(error.reason, TimeoutError):
-            raise TandoorProblem(
-                "Tandoor no respondió a tiempo. Comprueba que está en marcha."
-            ) from None
+            raise TandoorProblem(LATE) from None
         raise TandoorProblem(UNREACHABLE) from None
     except OSError:
         raise TandoorProblem(UNREACHABLE) from None
@@ -671,7 +776,8 @@ def send_upload_as(config, scheme, method, path, data, content_type):
 
 
 def from_tandoor(detail):
-    """True si el cuerpo del error lo escribió Tandoor (JSON con «detail»), no un proxy por delante."""
+    """True si el cuerpo del error lo escribió Tandoor (JSON con «detail»), no un proxy por
+    delante."""
     try:
         body = json.loads(detail)
     except (TypeError, ValueError):
@@ -683,11 +789,15 @@ def failure(code, detail):
     if code in (401, 403):
         said = " ".join(str(detail or "").split())[:MAX_SAID]
         if said and not from_tandoor(detail):
-            return ("La petición no llegó a Tandoor: algo por delante de él la bloqueó (403). "
-                    f"Lo que respondió: {said}")
-        return ("Tandoor no aceptó el token. Revisa el token de API en los ajustes del plugin "
-                "(el de «Restablecer token de API» de tu perfil; también vale el token de "
-                "sesión de la web o uno OAuth2).")
+            return (
+                "La petición no llegó a Tandoor: algo por delante de él la bloqueó (403). "
+                f"Lo que respondió: {said}"
+            )
+        return (
+            "Tandoor no aceptó el token. Revisa el token de API en los ajustes del plugin "
+            "(el de «Restablecer token de API» de tu perfil; también vale el token de "
+            "sesión de la web o uno OAuth2)."
+        )
 
     if 300 <= code < 400:
         return "Tandoor mandó esa petición a otra dirección. Revisa su dirección en los ajustes."
@@ -720,7 +830,8 @@ def read_back(config, recipe_id):
     steps, ingredients = answer.get("steps"), answer.get("ingredients")
     got_steps = len(steps) if isinstance(steps, list) else 0
     nested = sum(
-        len(step.get("ingredients")) for step in (steps or [])
+        len(step.get("ingredients"))
+        for step in (steps or [])
         if isinstance(step, dict) and isinstance(step.get("ingredients"), list)
     )
     top = len(ingredients) if isinstance(ingredients, list) else 0
@@ -817,11 +928,13 @@ def group(entries, start, days):
     for offset in range(days):
         day = start + timedelta(days=offset)
         key = day.isoformat()
-        grouped.append({
-            "date": key,
-            "weekday": WEEKDAYS[day.weekday()],
-            "meals": [e for e in entries if e["date"] == key],
-        })
+        grouped.append(
+            {
+                "date": key,
+                "weekday": WEEKDAYS[day.weekday()],
+                "meals": [e for e in entries if e["date"] == key],
+            }
+        )
     return grouped
 
 
@@ -842,22 +955,21 @@ def save_api(ctx, updates):
 
 
 def linked_recipe(ctx, note_id):
-    for row in records_of(ctx, "recipes"):
+    for row in ctx.query_page("recipes", target_object_id=note_id)["records"]:
         if row.data.get("object_id") == note_id:
             return row.data
     return None
 
 
 def remember_recipe(ctx, note_id, recipe_id, name):
-    try:
+    # la receta ya está en Tandoor; el enlace con la nota es solo una nota mía
+    with contextlib.suppress(Exception):
         ctx.put_record(
             "recipes",
             {"object_id": note_id, "recipe_id": recipe_id, "name": name},
             target_object_id=note_id,
             record_id=f"{PLUGIN}:{note_id}",
         )
-    except Exception:
-        pass  # la receta ya está en Tandoor; el enlace con la nota es solo una nota mía
 
 
 def records_of(ctx, collection):
@@ -876,8 +988,8 @@ def keep_week(ctx):
 
 
 def publish_week(ctx, config):
-    today = date.today()
-    start = today - timedelta(days=today.weekday())
+    day = today(ctx)
+    start = day - timedelta(days=day.weekday())
     end = start + timedelta(days=6)
     grouped = group(fetch_plan(ctx, config, start, end), start, 7)
     rows = []
@@ -926,6 +1038,11 @@ def count_of(answer):
     if isinstance(answer, list) or (isinstance(answer, dict) and "results" in answer):
         return len(items_of(answer))
     return None
+
+
+def today(ctx):
+    """El día del dueño, en su zona, no en la del servidor."""
+    return ctx.at.astimezone(ctx.policy.timezone).date()
 
 
 def parse_day(value):
