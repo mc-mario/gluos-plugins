@@ -1,0 +1,101 @@
+{
+  "id": "daily-unsplash-banner",
+  "name": "Unsplash banner",
+  "version": "0.1.0",
+  "description": "Cada mañana muestra en Home un banner con una foto horizontal al azar de Unsplash, sin clave de API y sin atribución: solo la foto. Guarda las últimas fotos (14 por defecto) con su enlace en unsplash.com; pídele al asistente el enlace o la copia de cualquiera con la herramienta recent_photos. Si Unsplash no responde, usa picsum.photos ese día.",
+  "mode": "deterministic",
+  "triggers": [
+    {
+      "type": "cron",
+      "expr": "35 7 * * *"
+    },
+    {
+      "type": "action",
+      "id": "refresh"
+    },
+    {
+      "type": "tool",
+      "name": "recent_photos",
+      "read_only": true,
+      "description": "Lista las últimas fotos guardadas por el banner de Unsplash, la más nueva primero. Changes nothing. Returns {done, items}: each item has date (YYYY-MM-DD), source (unsplash or picsum), link (the photo's page on unsplash.com when it came from Unsplash, else its origin address) and image (the local copy's address on this server).",
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 50,
+            "default": 14,
+            "description": "How many photos at most"
+          }
+        }
+      }
+    }
+  ],
+  "capabilities": [
+    "surfaces:glance",
+    "files:write",
+    "records:read",
+    "records:write"
+  ],
+  "collections": {
+    "history": {
+      "type": "object",
+      "required": ["photos"],
+      "additionalProperties": false,
+      "properties": {
+        "photos": {
+          "type": "array",
+          "maxItems": 50,
+          "items": {
+            "type": "object",
+            "required": ["date", "id", "page", "image_url", "source", "alt", "file", "file_url"],
+            "additionalProperties": false,
+            "properties": {
+              "date": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+              "id": { "type": "string", "maxLength": 64 },
+              "page": { "type": ["string", "null"], "maxLength": 200 },
+              "image_url": { "type": ["string", "null"], "maxLength": 500 },
+              "source": { "enum": ["unsplash", "picsum"] },
+              "alt": { "type": ["string", "null"], "maxLength": 300 },
+              "file": { "type": "string", "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$" },
+              "file_url": { "type": "string", "maxLength": 300 }
+            }
+          }
+        }
+      }
+    }
+  },
+  "home_blocks": [
+    {
+      "surface_id": "plugin:daily-unsplash-banner:banner",
+      "title": "Unsplash",
+      "sizes": ["small", "medium", "wide", "bleed"],
+      "default_size": "bleed",
+      "chromes": ["bare", "card"],
+      "default_chrome": "bare",
+      "show": "always",
+      "column": "main"
+    }
+  ],
+  "config_schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "keep_limit": {
+        "title": "Cuántas fotos recientes guardar (1 a 50)",
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 50,
+        "default": 14
+      },
+      "query": {
+        "title": "Tema de las fotos (p. ej. landscape, mountains); vacío = al azar",
+        "type": "string",
+        "maxLength": 100
+      }
+    }
+  },
+  "entry": { "handler": "handler.py" }
+}
