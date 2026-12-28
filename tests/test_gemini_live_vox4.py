@@ -282,7 +282,9 @@ async def test_setup_audio_both_ways_transcripts_and_tokens(
         },
         "systemInstruction": {"parts": [{"text": "Be brief."}]},
         "realtimeInputConfig": {
-            "automaticActivityDetection": {"disabled": False},
+            "automaticActivityDetection": {
+                "disabled": False, "startOfSpeechSensitivity": "START_SENSITIVITY_LOW",
+            },
             "activityHandling": "START_OF_ACTIVITY_INTERRUPTS",
         },
         "inputAudioTranscription": {},
@@ -573,3 +575,11 @@ def test_setup_sends_the_language_and_asks_spain_for_es_es() -> None:
     assert speech["languageCode"] == "es-ES"
     assert text.startswith("Be brief.\n\n") and "España" in text
     assert speech["voiceConfig"]["prebuiltVoiceConfig"]["voiceName"] == "Zephyr"
+
+
+def test_a_noise_or_glus_own_echo_is_harder_to_take_for_the_owner_who_still_cuts_in() -> None:
+    realtime = _handler().setup({}, "Be brief.", [])["setup"]["realtimeInputConfig"]
+    detection = realtime["automaticActivityDetection"]
+    assert detection["disabled"] is False
+    assert detection["startOfSpeechSensitivity"] == "START_SENSITIVITY_LOW"
+    assert realtime["activityHandling"] == "START_OF_ACTIVITY_INTERRUPTS"
