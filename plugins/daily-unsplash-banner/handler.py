@@ -34,26 +34,18 @@ CRON_TIME = time(7, 35)
 NAPI_STEP = "foto al azar (GET /napi/photos/random)"
 IMAGE_STEP = "descarga de la foto"
 NAPI_URL = "https://unsplash.com/napi/photos/random?orientation=landscape&count=1"
-
-
-def napi_url(query):
-    """La URL de la API web de Unsplash, con el tema pedido cuando hay uno."""
-    if not query:
-        return NAPI_URL
-    return NAPI_URL + "&query=" + urllib.parse.quote(query)
 PICSUM_URL = "https://picsum.photos/seed/{seed}/1600/900"
 
 
 def handle(ctx, trigger, payload):
-    ref = str(trigger)
-    if "recent_photos" in ref:
+    if trigger["type"] == "tool":
         return list_recent(ctx, payload or {})
     zone = ctx.policy.timezone
     today = ctx.at.astimezone(zone).date()
     keep = read_keep(ctx.config)
     photos = load(ctx)
     todays = [p for p in photos if p["date"] == today.isoformat()]
-    if todays and ref.startswith("cron"):
+    if todays and trigger["type"] == "cron":
         # la foto de hoy ya está: se vuelve a publicar y no se baja nada
         publish(ctx, card(todays[0]), expires(zone, today))
         return {"date": today.isoformat(), "source": todays[0]["source"], "fresh": False}
@@ -80,8 +72,19 @@ def handle(ctx, trigger, payload):
         if old not in kept:
             ctx.delete_file(old)
     publish(ctx, card(entry), expires(zone, today))
-    return {"date": entry["date"], "source": entry["source"], "fresh": True,
-            "unsplash_error": photo.get("unsplash_error")}
+    return {
+        "date": entry["date"],
+        "source": entry["source"],
+        "fresh": True,
+        "unsplash_error": photo.get("unsplash_error"),
+    }
+
+
+def napi_url(query):
+    """La URL de la API web de Unsplash, con el tema pedido cuando hay uno."""
+    if not query:
+        return NAPI_URL
+    return NAPI_URL + "&query=" + urllib.parse.quote(query)
 
 
 def read_query(config):
@@ -249,5 +252,7 @@ def list_recent(ctx, payload):
         }
         for p in load(ctx)[:limit]
     ]
-    return {"done": f"Historial leído: {len(items)} foto" + ("s" if len(items) != 1 else "."),
-            "items": items}
+    return {
+        "done": f"Historial leído: {len(items)} foto{'' if len(items) == 1 else 's'}.",
+        "items": items,
+    }

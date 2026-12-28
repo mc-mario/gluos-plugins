@@ -35,11 +35,13 @@ OBSIDIAN = "obsidian"  # tests/test_obsidian_plugin.py
 TRAKT = "trakt"  # tests/test_trakt_plugin.py
 TRANSCRIBE = "transcribe"  # tests/test_transcribe_plugin.py
 PROJECTS = "projects"  # tests/test_projects_plugin_prj5.py
-# plugins/examples/: load the same way (tests/test_weather_plugin.py, test_immich_daily_photo.py,
-# test_sparky_meal_button.py, test_markdown_folder_plugin.py)
-PHOTO, SPARKY, WEATHER = "immich-daily-photo", "sparky-meal-button", "weather-daily"
-NOTES = "markdown-folder"
+PHOTO = "immich-daily-photo"  # tests/test_immich_daily_photo.py
+WEATHER = "weather-daily"  # tests/test_weather_plugin.py
 DAILY = "daily-prompt"  # tests/test_daily_prompt.py
+BANNER = "daily-unsplash-banner"  # tests/test_daily_unsplash_banner_plg74.py
+TANDOOR = "tandoor"  # tests/test_tandoor_plg74.py
+# plugins/examples/: load the same way (test_sparky_meal_button.py, test_markdown_folder_plugin.py)
+SPARKY, NOTES = "sparky-meal-button", "markdown-folder"
 RECIPE = "recipe-head"  # tests/test_recipe_head_plg70.py
 READ: dict[str, JsonValue] = {"type": "action", "id": "read"}
 COMPILE: dict[str, JsonValue] = {"type": "action", "id": "compile"}
@@ -193,28 +195,30 @@ def test_discover_installs_them_disabled_and_enable_disable_work(
 ) -> None:
     found = registry.discover(plugins_dir)
     assert [m["id"] for m in found] == [
+        DAILY,
+        BANNER,
         FEEDS,
         FLOPPY,
         MARGIN,
         "gemini-live",  # tests/test_gemini_live_vox4.py
         GCAL,
+        PHOTO,
         KARAKEEP,
         WIKI,
         OBSIDIAN,
         PROJECTS,
+        TANDOOR,
         TRAKT,
         TRANSCRIBE,
         VOCAB,
+        WEATHER,
         WEB,
         REVIEW,
-        DAILY,
         "home-chores",  # tests/test_plugin_lists_lst11.py
-        PHOTO,
         NOTES,
         RECIPE,
         SPARKY,
         "voice-echo",  # tests/test_voice.py
-        WEATHER,
     ]
     # karakeep: its curator (PLG.43); daily prompt: its prepared questions (PLG.58)
     hybrid = {MARGIN, WIKI, VOCAB, KARAKEEP, REVIEW, DAILY}
@@ -223,14 +227,15 @@ def test_discover_installs_them_disabled_and_enable_disable_work(
     for m in found:
         registry.install(conn, m)
     enabled = lambda: [r[0] for r in conn.execute(ENABLED)]  # noqa: E731
-    assert enabled() == [0] * 22
+    assert enabled() == [0] * 24
     registry.enable(conn, WIKI)
-    # by id: daily-prompt, feeds, floppy, foolscap, gemini-live, google-calendar, home-chores,
-    # immich, karakeep, llm-wiki, markdown-folder, obsidian, projects, recipe-head, sparky, trakt,
-    # transcribe, vocabulary, voice-echo, weather, web, weekly-review
-    assert enabled() == [0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+    # by id: daily-prompt, daily-unsplash-banner, feeds, floppy, foolscap, gemini-live,
+    # google-calendar, home-chores, immich, karakeep, llm-wiki, markdown-folder, obsidian, projects,
+    # recipe-head, sparky, tandoor, trakt, transcribe, vocabulary, voice-echo, weather, web,
+    # weekly-review
+    assert enabled() == [0] * 10 + [1] + [0] * 13
     registry.disable(conn, WIKI)
-    assert enabled() == [0] * 22
+    assert enabled() == [0] * 24
 
 
 async def test_app_startup_installs_them_disabled_but_the_preinstalled_ones(
@@ -245,6 +250,7 @@ async def test_app_startup_installs_them_disabled_but_the_preinstalled_ones(
     rows = conn.execute(ENABLED_WITH_ID).fetchall()
     assert rows == [
         (DAILY, 0),
+        (BANNER, 0),
         (FEEDS, 0),
         (FLOPPY, 0),
         (MARGIN, 0),
@@ -259,6 +265,7 @@ async def test_app_startup_installs_them_disabled_but_the_preinstalled_ones(
         (PROJECTS, 1),  # preinstalled (PLX.1)
         (RECIPE, 0),
         (SPARKY, 0),
+        (TANDOOR, 0),
         (TRAKT, 0),
         (TRANSCRIBE, 0),
         (VOCAB, 0),
@@ -285,8 +292,9 @@ def test_each_optional_plugin_has_one_cron_trigger(plugins_dir: Path) -> None:
     # vocabulary and weekly review: a second cron that only refreshes their screen (PLG.47);
     # daily prompt: evening, morning, midday, afternoon and one that prepares questions (PLG.58);
     # floppy: every six hours, so a change made in Floppy reaches the cards in notes (PLG.61);
-    # trakt: the same, half an hour later (FST.10)
-    every = (DAILY, FEEDS, FLOPPY, MARGIN, PHOTO, KARAKEEP, WIKI, TRAKT, VOCAB, WEATHER, REVIEW)
+    # trakt: the same, half an hour later (FST.10); tandoor and the Unsplash banner: a morning each
+    every = (DAILY, BANNER, FEEDS, FLOPPY, MARGIN, PHOTO, KARAKEEP, WIKI, TANDOOR, TRAKT, VOCAB,
+             WEATHER, REVIEW)  # fmt: skip
     assert sorted(p for p, exprs in crons.items() if exprs) == sorted(every)
     several = {VOCAB: 2, REVIEW: 2, KARAKEEP: 2, DAILY: 5}
     assert all(len(crons[p]) == several.get(p, 1) for p in every)

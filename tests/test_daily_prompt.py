@@ -44,7 +44,7 @@ from tests.test_plugin_gating import no_quiet, quiet_now, with_surfaced_node
 from tests.test_plugin_rescan import fire, tick
 
 PLUGINS = Path(__file__).resolve().parents[1] / "plugins"
-FOLDER = PLUGINS / "examples" / "daily-prompt"
+FOLDER = PLUGINS / "daily-prompt"
 ID = "daily-prompt"
 SURFACE = f"plugin:{ID}:headline"
 EVENING, MORNING, MIDDAY, AFTERNOON = (
@@ -175,7 +175,7 @@ def md(block_id: str, text: str) -> dict[str, str]:
 
 def test_the_manifest_is_a_journal_that_says_what_the_assistant_reads() -> None:
     manifest = json.loads((FOLDER / "plugin.json").read_text())
-    assert (manifest["id"], manifest["mode"], manifest["version"]) == (ID, "hybrid", "1.0.0")
+    assert (manifest["id"], manifest["mode"], manifest["version"]) == (ID, "hybrid", "1.0.1")
     assert manifest["name"] == "Journal" and "own notes" in manifest["description"]
     assert "journal" in manifest["description"]
     assert (
