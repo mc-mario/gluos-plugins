@@ -1,6 +1,6 @@
 {
   "schema": "gluos-plugins/index@1",
-  "generated_at": "2026-12-28T03:05:17Z",
+  "generated_at": "2026-12-28T20:26:24Z",
   "plugins": [
     {
       "id": "daily-prompt",
@@ -178,6 +178,26 @@
       "description": "Talk to Gluos by voice through Google's Gemini Live. Your voice goes from this server to Google with your Gemini API key; the key never reaches your phone or browser. Gemini hears you, answers aloud and uses Gluos's tools on the call.",
       "category": "voice",
       "versions": [
+        {
+          "version": "0.1.4",
+          "published_at": "2026-12-28T20:26:23Z",
+          "sha256": "c56359c562df2753d313430af0b6a06259de750f2ca7bc87f19a6f943686a743",
+          "size": 8884,
+          "url": "https://github.com/mc-mario/gluos-plugins/releases/download/gemini-live-v0.1.4/gemini-live-0.1.4.tar.gz",
+          "api_url": "https://api.github.com/repos/mc-mario/gluos-plugins/releases/assets/960711244",
+          "requires": {
+            "gluos": ">=1.0.0 <2.0.0",
+            "python": [
+              "websockets"
+            ]
+          },
+          "capabilities": [
+            "external:gemini_live"
+          ],
+          "hosts": [],
+          "self_hosted": false,
+          "notes": []
+        },
         {
           "version": "0.1.3",
           "published_at": "2026-12-26T00:24:13Z",
