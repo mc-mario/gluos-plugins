@@ -1,6 +1,6 @@
-"""The daily-prompt example plugin (PLG.57): a journal of up to four prompts a day in slot
-``headline``, every answer in one note of the owner's day; and the questions the assistant
-prepares for it once a day (PLG.58).
+"""The Journal (``daily-prompt``): up to four prompts a day in slot ``headline`` (PLG.57), every
+answer on the page of the owner's day, and what that page shows (DAY.7); and the questions the
+assistant prepares for it once a day (PLG.58).
 
 The repo's real ``plugins/`` folder, a temporary database, the app and Huey (inline). Nothing is
 faked but the model ports: refused everywhere (``no_model``), but for the one cron that prepares
@@ -11,7 +11,6 @@ import json
 import runpy
 import sqlite3
 import threading
-from collections.abc import Callable
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -22,7 +21,17 @@ from pydantic import JsonValue
 from ulid import ULID
 
 from glueos import agentic, db, tasks, validation
-from glueos.domain import autonomy, objects, pulse, records, surfaces
+from glueos.domain import (
+    autonomy,
+    day_fields,
+    day_page,
+    lists,
+    objects,
+    plugin_lists,
+    pulse,
+    records,
+    surfaces,
+)  # fmt: skip
 from glueos.harness import HarnessResult
 from glueos.mcp_tools import Scope, call_tool
 from glueos.plugins import cron as crons
@@ -139,9 +148,11 @@ def note(conn: Conn, title: str | None, text: str = "", made: datetime = AT,
     return oid
 
 
-def journals(conn: Conn) -> list[objects.ObjectRow]:
+def pages(conn: Conn) -> list[objects.ObjectRow]:
+    """The live pages of days, in the order of their days."""
     rows = conn.execute(
-        "SELECT id FROM objects WHERE created_by = ? ORDER BY created_at, id", (f"plugin:{ID}",)
+        "SELECT id FROM objects WHERE props ->> '$.day_page' IS NOT NULL AND archived_at IS NULL"
+        " ORDER BY props ->> '$.day_page', space_id"
     ).fetchall()
     return [row for (oid,) in rows if (row := objects.get_object(conn, oid)) is not None]
 
@@ -155,16 +166,6 @@ def day_records(conn: Conn) -> list[Any]:
     return [r.data for r in records.query_records(conn, ID, collection="days")]
 
 
-def edit(conn: Conn, row: objects.ObjectRow, change: Callable[[list[Any]], list[Any]]) -> None:
-    """The owner's own edit of the note as it is stored now."""
-    now = objects.get_object(conn, row.id)
-    assert now is not None and isinstance(now.blocks, dict)
-    blocks: Any = now.blocks["blocks"]
-    objects.update_object(
-        conn, row.id, actor="human", blocks={"version": 1, "blocks": change(blocks)}
-    )
-
-
 def md(block_id: str, text: str) -> dict[str, str]:
     return {"id": block_id, "type": "markdown", "text": text}
 
@@ -174,15 +175,16 @@ def md(block_id: str, text: str) -> dict[str, str]:
 
 def test_the_manifest_is_a_journal_that_says_what_the_assistant_reads() -> None:
     manifest = json.loads((FOLDER / "plugin.json").read_text())
-    assert (manifest["id"], manifest["mode"], manifest["version"]) == (ID, "hybrid", "0.5.1")
-    assert "journal" in manifest["description"] and "own notes" in manifest["description"]
+    assert (manifest["id"], manifest["mode"], manifest["version"]) == (ID, "hybrid", "1.0.0")
+    assert manifest["name"] == "Journal" and "own notes" in manifest["description"]
+    assert "journal" in manifest["description"]
     assert (
         "reads your recent notes, open to-dos, reminders due and calendar events"
-        in (manifest["description"])
+        in manifest["description"]
     )
     assert set(manifest["capabilities"]) == {
-        "objects:read", "objects:create", "objects:write_blocks", "records:read", "records:write",
-        "calendar:read", "surfaces:headline",
+        "objects:read", "day:page", "records:read", "records:write", "calendar:read",
+        "surfaces:headline",
     }  # fmt: skip
     assert manifest["prompt_capabilities"] == ["records:write"]
     owned = {name for name, c in manifest["collections"].items() if c.get("writer") == "handler"}
@@ -191,7 +193,12 @@ def test_the_manifest_is_a_journal_that_says_what_the_assistant_reads() -> None:
     # a time the owner moved is kept by position, so prepare stays at 3 and afternoon is last
     assert times == [EVENING, MORNING, MIDDAY, PREPARE, AFTERNOON]
     settings = manifest["config_schema"]["properties"]
-    assert set(settings) == {"times", "questions", "hours_open", "prepare"}
+    assert set(settings) == {
+        "line", "measures", "words", "times", "questions", "hours_open", "prepare",
+    }  # fmt: skip
+    assert settings["line"]["default"] is True
+    assert settings["measures"]["default"] == [] and settings["measures"]["maxItems"] == 20
+    assert settings["words"]["default"] == ["journal", "diario"]
     assert settings["prepare"]["title"] == (
         "Let the assistant read notes, to-dos and calendar to prepare prompts"
     )
@@ -518,6 +525,7 @@ def test_notes_that_are_not_the_owners_to_be_asked_about(on: Conn) -> None:
     note(on, "A to-do", words, made=made, props={"Done": False})
     note(on, "A reminder", words, made=made, props={"reminder_only": True})
     note(on, "A canvas", words, made=made, kind="canvas")
+    note(on, "The page of a day", words, made=made, props={"day_page": "2025-12-23"})
     cron(on)
     card = shown(on)
     assert card is not None and "from" not in card["parts"]
@@ -568,51 +576,85 @@ def test_each_space_has_its_own_journal(on: Conn) -> None:
     card = shown(on, other)
     assert card is not None
     send(on, card["parts"]["save"]["action"]["event"], "At work", space=other)
-    (kept,) = journals(on)
+    (kept,) = pages(on)
     assert kept.space_id == other
 
 
-# --- the note of the day ---
+# --- the page of the day ---
+
+LINE = "The day in one line"
+MEASURES: list[JsonValue] = [
+    {"name": "Pages read", "kind": "number", "line": True},
+    {"name": "Weather", "kind": "choice", "options": "Sun, Rain"},
+    {"name": "Watered", "kind": "tick"},
+]
 
 
-def test_the_first_answer_makes_the_days_note_and_the_next_ones_join_it(on: Conn) -> None:
+def of_day(conn: Conn, day: str, today: str = "2026-12-23", space: str | None = None) -> Any:
+    """What the page of ``day`` shows, as ``GET /days/<day>`` answers."""
+    here = space or _first(conn)
+    return day_fields.shown(conn, here, date.fromisoformat(day), date.fromisoformat(today))
+
+
+def write_on(conn: Conn, day: str, text: str | None = None, space: str | None = None,
+             **fields: Any) -> objects.ObjectRow:  # fmt: skip
+    """The owner's own writing on the page of a day."""
+    blocks = (
+        None if text is None else {"version": 1, "blocks": [md(text.encode().hex()[:60], text)]}
+    )
+    done, _ = day_page.write(
+        conn, space or _first(conn), date.fromisoformat(day), tz=UTC_ZONE, blocks=blocks,
+        field_values=fields,
+    )  # fmt: skip
+    assert done.page is not None
+    return done.page
+
+
+def test_the_first_answer_makes_the_days_page_and_the_next_ones_join_it(on: Conn) -> None:
     source = note(on, "The [old] #river", BODY, made=AT.replace(year=2025))
-    today = note(on, "Ideas for Laura", made=AT - timedelta(hours=4))
-    note(on, "Yesterday's", made=AT - timedelta(days=1), changed=AT - timedelta(hours=1))
-    note(on, "Put away", made=AT - timedelta(hours=3), archived=True)
-    note(on, "A plugin's", made=AT - timedelta(hours=3), by="plugin:llm-wiki")
+    note(on, "Ideas for Laura", made=AT - timedelta(hours=4))
     cron(on)
     asked = line(on)
-    assert journals(on) == []  # no answer, no note
+    assert pages(on) == []  # no answer, no page
     kept = press(on, "save", "  It reads slower.\n\n*Much* slower. ")
-    (journal,) = journals(on)
-    assert kept == {"saved": True, "note": journal.id}  # no "open": the app stays on Home
-    assert (journal.kind, journal.title) == ("note", "Wednesday 23 December 2026")
-    assert journal.props and journal.props["Tags"] == ["journal"]
-    assert journal.props["tags"] == ["journal"]  # the title it quotes brings no tag of its own
-    first, links = texts(journal)
+    (page,) = pages(on)
+    assert kept == {"saved": True, "note": page.id}  # no "open": the app stays on Home
+    assert (page.kind, page.title, page.created_by) == ("note", None, "human")
+    assert isinstance(page.props, dict) and page.props["day_page"] == "2026-12-23"
+    assert "Tags" not in page.props and not page.props.get("tags")
+    (first,) = texts(page)  # and no links to the rest of the day: the page shows them itself
     assert first == (
         "## A year ago today you wrote “The \\[old\\] \\#river”. How does it read now?\n\n"
         f"From [The \\[old\\] \\#river](#/o/{source})\n\n"
         "It reads slower.\n\n*Much* slower."
     ) and "The [old] #river" in asked  # fmt: skip
-    assert links == f"## Also that day\n\n- [Ideas for Laura](#/o/{today})"
-    targets = {r[0] for r in on.execute("SELECT dst_id FROM object_links WHERE src_id = ?",
-                                        (journal.id,))}  # fmt: skip
-    assert targets == {source, today}
-
-    second = note(on, None, "Book the boiler", made=AT + timedelta(hours=2))
     evening = AT.replace(hour=20)
     cron(on, EVENING, evening)
     asked = line(on)
-    assert press(on, "save", "The lights.", at=evening)["note"] == journal.id
-    (journal,) = journals(on)
-    assert texts(journal) == [
-        first, f"## {asked}\n\nThe lights.",
-        f"## Also that day\n\n- [Ideas for Laura](#/o/{today})\n- [Book the boiler](#/o/{second})",
-    ]  # fmt: skip
-    (record,) = day_records(on)
-    assert (record["day"], record["note_id"]) == ("2026-12-23", journal.id)
+    assert press(on, "save", "The lights.", at=evening)["note"] == page.id
+    (page,) = pages(on)
+    assert texts(page) == [first, f"## {asked}\n\nThe lights."]
+    assert records.query_records(on, ID, collection="days") == []
+    assert on.execute("SELECT count(*) FROM plugin_later").fetchone()[0] == 0
+
+
+def test_an_answer_goes_beside_what_the_owner_wrote_and_changes_none_of_it(
+    installed: Conn,
+) -> None:
+    registry.enable(installed, ID, {"measures": MEASURES})
+    before = write_on(installed, "2026-12-23", "Up early.",
+                      **{LINE: "A slow one", "Pages read": 12, "Tags": ["home"]})  # fmt: skip
+    cron(installed)
+    asked = line(installed)
+    assert press(installed, "save", "The lights")["note"] == before.id
+    (page,) = pages(installed)
+    assert texts(page) == ["Up early.", f"## {asked}\n\nThe lights"]
+    assert page.props == before.props and page.title == before.title
+    write_on(installed, "2026-12-23", "Later on.")
+    cron(installed, EVENING, AT.replace(hour=20))
+    press(installed, "save", "Again", at=AT.replace(hour=20))
+    said = texts(pages(installed)[0])
+    assert [t.split("\n\n")[-1] for t in said] == ["Up early.", "The lights", "Later on.", "Again"]
 
 
 def test_after_save_an_aside_offers_open_and_one_more_for_ten_minutes(on: Conn) -> None:
@@ -630,106 +672,43 @@ def test_after_save_an_aside_offers_open_and_one_more_for_ten_minutes(on: Conn) 
 
 
 @pytest.mark.parametrize(
-    ("at", "tz", "title"),
+    ("at", "tz", "day"),
     [
-        (datetime(2026, 12, 23, 22, 59, tzinfo=UTC), MADRID, "Wednesday 23 December 2026"),
-        (datetime(2026, 12, 23, 23, 1, tzinfo=UTC), MADRID, "Thursday 24 December 2026"),
-        (datetime(2026, 12, 24, 4, 59, tzinfo=UTC), LIMA, "Wednesday 23 December 2026"),
-        (datetime(2026, 10, 24, 22, 30, tzinfo=UTC), MADRID, "Sunday 25 October 2026"),  # 25 h long
-        (datetime(2026, 10, 25, 22, 30, tzinfo=UTC), MADRID, "Sunday 25 October 2026"),
-        (datetime(2026, 10, 25, 23, 0, tzinfo=UTC), MADRID, "Monday 26 October 2026"),
-        (datetime(2026, 3, 29, 21, 59, tzinfo=UTC), MADRID, "Sunday 29 March 2026"),  # 23 h long
-        (datetime(2026, 3, 29, 22, 0, tzinfo=UTC), MADRID, "Monday 30 March 2026"),
+        (datetime(2026, 12, 23, 22, 59, tzinfo=UTC), MADRID, "2026-12-23"),
+        (datetime(2026, 12, 23, 23, 1, tzinfo=UTC), MADRID, "2026-12-24"),
+        (datetime(2026, 12, 24, 4, 59, tzinfo=UTC), LIMA, "2026-12-23"),
+        (datetime(2026, 10, 24, 22, 30, tzinfo=UTC), MADRID, "2026-10-25"),  # 25 h long
+        (datetime(2026, 10, 25, 22, 30, tzinfo=UTC), MADRID, "2026-10-25"),
+        (datetime(2026, 10, 25, 23, 0, tzinfo=UTC), MADRID, "2026-10-26"),
+        (datetime(2026, 3, 29, 21, 59, tzinfo=UTC), MADRID, "2026-03-29"),  # 23 h long
+        (datetime(2026, 3, 29, 22, 0, tzinfo=UTC), MADRID, "2026-03-30"),
     ],
 )
 def test_the_day_is_the_owners_when_the_answer_is_given(
-    on: Conn, at: datetime, tz: ZoneInfo, title: str
+    on: Conn, monkeypatch: pytest.MonkeyPatch, at: datetime, tz: ZoneInfo, day: str
 ) -> None:
+    monkeypatch.setattr(day_page, "today", lambda tz: at.astimezone(tz).date())
     cron(on, at=at - timedelta(hours=2), tz=tz)  # asked before midnight, in some of them
     press(on, "save", "Yes", at=at, tz=tz)
-    assert [j.title for j in journals(on)] == [title]
-
-
-def test_what_the_owner_wrote_and_changed_in_it_stays(on: Conn) -> None:
-    first = note(on, "One", made=AT - timedelta(hours=2))
-    cron(on)
-    press(on, "save", "Mine")
-    (journal,) = journals(on)
-
-    def change(blocks: list[Any]) -> list[Any]:
-        answer, links = blocks
-        return [md("top", "Before"), {**answer, "text": answer["text"] + " and changed"},
-                {**links, "text": links["text"] + "\n- and a walk"},
-                md("end", "After")]  # fmt: skip
-
-    edit(on, journal, change)
-    objects.update_object(on, journal.id, actor="human", title="My day")
-    second = note(on, "Two", made=AT + timedelta(hours=1))
-    cron(on, EVENING, AT.replace(hour=20))
-    press(on, "save", "Again", at=AT.replace(hour=20))
-    (journal,) = journals(on)
-    said = texts(journal)
-    assert journal.title == "My day"
-    assert said[0] == "Before" and said[1].endswith("Mine and changed") and said[3] == "After"
-    assert said[2] == f"## Also that day\n\n- [One](#/o/{first})\n- and a walk"  # theirs now
-    assert said[4].endswith("Again")
-    assert said[5:] == [f"## Also that day\n\n- [Two](#/o/{second})"]  # only what is new
-
-
-def test_links_the_owner_took_out_do_not_come_back(on: Conn) -> None:
-    note(on, "One", made=AT - timedelta(hours=2))
-    cron(on)
-    press(on, "save", "Mine")
-    (journal,) = journals(on)
-    edit(on, journal, lambda blocks: blocks[:1])
-    for n in (1, 2):
-        cron(on, at=AT + timedelta(hours=n))
-        press(on, "save", f"Again {n}", at=AT + timedelta(hours=n))
-    assert not any("Also that day" in t for t in texts(journals(on)[0]))
-
-
-def test_an_edit_between_the_read_and_the_write_is_kept(
-    on: Conn, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    cron(on)
-    press(on, "save", "First")
-    (journal,) = journals(on)
-    cron(on, EVENING, AT.replace(hour=20))
-    real, edits = runtime.PluginContext.update_blocks, iter([1, 2])
-
-    def meanwhile(self: Any, *args: Any, **kwargs: Any) -> Any:
-        if (n := next(edits, None)) is not None:  # the owner saves twice while it writes
-            edit(on, journal, lambda blocks: [*blocks, md(f"mine{n}", f"Written meanwhile {n}")])
-        return real(self, *args, **kwargs)
-
-    monkeypatch.setattr(runtime.PluginContext, "update_blocks", meanwhile)
-    press(on, "save", "Second", at=AT.replace(hour=20))
-    said = texts(journals(on)[0])
-    assert said[1:3] == ["Written meanwhile 1", "Written meanwhile 2"]
-    assert said[3].endswith("Second") and len(said) == 4
+    assert [day_page.day_of(p.props) for p in pages(on)] == [day]
 
 
 def test_an_answer_that_cannot_be_saved_fails_and_leaves_the_question(
     on: Conn, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     cron(on)
-    press(on, "save", "First")
-    (journal,) = journals(on)
-    cron(on, EVENING, AT.replace(hour=20))
-    asked, real = line(on), runtime.PluginContext.update_blocks
-    counter = iter(range(100))
+    asked, real = line(on), runtime.PluginContext.add_to_day_page
 
-    def always(self: Any, *args: Any, **kwargs: Any) -> Any:
-        edit(on, journal, lambda blocks: [*blocks, md(f"m{next(counter)}", "Again")])
-        return real(self, *args, **kwargs)
+    def refused(self: Any, *args: Any, **kwargs: Any) -> Any:
+        raise sqlite3.OperationalError("database is locked")
 
-    monkeypatch.setattr(runtime.PluginContext, "update_blocks", always)
-    with pytest.raises(Exception, match="your answer was not kept"):
-        press(on, "save", "Second", at=AT.replace(hour=20))
-    assert line(on) == asked  # still there, with its field
-    monkeypatch.setattr(runtime.PluginContext, "update_blocks", real)
-    press(on, "save", "Second", at=AT.replace(hour=20))
-    assert sum(t.endswith("Second") for t in texts(journals(on)[0])) == 1
+    monkeypatch.setattr(runtime.PluginContext, "add_to_day_page", refused)
+    with pytest.raises(sqlite3.OperationalError):
+        press(on, "save", "Second")
+    assert line(on) == asked and pages(on) == []  # still there, with its field
+    monkeypatch.setattr(runtime.PluginContext, "add_to_day_page", real)
+    press(on, "save", "Second")
+    assert [t.split("\n\n")[-1] for t in texts(pages(on)[0])] == ["Second"]
     action: dict[str, JsonValue] = {"type": "action", "id": "save"}
     for wrong in ({"ask": "gone", "answer": "Hi"}, {"answer": "Hi"}, {"ask": "x", "answer": 3}):
         with pytest.raises(Exception, match="nothing was kept|not kept"):
@@ -740,31 +719,28 @@ def test_a_blank_answer_writes_nothing(on: Conn) -> None:
     cron(on)
     asked = line(on)
     assert press(on, "save", "  \n ") == {"done": "Write a line first", "saved": False}
-    assert line(on) == asked and journals(on) == []
+    assert line(on) == asked and pages(on) == []
 
 
 @pytest.mark.parametrize("gone", ["archived", "deleted"])
-def test_a_note_archived_or_deleted_is_left_and_an_answer_starts_another(
+def test_a_page_archived_or_deleted_is_left_and_an_answer_starts_another(
     on: Conn, gone: str
 ) -> None:
     cron(on)
     press(on, "save", "First")
-    (old,) = journals(on)
+    (old,) = pages(on)
     if gone == "archived":
         objects.update_object(on, old.id, actor="human", archived=True)
-        old = journals(on)[0]
     else:
         objects.delete_object(on, old.id)
+    kept = objects.get_object(on, old.id)
     cron(on, EVENING, AT.replace(hour=20))
     press(on, "save", "Second", at=AT.replace(hour=20))
-    rows = journals(on)
-    new = rows[-1]
-    assert new.id != old.id and new.title == old.title
+    (new,) = pages(on)
+    assert new.id != old.id
     (said,) = texts(new)
     assert said.endswith("Second")
-    if gone == "archived":
-        assert rows[0] == old  # as the owner put it away
-    assert [r["note_id"] for r in day_records(on)] == [new.id]
+    assert objects.get_object(on, old.id) == kept  # as the owner put it away
 
 
 def test_a_second_press_of_save_writes_nothing_and_other_words_are_kept(on: Conn) -> None:
@@ -773,16 +749,16 @@ def test_a_second_press_of_save_writes_nothing_and_other_words_are_kept(on: Conn
     assert card is not None
     event = card["parts"]["save"]["action"]["event"]
     send(on, event, "Once")
-    before = journals(on)
+    before = pages(on)
     press(on, "more", at=AT + timedelta(minutes=1))
     asked = line(on)
     assert send(on, event, "Once ", AT + timedelta(minutes=2)) == {"saved": True}
-    assert journals(on) == before and line(on) == asked  # nor does it take the new question away
+    assert pages(on) == before and line(on) == asked  # nor does it take the new question away
     send(on, event, "From my other phone", AT + timedelta(minutes=3))
-    assert [t.split("\n\n")[-1] for t in texts(journals(on)[0])] == ["Once", "From my other phone"]
+    assert [t.split("\n\n")[-1] for t in texts(pages(on)[0])] == ["Once", "From my other phone"]
 
 
-def test_two_presses_at_the_same_moment_make_one_note_with_one_answer(
+def test_two_presses_at_the_same_moment_make_one_page_with_one_answer(
     on: Conn, db_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     cron(on)
@@ -790,11 +766,11 @@ def test_two_presses_at_the_same_moment_make_one_note_with_one_answer(
     assert card is not None
     event = card["parts"]["save"]["action"]["event"]
     both = threading.Barrier(2, timeout=10)
-    real = runtime.PluginContext.create_object
+    real = runtime.PluginContext.add_to_day_page
     failed: list[Exception] = []
 
     def together(self: Any, *args: Any, **kwargs: Any) -> Any:
-        both.wait()  # neither has seen the other's note
+        both.wait()  # neither has seen the other's answer
         return real(self, *args, **kwargs)
 
     def go() -> None:
@@ -804,39 +780,213 @@ def test_two_presses_at_the_same_moment_make_one_note_with_one_answer(
         except Exception as exc:
             failed.append(exc)
 
-    monkeypatch.setattr(runtime.PluginContext, "create_object", together)
+    monkeypatch.setattr(runtime.PluginContext, "add_to_day_page", together)
     threads = [threading.Thread(target=go) for _ in range(2)]
     for thread in threads:
         thread.start()
     for thread in threads:
         thread.join()
     assert failed == []
-    (journal,) = journals(on)
-    assert len(texts(journal)) == 1
-    assert [r["note_id"] for r in day_records(on)] == [journal.id]
+    (page,) = pages(on)
+    assert len(texts(page)) == 1
 
 
-def test_once_the_day_is_over_its_links_are_brought_up_to_date(on: Conn) -> None:
-    cron(on, tz=MADRID)
-    press(on, "save", "Yes", tz=MADRID)
-    ((key, due, raw),) = on.execute("SELECT key, due_at, json(payload) FROM plugin_later")
-    assert (key, due) == ("day:2026-12-23", "2026-12-23T23:05:00.000Z")  # 00:05 in Madrid
-    late = note(on, "Just before bed", made=datetime(2026, 12, 23, 22, 50, tzinfo=UTC))
-    note(on, "After midnight", made=datetime(2026, 12, 23, 23, 2, tzinfo=UTC))
-    ended = datetime.fromisoformat(due)
-    later: dict[str, JsonValue] = {"type": "later"}
-    run(on, later, json.loads(raw), at=ended - timedelta(minutes=10), tz=MADRID)  # not over yet
-    assert len(texts(journals(on)[0])) == 1
-    for _ in range(2):  # it may run again after a restart
-        run(on, later, json.loads(raw), at=ended, tz=MADRID)
-    (journal,) = journals(on)
-    assert texts(journal)[1:] == [f"## Also that day\n\n- [Just before bed](#/o/{late})"]
-    revisions = on.execute("SELECT count(*) FROM object_revisions WHERE object_id = ?",
-                           (journal.id,)).fetchone()[0]  # fmt: skip
-    assert revisions == 2
-    objects.update_object(on, journal.id, actor="human", archived=True)
-    run(on, later, json.loads(raw), at=ended, tz=MADRID)  # put away: left as it is
-    assert len(journals(on)) == 1
+def test_a_press_run_again_after_a_cut_adds_nothing_twice(on: Conn) -> None:
+    cron(on)
+    card = shown(on)
+    (asked,) = records.query_records(on, ID, collection="asked")
+    assert card is not None
+    event = card["parts"]["save"]["action"]["event"]
+    send(on, event, "Once")
+    # cut between the page and the record: the question is as it was before the press
+    records.put_record(on, ID, collection="asked", data=asked.data, record_id=asked.id)
+    send(on, event, "Once")
+    assert len(texts(pages(on)[0])) == 1
+
+
+# --- the notes of before 1.0.0 ---
+
+
+def old_note(conn: Conn, day: str, text: str = "An answer of then", space: str | None = None,
+             archived: bool = False) -> str:  # fmt: skip
+    """A day's note as 0.5.1 left it: the plugin's, tagged, and named by a ``days`` record."""
+    made = datetime.fromisoformat(f"{day}T20:30:00+00:00")
+    oid = note(conn, f"{made:%A} {made.day} {made:%B} {made.year}", text, made=made,
+               by=f"plugin:{ID}", props={"Tags": ["journal"], "tags": ["journal"]},
+               space=space, archived=archived)  # fmt: skip
+    links: JsonValue = {"id": "", "text": "", "skip": []}
+    data: JsonValue = {"day": day, "note_id": oid, "links": links}
+    records.put_record(conn, ID, collection="days", data=data, space_id=space)
+    return oid
+
+
+def everything(conn: Conn) -> list[Any]:
+    return [tuple(r) for r in conn.execute(
+        "SELECT id, title, json(blocks), json(props), created_by, created_at, updated_at,"
+        " archived_at, space_id FROM objects ORDER BY id")]  # fmt: skip
+
+
+def test_each_old_note_becomes_the_page_of_its_day_once(on: Conn) -> None:
+    other = _space(on)
+    plain, linked = old_note(on, "2026-12-20"), old_note(on, "2026-12-19", "Also that day")
+    taken, archived = old_note(on, "2026-12-18"), old_note(on, "2026-12-17", archived=True)
+    moved, deleted = old_note(on, "2026-12-16"), old_note(on, "2026-12-15")
+    owners = write_on(on, "2026-12-18", "The owner's own")
+    on.execute("UPDATE objects SET space_id = ? WHERE id = ?", (other, moved))
+    objects.delete_object(on, deleted)
+    left = {oid: objects.get_object(on, oid) for oid in (taken, archived, moved, owners.id)}
+    before = objects.get_object(on, plain)
+    run(on, {"type": "on_enabled"}, {"type": "on_enabled"})
+    assert [(p.id, day_page.day_of(p.props)) for p in pages(on)] == [
+        (owners.id, "2026-12-18"), (linked, "2026-12-19"), (plain, "2026-12-20"),
+    ]  # fmt: skip
+    page = objects.get_object(on, plain)
+    assert before and page and isinstance(page.props, dict)
+    assert (page.blocks, page.updated_at) == (before.blocks, before.updated_at)
+    assert page.created_by == "human" and page.props["Tags"] == ["journal"]
+    assert {oid: objects.get_object(on, oid) for oid in left} == left
+    assert records.query_records(on, ID, collection="days") == []
+    once = everything(on)
+    for _ in range(2):
+        run(on, {"type": "on_enabled"}, {"type": "on_enabled"})
+        cron(on)
+    assert everything(on) == once
+
+
+def test_a_run_cut_between_the_note_and_its_record_goes_on_where_it_was(on: Conn) -> None:
+    first = old_note(on, "2026-12-20")
+    (row,) = records.query_records(on, ID, collection="days")
+    run(on, {"type": "on_enabled"}, {"type": "on_enabled"})
+    records.put_record(on, ID, collection="days", data=row.data)
+    once = everything(on)
+    run(on, {"type": "on_enabled"}, {"type": "on_enabled"})
+    assert everything(on) == once and [p.id for p in pages(on)] == [first]
+    assert records.query_records(on, ID, collection="days") == []
+
+
+def test_many_old_notes_are_done_a_few_a_run_until_there_are_none(on: Conn) -> None:
+    days = [(date(2026, 12, 23) - timedelta(days=n)).isoformat() for n in range(120)]
+    for day in days:
+        old_note(on, day)
+    waiting = "SELECT count(*) FROM plugin_later"
+    done = []
+    run(on, {"type": "on_enabled"}, {"type": "on_enabled"})
+    assert day_page.day_of(pages(on)[-1].props) == days[0]  # today's is among the first
+    while on.execute(waiting).fetchone()[0]:
+        done.append(len(pages(on)))
+        on.execute("DELETE FROM plugin_later")  # as the run that took it is over
+        run(on, {"type": "later"})
+    assert done == [50, 100] and len(pages(on)) == 120
+
+
+def test_an_answer_joins_the_note_of_today_that_was_there_before_the_update(on: Conn) -> None:
+    """No ``on_enabled`` has run yet (it may wait for the quiet hours to end): the press does it."""
+    cron(on)
+    today = old_note(on, "2026-12-23")
+    assert press(on, "save", "After the update")["note"] == today
+    (page,) = pages(on)
+    assert texts(page)[0] == "An answer of then" and texts(page)[1].endswith("After the update")
+
+
+def test_the_update_waits_to_be_turned_on_and_then_keeps_the_old_notes(
+    conn: Conn, monkeypatch: pytest.MonkeyPatch, no_model: None
+) -> None:
+    now = json.loads((FOLDER / "plugin.json").read_text())
+    before = {k: v for k, v in now.items() if k not in ("day_page", "lists")}
+    before |= {
+        "name": "Daily prompt", "version": "0.5.1", "requires": {"gluos": ">=1.0.0 <2.0.0"},
+        "capabilities": ["objects:read", "objects:create", "objects:write_blocks", "records:read",
+                         "records:write", "calendar:read", "surfaces:headline"],
+    }  # fmt: skip
+    settings = now["config_schema"]["properties"]
+    kept = {k: v for k, v in settings.items() if k not in ("line", "measures", "words")}
+    before["config_schema"] = {**now["config_schema"], "properties": kept}
+    monkeypatch.setenv("GLUEOS_PLUGINS_DIR", str(PLUGINS))
+    no_quiet(monkeypatch)
+    registry.install(conn, before)
+    registry.enable(conn, ID, {"times": "Evening only", "prepare": False})
+    first = old_note(conn, "2026-12-20")
+    done = registry.rescan(conn, PLUGINS)
+    assert done.disabled == [ID] and done.turned_off_for[ID] == ["permissions"]
+    assert pages(conn) == []
+    registry.raise_switched(registry.enable(conn, ID).switched)  # as Turn on, and Update and allow
+    assert [p.id for p in pages(conn)] == [first]
+    plugin = registry.get_plugin(conn, ID)
+    assert plugin and plugin.config == {"times": "Evening only", "prepare": False}
+    assert of_day(conn, "2026-12-23").line == LINE  # its own defaults count
+
+
+# --- what the page of a day shows ---
+
+
+def test_with_nothing_set_up_a_page_has_the_line_alone(on: Conn) -> None:
+    today = of_day(on, "2026-12-23")
+    assert (today.plugin, today.line, today.fields) == (ID, LINE, [])
+    assert today.words == ["journal", "diario"] and today.page is None
+    assert today.month == plugin_lists.live_ids(on, ID)["month"]
+    registry.enable(on, ID, {"line": False, "words": []})
+    today = of_day(on, "2026-12-23")
+    assert (today.line, today.words) == (None, [])
+
+
+def test_a_measure_renamed_or_removed_leaves_the_days_written(installed: Conn) -> None:
+    registry.enable(installed, ID, {"measures": MEASURES})
+    write_on(installed, "2026-12-20", **{"Pages read": 12, "Watered": True})
+    before = everything(installed)
+    changed: list[JsonValue] = [{"name": "Pages", "kind": "number"}, MEASURES[1]]
+    registry.configure(installed, ID, {"measures": changed})
+    assert everything(installed) == before
+    today, past = of_day(installed, "2026-12-23"), of_day(installed, "2026-12-20")
+    assert [f.name for f in today.fields] == ["Pages", "Weather"]
+    assert {f.name for f in past.fields} == {"Pages read", "Watered"}
+    assert [f.name for f in past.unfilled] == ["Pages", "Weather"]
+
+
+def test_each_space_has_its_own_measures(installed: Conn) -> None:
+    other = _space(installed)
+    registry.enable(installed, ID, {"measures": MEASURES[:1]})
+    registry.enable(installed, ID, {"measures": MEASURES[1:], "line": False}, space_id=other)
+    here = of_day(installed, "2026-12-23")
+    there = of_day(installed, "2026-12-23", space=other)
+    assert ([f.name for f in here.fields], here.line) == (["Pages read"], LINE)
+    assert ([f.name for f in there.fields], there.line) == (["Weather", "Watered"], None)
+    assert here.month != there.month
+
+
+def test_the_month_shows_the_pages_with_the_fields_in_the_order_of_the_settings(
+    installed: Conn,
+) -> None:
+    registry.enable(installed, ID, {"measures": MEASURES})
+    write_on(installed, "2026-12-20", Watered=True, Weather="Rain", **{LINE: "Rain all day"})
+    write_on(installed, "2026-12-02", **{"Pages read": 30})
+    write_on(installed, "2026-11-30", **{"Pages read": 5})
+    note(installed, "No page", BODY)
+    month = objects.get_object(installed, plugin_lists.live_ids(installed, ID)["month"])
+    assert month and month.title == "Journal" and isinstance(month.props, dict)
+    found = lists.rows(
+        installed, lists.parse(month.props["list"]), list_id=month.id,
+        space_id=month.space_id, days=(date(2026, 12, 1), date(2026, 12, 31)),
+    )  # fmt: skip
+    assert found.total == 2
+    order = [(f.field, f.line) for f in found.shown or []]
+    assert order == [
+        (LINE, False), ("Pages read", True), ("Weather", False), ("Watered", False),
+    ]  # fmt: skip
+
+
+def test_turned_off_and_on_again_the_pages_and_their_values_stay(installed: Conn) -> None:
+    registry.enable(installed, ID, {"measures": MEASURES})
+    write_on(installed, "2026-12-20", "Some words", **{LINE: "Rain all day", "Pages read": 12})
+    cron(installed)
+    press(installed, "save", "The lights")
+    pages_, before = pages(installed), of_day(installed, "2026-12-20")
+    registry.disable(installed, ID)
+    run(installed, {"type": "on_disabled"}, {"type": "on_disabled"})
+    off = of_day(installed, "2026-12-20")
+    assert pages(installed) == pages_ and (off.plugin, off.line, off.month) == (None, None, None)
+    registry.enable(installed, ID)
+    run(installed, {"type": "on_enabled"}, {"type": "on_enabled"})
+    assert pages(installed) == pages_ and of_day(installed, "2026-12-20") == before
 
 
 # --- through the app, and the version before ---
@@ -884,10 +1034,11 @@ async def test_a_question_asked_from_the_bar_is_answered_through_the_app(
         result = reply.json()["result"]
         assert result["saved"] is True and "open" not in result
         kept = (await client.get(f"/api/v1/objects/{result['note']}")).json()
-        assert kept["created_by"] == f"plugin:{ID}"
+        assert kept["created_by"] == "human"
         assert kept["blocks"]["blocks"][0]["text"].endswith("The lights")
-        tagged = (await client.get("/api/v1/objects?tag=journal")).json()
-        assert [o["id"] for o in tagged] == [result["note"]]
+        today = kept["props"]["day_page"]
+        day = (await client.get(f"/api/v1/days/{today}")).json()
+        assert day["page"]["id"] == result["note"] and day["plugin"] == ID
         body["userAction"]["context"] = {**context, "ask": "gone"}
         assert (await client.post("/api/v1/actions", json=body)).status_code == 502
 
@@ -996,7 +1147,12 @@ def test_the_model_is_given_recent_notes_a_few_older_ones_and_what_was_asked(on:
     note(on, "Neither", BODY, made=AT - timedelta(days=15))
     cron(on, EVENING, AT - timedelta(days=1))
     asked = line(on)
-    press(on, "save", "An answer the model never sees", at=AT - timedelta(days=1))
+    press(
+        on,
+        "save",
+        "An answer the model never sees, on the page of the day before today",
+        at=AT - timedelta(days=1),
+    )
     given = prepare(on)
     ids = [n["id"] for n in given["notes"]]
     assert ids[:20] == recent[:20]  # the newest
@@ -1036,6 +1192,13 @@ def test_what_the_model_is_never_given(on: Conn) -> None:
     note(on, "A reminder", secret, made=made, props={"reminder_only": True})
     note(on, "A conversation", secret, made=made, props={"harness_conversation": "x"})
     note(on, "A canvas", secret, made=made, kind="canvas")
+    page = {"day_page": "2026-12-21"}
+    note(on, "The page of a day", secret, made=made, props=page)
+    note(on, "A page with a to-do", secret, made=made, props={"day_page": "x", "Done": False})
+    returning = note(on, "A page that comes back", secret, made=made - timedelta(days=1),
+                     props={"day_page": "2026-12-20"})  # fmt: skip
+    soon = pulse.PulsePut(regime="once", due_at=EARLY.isoformat())
+    pulse.put(on, returning, soon, EARLY - timedelta(hours=1), UTC_ZONE)
     note(on, "Too short", "secret", made=made)
     tired = note(on, "About work", secret, made=made, props={"tags": ["work"]})
     asked_about = note(on, "Asked last week", secret, made=made)
@@ -1050,7 +1213,7 @@ def test_what_the_model_is_never_given(on: Conn) -> None:
         records.put_record(on, ID, collection="asked", data=data)
     given = prepare(on)
     assert [n["title"] for n in given["notes"]] == ["Note 0", "Note 1", "Note 2"]
-    assert [t["id"] for t in given["todos"]] == [open_todo]
+    assert [t["id"] for t in given["todos"]] == [open_todo] and given["due"] == []
     assert given["asked"] == [{"question": "Asked of it?", "became": "skipped"}]
     assert "secret" not in json.dumps(given).lower() and tired not in json.dumps(given)
 
@@ -1431,7 +1594,8 @@ def test_the_update_from_a_plugin_with_no_prompt_is_turned_on_by_the_owner(
 ) -> None:
     now = json.loads((FOLDER / "plugin.json").read_text())
     before = {k: v for k, v in now.items() if k not in ("prompt_capabilities", "output_schema",
-                                                        "max_tool_calls")}  # fmt: skip
+                                                        "max_tool_calls", "day_page",
+                                                        "lists")}  # fmt: skip
     before |= {"mode": "deterministic", "version": "0.3.0", "entry": {"handler": "handler.py"},
                "triggers": now["triggers"][:-1]}  # fmt: skip
     registry.install(conn, before)
