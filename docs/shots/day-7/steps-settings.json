@@ -1,0 +1,13 @@
+[
+  {"wait": 800},
+  {"eval": "(async()=>{const day=(b)=>{const d=new Date();d.setHours(12);d.setDate(d.getDate()-b);return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`};const s=(await (await fetch('/api/v1/spaces')).json()).find(x=>x.name==='Garden');localStorage.setItem('glueos.activeSpace',s.id);location.hash='#/settings/plugins/daily-prompt';setTimeout(()=>location.reload(),50);return location.hash})()"},
+  {"wait": 600},
+  {"waitFor": "li[data-row]"},
+  {"wait": 1000},
+  {"eval": "`page sideways ${document.documentElement.scrollWidth-innerWidth}`"},
+  {"shot": "page"},
+  {"click": "li[data-row]:nth-child(3) button[aria-expanded]"},
+  {"wait": 500},
+  {"clip": "[role=group]:has(> ul)"},
+  {"shot": "row"}
+]

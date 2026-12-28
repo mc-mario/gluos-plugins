@@ -1,6 +1,8 @@
-"""A journal at the top of Home (DESIGN §3.1): up to four prompts a day, every answer in one
-note of that day. Nothing here waits for a model: the assistant prepares some of the prompts
-beforehand (``prompt.md``), and with none of those the ones made here are asked.
+"""The Journal (DESIGN §3.1, §3.6): up to four prompts a day at the top of Home, every answer on
+the page of that day, and what that page shows (``day_page`` in ``plugin.json``: the day in one line
+and the owner's measures, which the core draws and keeps). Nothing here waits for a model: the
+assistant prepares some of the prompts beforehand (``prompt.md``), and with none of those the ones
+made here are asked.
 
 **Asking.** Four crons (evening, morning, midday, afternoon; the owner moves each under Schedule)
 and the ``ask`` command publish one prompt in slot ``headline``. ``times`` says which crons ask.
@@ -21,17 +23,21 @@ the one collection it may write. Everything inside a note, to-do or event can ho
 what comes back is checked when it is about to be asked (:func:`prepared`) and dropped without a
 word if it fails.
 
-**Answering.** ``save`` puts the answer in the note of the owner's day (collection ``days``), each
-as a block of its own, and ends the note with links to what else they wrote that day. The note is
-the owner's to change: every write starts from what is stored then, and nothing in it is replaced
-but the links block, and only while it is as this plugin wrote it. A day's note that was archived
-or deleted is left alone and the answer starts a new one. An answer that cannot be kept raises, so
-the app that sent it still has the words.
+**Answering.** ``save`` adds the answer at the end of the page of the owner's day, as a block of its
+own whose id is made of the question and the words, so a press repeated adds nothing twice. The page
+is the owner's: nothing on it is read or changed here, and no question is asked about one. An answer
+that cannot be kept raises, so the app that sent it still has the words.
+
+**The notes of before 1.0.0.** Each day had a note of its own, named by a ``days`` record.
+:func:`keep_old_notes` turns them into the pages of their days, ``KEEP_MAX`` a run, and forgets each
+record once its note is settled. It starts every run but the one of turning off: the first is
+``on_enabled``, since the update asks for ``day:page`` and so waits to be turned on again.
 """
 
+import contextlib
 import hashlib
 import re
-from datetime import UTC, date, datetime, time, timedelta
+from datetime import UTC, datetime, time, timedelta
 
 ID = "daily-prompt"
 SLOT = "headline"
@@ -65,8 +71,10 @@ PAGE = 200  # rows a call reads
 PAST_PAGES = 10  # pages read, at most, looking for the notes of one past day
 OPEN_DAYS = 90  # how old a question left in a note may be
 RETURN_DAYS, RETURNS = 30, 3  # come back to on three days of the last thirty
+# props that say a note is not one to ask about: a conversation, a reminder, the page of a day
+APART = ("harness_conversation", "reminder_only", "day_page")
 WORTH = 25  # characters a note of a past day needs to be worth asking about
-LINKS_MAX = 50
+KEEP_MAX = 50  # notes of before 1.0.0 turned into pages by one run
 
 # what the model is given: at most 25 notes, 10 open to-dos, 10 due items and 15 calendar events
 RECENT_DAYS, RECENT_MAX, OLDER_MAX = 14, 20, 5
@@ -75,7 +83,6 @@ TITLE_MAX, TEXT_MAX = 100, 600
 FEW = 3  # with fewer items than this there is nothing to prepare from
 ASKED_MAX = 15
 PREPARED_MAX = 4
-TRIES = 8  # writes tried while the note keeps changing
 
 # (subject, prompt) for each part of the day and for any
 BUILT_IN = {
@@ -140,20 +147,21 @@ class NotKept(Exception):
 
 def handle(ctx, trigger, payload):
     kind = trigger["type"]
+    if kind == "on_disabled":
+        ctx.remove_surface(SURFACE)  # its buttons would answer nothing
+        return None
+    keep_old_notes(ctx)
     if kind == "cron":
         if trigger["expr"] == PREPARE:
             return prepare(ctx)
         return ask(ctx, look=True) if trigger["expr"] in read_times(ctx.config) else None
     if kind == "later":
-        return close_day(ctx, payload)
+        return None  # asked for by keep_old_notes, to go on with the rest
     if kind == "on_enabled":
         # The line of before 0.3.0 is in a slot this version may not touch: publishing its id in
         # ours moves it here, where it can be taken down. The run announces only that it is gone.
         ctx.publish_surface(SLOT, aside("Moved."), surface_id=OLD_SURFACE, expires_at=iso(ctx.at))
         ctx.remove_surface(OLD_SURFACE)
-        return None
-    if kind == "on_disabled":
-        ctx.remove_surface(SURFACE)  # its buttons would answer nothing
         return None
     return {"ask": press_ask, "save": save, "another": another, "skip": skip, "source": source}[
         trigger["id"]
@@ -208,7 +216,7 @@ def skip(ctx, payload):
 
 
 def source(ctx, payload):
-    """Open the note a question came from, or the day's journal from the aside."""
+    """Open the note a question came from, or the day's page from the aside."""
     note = _read(ctx, payload.get("note"))
     if note is None or note["archived_at"]:
         return {"done": "That note is no longer here"}
@@ -593,17 +601,18 @@ def _owned(ctx, row):
 
 
 def _owners(note):
-    """A note the owner wrote: not archived, a plugin's, a conversation, a reminder or a to-do."""
+    """A note the owner wrote: not archived, a plugin's, a conversation, a reminder, a to-do or the
+    page of a day."""
     props = note["props"] or {}
-    apart = any(k in props for k in ("harness_conversation", "reminder_only", "Done"))
+    apart = any(k in props for k in (*APART, "Done"))
     return (note["created_by"] == "human" and note["kind"] == "note"
             and not note["archived_at"] and not apart)  # fmt: skip
 
 
 def _open_todo(note):
-    """An open to-do the owner wrote: live, human, not a conversation or reminder, Done is False."""
+    """An open to-do the owner wrote: live, human, none of :data:`APART`, Done is False."""
     props = note["props"] or {}
-    apart = any(k in props for k in ("harness_conversation", "reminder_only"))
+    apart = any(k in props for k in APART)
     return (note["created_by"] == "human" and note["kind"] == "note"
             and not note["archived_at"] and not apart
             and props.get("Done") is False and bool(_words(note)))  # fmt: skip
@@ -656,11 +665,11 @@ def left_open(note):
     return said.replace("“", "‘").replace("”", "’")
 
 
-# --- the note of the day ---
+# --- the page of the day ---
 
 
 def save(ctx, payload):
-    """Keep the answer in the day's note, then say so in place of the question. The same words sent
+    """Add the answer to the day's page, then say so in place of the question. The same words sent
     twice for one question are kept once; other words for it are kept beside them."""
     text = payload.get("answer")
     if not isinstance(text, str):
@@ -674,131 +683,35 @@ def save(ctx, payload):
     sent = hashlib.sha256(text.encode()).hexdigest()[:12]
     if sent in asked.data.get("kept", []):
         return {"saved": True}
-    day = _today(ctx)
-    # first, as it is what could still fail once the words are in the note
-    ended = datetime.combine(day + timedelta(days=1), time(0, 5), tzinfo=ctx.policy.timezone)
-    ctx.run_later(f"day:{day}", {"day": day.isoformat()}, at=iso(ended.astimezone(UTC)))
     came_from = _read(ctx, asked.data.get("note_id"))
     parts = [f"## {_escaped(asked.data['question'])}", text]
     if came_from is not None:
         parts.insert(1, f"From {_link(came_from)}")
     block = {"id": f"answer-{asked.id}-{sent}", "type": "markdown", "text": "\n\n".join(parts)}
-    note_id = keep(ctx, day, block)
+    page = ctx.add_to_day_page(_today(ctx).isoformat(), {"version": 1, "blocks": [block]})["page"]
     kept = {**asked.data, "state": "answered", "kept": [*asked.data.get("kept", []), sent]}
     ctx.put_record("asked", kept, record_id=asked.id)
     ctx.publish_surface(
-        SLOT, aside("Kept in today's journal.", note_id), surface_id=SURFACE,
+        SLOT, aside("Kept in today's journal.", page["id"]), surface_id=SURFACE,
         expires_at=iso(ctx.at + ASIDE),
     )  # fmt: skip
-    return {"saved": True, "note": note_id}
+    return {"saved": True, "note": page["id"]}
 
 
-def keep(ctx, day, block):
-    """Put ``block`` in the note of ``day``, made now if there is none; the note's id."""
-    wrote = day_notes(ctx, day)
-    spare = None  # a note made here while another press was making the day's
-    for _ in range(TRIES):
-        row = _journal(ctx, day)
-        if row is None:
-            blocks, links = with_links([block], wrote, {"id": "", "text": "", "skip": []})
-            title = f"{day:%A} {day.day} {day:%B} {day.year}"
-            made = ctx.create_object("note", title=title, fields={"Tags": [TAG]},
-                                     blocks={"version": 1, "blocks": blocks})  # fmt: skip
-            data = {"day": day.isoformat(), "note_id": made["id"], "links": links}
-            mine = ctx.put_record("days", data)
-            row = _journal(ctx, day)
-            if row is not None and row.id == mine.id:
-                return made["id"]
-            spare = mine
-            continue
-        if add(ctx, row, block, wrote):
-            if spare is not None and spare.id != row.id:
-                ctx.delete_record("days", spare.id)
-                ctx.delete_object(spare.data["note_id"])
-            return row.data["note_id"]
-    raise NotKept("The day's note kept changing, so your answer was not kept: try again")
-
-
-def add(ctx, row, block, wrote):
-    """Write the note of ``row`` with ``block`` (None: none) and its links brought up to date;
-    False when it changed since it was read, to start again from what is stored."""
-    note = ctx.get_object(row.data["note_id"])
-    if note is None or note["archived_at"]:
-        return False
-    before = _blocks(note)
-    if block is not None and any(b.get("id") == block["id"] for b in before):
-        return True  # the same press, twice
-    links = row.data["links"]
-    blocks, now = with_links(before, wrote, links, block)
-    if blocks != before:
-        doc = note["blocks"] if isinstance(note["blocks"], dict) else {"version": 1}
-        try:
-            ctx.update_blocks(note["id"], {**doc, "blocks": blocks}, note["updated_at"])
-        except ctx.ToolError:
-            stored = ctx.get_object(note["id"])
-            if stored is not None and stored["updated_at"] == note["updated_at"]:
-                raise  # refused for another reason
-            return False
-    if now != links:
-        ctx.put_record("days", {**row.data, "links": now}, record_id=row.id)
-    return True
-
-
-def with_links(blocks, wrote, links, block=None):
-    """``blocks``, then ``block``, then one block of links to ``wrote``; and what to remember of it.
-    A links block that is no longer as it was written is the owner's: it stays, or stays away, and
-    what it linked is not linked again."""
-    mine = [b for b in blocks if b.get("id") == links["id"] and b.get("text") == links["text"]]
-    skip = links["skip"]
-    if links["text"] and not mine:
-        skip = [*skip, *re.findall(r"\]\(#/o/([^)]+)\)", links["text"])]
-    out = [b for b in blocks if b not in mine] + ([block] if block else [])
-    rows = [f"- {_link(n)}" for n in wrote if n["id"] not in skip]
-    if not rows:
-        return out, {"id": "", "text": "", "skip": skip}
-    text = "## Also that day\n\n" + "\n".join(rows)
-    taken = {b.get("id") for b in out}
-    free = (f"links-{n}" for n in range(1, len(taken) + 2))
-    block_id = next(i for i in free if i not in taken)
-    out.append({"id": block_id, "type": "markdown", "text": text})
-    return out, {"id": block_id, "text": text, "skip": skip}
-
-
-def close_day(ctx, payload):
-    """Once the day is over: the links to what was written after its last answer."""
-    day = date.fromisoformat(payload["day"])
-    if _today(ctx) <= day:
-        return None
-    wrote = day_notes(ctx, day)
-    for _ in range(TRIES):
-        row = _journal(ctx, day)
-        if row is None or add(ctx, row, None, wrote):
-            return None
-    return None
-
-
-def day_notes(ctx, day):
-    """The owner's notes made on ``day``, oldest first, as the timeline shows them (what a list
-    keeps off it is left out), among the ``PAGE`` changed last."""
-    start = iso_ms(_bounds(ctx, day)[0])
-    rows = [r for r in ctx.list_objects(limit=PAGE) if r["updated_at"] >= start]
-    notes = [n for r in rows if (n := _owned(ctx, r)) and _day(ctx, n["created_at"]) == day]
-    return sorted(notes, key=lambda n: (n["created_at"], n["id"]))[:LINKS_MAX]
-
-
-def _journal(ctx, day):
-    """The record of ``day``'s note: the first made, when two presses made one each. One whose note
-    is archived or gone is forgotten, so that the next answer starts another."""
-    live = []
-    for row in ctx.query_records("days", limit=PAGE):
-        if row.data["day"] != day.isoformat():
-            continue
-        note = ctx.get_object(row.data["note_id"])
-        if note is None or note["archived_at"]:
-            ctx.delete_record("days", row.id)
-        else:
-            live.append(row)
-    return min(live, key=lambda r: (r.updated_at, r.id), default=None)
+def keep_old_notes(ctx):
+    """Turn the notes ``days`` names into the pages of their days, today's first, then the oldest
+    record: ``KEEP_MAX`` now and the rest in runs a minute apart. One that cannot be (its day has a
+    page; it is archived, deleted or in another space) stays as it is. Its record goes either way,
+    so none is looked at twice, and a run cut short finds the rest."""
+    today = _today(ctx).isoformat()
+    rows = ctx.query_records("days", limit=PAGE)
+    rows.sort(key=lambda r: (r.data["day"] != today, r.updated_at, r.id))
+    for row in rows[:KEEP_MAX]:
+        with contextlib.suppress(ctx.ToolError):
+            ctx.keep_as_day_page(row.data["note_id"], row.data["day"])
+        ctx.delete_record("days", row.id)
+    if len(rows) > KEEP_MAX:
+        ctx.run_later("old-notes", in_seconds=60)
 
 
 def _escaped(words):
