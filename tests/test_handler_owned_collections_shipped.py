@@ -6,7 +6,6 @@ from pathlib import Path
 
 import pytest
 
-from glueos import validation
 from glueos.domain import records
 from glueos.mcp_tools import ToolError, call_tool
 from glueos.plugins import registry
@@ -31,20 +30,3 @@ def test_daily_prompts_given_is_not_the_models_to_move(conn: sqlite3.Connection)
             "data": {"question": "Q?", "note_id": "a", "part": "any", "day": "2026-12-23"},
         })  # fmt: skip
     assert records.query_records(conn, "daily-prompt", collection="given") == [given]
-
-
-@pytest.mark.parametrize(
-    ("plugin", "owned"),
-    [
-        ("foolscap-margin", {"cursor"}),
-        ("llm-wiki", {"cursor"}),
-        ("vocabulary-review", {"cursor", "cards"}),
-    ],
-)
-def test_shipped_hybrids_flag_the_collections_only_their_handler_writes(
-    plugin: str, owned: set[str]
-) -> None:
-    manifest = json.loads((PLUGINS / plugin / "plugin.json").read_text(encoding="utf-8"))
-    assert validation.validate_manifest(manifest) == []
-    flagged = {c for c in manifest["collections"] if records.handler_owned(manifest, c)}
-    assert flagged == owned

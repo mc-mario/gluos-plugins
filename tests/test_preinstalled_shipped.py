@@ -14,7 +14,7 @@ async def test_the_shipped_projects_and_weekly_review_come_turned_on(make_client
         assert await on(client, await make_space(client, "Work")) == ["projects", "weekly-review"]
         plugins = await listed(client)
     assert [i for i, p in plugins.items() if p["preinstalled"]] == ["projects", "weekly-review"]
-    assert plugins["markdown-folder"]["example"] and not plugins["projects"]["example"]
+    assert not any(p["example"] for p in plugins.values())  # none ships in examples/
     for path in [*SHIPPED.glob("*/plugin.json"), *SHIPPED.glob("examples/*/plugin.json")]:
         said = json.loads(path.read_text())
         assert plugins[said["id"]]["category"] == said["category"]
