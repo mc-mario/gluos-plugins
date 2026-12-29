@@ -1,0 +1,62 @@
+{
+  "id": "daily-game",
+  "name": "Daily game",
+  "version": "0.1.0",
+  "requires": { "gluos": ">=1.2.0 <2.0.0" },
+  "description": "One game a day on Home: a nonogram that turns out to be a small drawing, or a sudoku, at the level you choose. Nothing is counted or timed, and it calls no service.",
+  "icon": "dice",
+  "category": "home",
+  "mode": "deterministic",
+  "triggers": [
+    { "type": "cron", "expr": "*/5 * * * *" },
+    { "type": "on_enabled" }
+  ],
+  "capabilities": ["surfaces:glance", "records:read", "records:write"],
+  "collections": {
+    "nonograms": {
+      "type": "object",
+      "required": ["marks"],
+      "additionalProperties": false,
+      "properties": { "marks": { "type": "string", "pattern": "^[01x]{1,225}$" } }
+    },
+    "sudokus": {
+      "type": "object",
+      "required": ["digits"],
+      "additionalProperties": false,
+      "properties": { "digits": { "type": "string", "pattern": "^[0-9]{81}$" } }
+    },
+    "shown": {
+      "type": "object",
+      "required": ["day", "game", "level"],
+      "additionalProperties": false,
+      "properties": {
+        "day": { "type": "string", "format": "date" },
+        "game": { "enum": ["nonogram", "sudoku"] },
+        "level": { "enum": ["easy", "medium", "hard"] }
+      }
+    }
+  },
+  "home_blocks": [
+    {
+      "surface_id": "plugin:daily-game:glance",
+      "title": "Today's game",
+      "sizes": ["small", "medium"],
+      "default_size": "small",
+      "show": "always",
+      "column": "side"
+    }
+  ],
+  "widgets": [
+    { "id": "nonogram", "title": "Today's nonogram", "file": "nonogram.html", "opens": "sheet", "state": "nonograms" },
+    { "id": "sudoku", "title": "Today's sudoku", "file": "sudoku.html", "opens": "sheet", "state": "sudokus" }
+  ],
+  "config_schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "game": { "title": "Game", "type": "string", "enum": ["nonogram", "sudoku"], "default": "nonogram" },
+      "level": { "title": "Level", "type": "string", "enum": ["easy", "medium", "hard"], "default": "easy" }
+    }
+  },
+  "entry": { "handler": "handler.py" }
+}
