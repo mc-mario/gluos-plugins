@@ -6,7 +6,9 @@ al asistente las herramientas: ``status`` (si Tandoor responde y qué tipos de c
 (crear una receta), ``update_recipe`` (corregir una receta), ``set_recipe_image`` (poner una
 foto adjunta a una receta) y ``plan_meal``
 (poner una receta en el menú de un día). El bloque de inicio
-«Menú de la semana» se vuelve a dibujar cada mañana y después de cada cambio.
+«Menú de la semana» se vuelve a dibujar cada mañana y después de cada cambio; sin nada planificado
+esa semana se quita de Home, y acaba el lunes a las 00:00, para que un Tandoor que no responde no
+deje en Home el menú de la semana pasada.
 
 API de Tandoor (Django REST Framework):
 
@@ -47,7 +49,7 @@ import unicodedata
 import urllib.error
 import urllib.parse
 import urllib.request
-from datetime import date, timedelta
+from datetime import UTC, date, datetime, time, timedelta
 
 PLUGIN = "tandoor"
 CLASS = "tandoor_recipe"
@@ -1000,22 +1002,18 @@ def publish_week(ctx, config):
             f"{m['meal']}: {m['recipe'] or m['note'] or 'sin receta'}".strip() for m in day["meals"]
         )
         rows.append({"title": f"{day['weekday']} {int(day['date'][8:10])}", "caption": said})
-    head = {"id": "head", "component": "Text", "variant": "title", "text": "Menú de la semana"}
-    if rows:
-        body = {"id": "days", "component": "List", "items": rows[:8]}
-    else:
-        body = {
-            "id": "days",
-            "component": "Text",
-            "tone": "muted",
-            "text": "No hay nada planificado en Tandoor esta semana.",
-        }
+    surface_id = f"plugin:{PLUGIN}:week"
+    if not rows:
+        ctx.remove_surface(surface_id)
+        return {"days": 0}
     components = [
         {"id": "root", "component": "Column", "children": ["head", "days"], "gap": "small"},
-        head,
-        body,
+        {"id": "head", "component": "Text", "variant": "title", "text": "Menú de la semana"},
+        {"id": "days", "component": "List", "items": rows[:8]},
     ]
-    ctx.publish_surface("glance", components, surface_id=f"plugin:{PLUGIN}:week")
+    ends = datetime.combine(start + timedelta(days=7), time(), ctx.policy.timezone)
+    expires_at = ends.astimezone(UTC).isoformat(timespec="milliseconds").replace("+00:00", "Z")
+    ctx.publish_surface("glance", components, surface_id=surface_id, expires_at=expires_at)
     return {"days": len(rows)}
 
 

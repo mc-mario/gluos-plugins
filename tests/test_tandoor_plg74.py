@@ -22,6 +22,7 @@ from email.message import Message
 from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qs, urlsplit
+from zoneinfo import ZoneInfo
 
 import pytest
 from pydantic import JsonValue
@@ -355,3 +356,41 @@ def test_a_refused_token_never_shows_in_what_the_owner_reads(
     said = call(conn, "find_recipes", query="x")
     assert isinstance(said, str) and "Tandoor no aceptó el token" in said
     assert "wrong-token" not in said
+
+
+def test_the_week_card_leaves_home_when_nothing_is_planned_and_ends_with_its_week(
+    conn: sqlite3.Connection, on: None, tandoor: FakeTandoor, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    madrid = ZoneInfo("Europe/Madrid")
+    wednesday = datetime(2026, 12, 30, 8, tzinfo=madrid).astimezone(UTC)
+
+    def cron() -> Any:
+        result, _ = runtime.run_plugin(
+            conn, ID, CRON, {}, plugins_dir=PLUGINS, policy=Policy(timezone=madrid), at=wednesday
+        )
+        return result
+
+    def week_card() -> Any:
+        return conn.execute(
+            "SELECT expires_at FROM surfaces WHERE surface_id = 'plugin:tandoor:week'"
+        ).fetchone()
+
+    assert cron() == {"days": 0} and week_card() is None
+    tandoor.plan.append({"id": 1, "date": "2026-12-31", "meal_type": {"id": 2, "name": "Cena"},
+                         "recipe": {"id": 7, "name": "Lentejas"}})  # fmt: skip
+    assert cron() == {"days": 1}
+    assert week_card()[0] == "2027-01-03T23:00:00.000Z"  # Monday 00:00 in Madrid
+    tandoor.plan.clear()
+    assert cron() == {"days": 0} and week_card() is None
+
+    tandoor.plan.append({"id": 2, "date": "2026-12-31", "meal_type": {"id": 2, "name": "Cena"},
+                         "recipe": {"id": 7, "name": "Lentejas"}})  # fmt: skip
+    cron()
+
+    def down(request: urllib.request.Request, timeout: float | None = None) -> Response:
+        raise urllib.error.URLError("no route")
+
+    monkeypatch.setattr(tandoor, "open", down)
+    with pytest.raises(Exception):  # noqa: B017, PT011
+        cron()
+    assert week_card()[0] == "2027-01-03T23:00:00.000Z"  # this week's menu, until the week ends
