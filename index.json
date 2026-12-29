@@ -1,6 +1,6 @@
 {
   "schema": "gluos-plugins/index@1",
-  "generated_at": "2026-12-29T18:10:11Z",
+  "generated_at": "2026-12-29T20:43:57Z",
   "plugins": [
     {
       "id": "daily-game",
@@ -9,6 +9,26 @@
       "category": "home",
       "icon": "dice",
       "versions": [
+        {
+          "version": "0.2.0",
+          "published_at": "2026-12-29T20:43:35Z",
+          "sha256": "b48e5847bb59f8b1c042e9fa1eeb75423db20a39f99e1b6162f17175fb5f6609",
+          "size": 21213,
+          "url": "https://github.com/mc-mario/gluos-plugins/releases/download/daily-game-v0.2.0/daily-game-0.2.0.tar.gz",
+          "api_url": "https://api.github.com/repos/mc-mario/gluos-plugins/releases/assets/967385760",
+          "requires": {
+            "gluos": ">=1.2.0 <2.0.0",
+            "python": []
+          },
+          "capabilities": [
+            "surfaces:glance",
+            "records:read",
+            "records:write"
+          ],
+          "hosts": [],
+          "self_hosted": false,
+          "notes": []
+        },
         {
           "version": "0.1.0",
           "published_at": "2026-12-29T08:34:13Z",
@@ -147,6 +167,34 @@
       "description": "Shows news on Home in one card, with a tab for each source you add, up to 20: Hacker News, Lobsters, a subreddit, or any RSS or Atom address. Each source is read every 30 minutes, and when you refresh the card, and shows its newest 15 items. Keep on a row saves it in your Karakeep when that plugin is on, or makes a note with its link and source. Reddit needs an app you register once at reddit.com/prefs/apps (see Settings). A source that can't be read keeps its last items and says so on its tab. No assistant run.",
       "category": "home",
       "versions": [
+        {
+          "version": "0.2.2",
+          "published_at": "2026-12-29T20:43:40Z",
+          "sha256": "22a34faae5e341e86a2b0e98b7751d0ea72c9cc0cac3853b06f6786ce8d922cb",
+          "size": 14183,
+          "url": "https://github.com/mc-mario/gluos-plugins/releases/download/feeds-v0.2.2/feeds-0.2.2.tar.gz",
+          "api_url": "https://api.github.com/repos/mc-mario/gluos-plugins/releases/assets/967386091",
+          "requires": {
+            "gluos": ">=1.0.0 <2.0.0",
+            "python": []
+          },
+          "capabilities": [
+            "objects:create",
+            "records:read",
+            "records:write",
+            "surfaces:glance",
+            "tools:karakeep.save_link"
+          ],
+          "hosts": [
+            "hn.algolia.com",
+            "lobste.rs",
+            "news.ycombinator.com",
+            "oauth.reddit.com",
+            "www.reddit.com"
+          ],
+          "self_hosted": false,
+          "notes": []
+        },
         {
           "version": "0.2.1",
           "published_at": "2026-12-26T00:23:57Z",
@@ -368,6 +416,29 @@
       "category": "home",
       "versions": [
         {
+          "version": "0.1.6",
+          "published_at": "2026-12-29T20:43:45Z",
+          "sha256": "fa43c954ca0584909337041838adea9ae04a683c166f00ea50e717d596b27c35",
+          "size": 6204,
+          "url": "https://github.com/mc-mario/gluos-plugins/releases/download/immich-daily-photo-v0.1.6/immich-daily-photo-0.1.6.tar.gz",
+          "api_url": "https://api.github.com/repos/mc-mario/gluos-plugins/releases/assets/967386410",
+          "requires": {
+            "gluos": ">=1.0.0 <2.0.0",
+            "python": []
+          },
+          "capabilities": [
+            "surfaces:glance",
+            "files:write",
+            "records:read",
+            "records:write"
+          ],
+          "hosts": [
+            "api.immich.app"
+          ],
+          "self_hosted": true,
+          "notes": []
+        },
+        {
           "version": "0.1.5",
           "published_at": "2026-12-28T21:19:25Z",
           "sha256": "775e2471dc1af2725237c7d8f5f35c1f0d30cf4c46ae5d59a761c4f6de7cbb65",
@@ -421,6 +492,30 @@
       "description": "Lets the assistant keep a link in your Karakeep, with your note and tags, find bookmarks there, list the latest ones and read the text Karakeep stored of one. Every Sunday morning, and when you ask, it suggests three to five unread bookmarks that fit what you have been writing about, each with a line on why.",
       "category": "apps",
       "versions": [
+        {
+          "version": "0.4.1",
+          "published_at": "2026-12-29T20:43:51Z",
+          "sha256": "04aabbdd6fd4c0fe7dd39ab68aafd627473d7ce2b6a9cb7200a4fe037e8c121d",
+          "size": 11880,
+          "url": "https://github.com/mc-mario/gluos-plugins/releases/download/karakeep-v0.4.1/karakeep-0.4.1.tar.gz",
+          "api_url": "https://api.github.com/repos/mc-mario/gluos-plugins/releases/assets/967386765",
+          "requires": {
+            "gluos": ">=1.0.0 <2.0.0",
+            "python": []
+          },
+          "capabilities": [
+            "external:karakeep_write",
+            "objects:read",
+            "objects:create",
+            "records:read",
+            "records:write",
+            "surfaces:glance",
+            "surfaces:object.head"
+          ],
+          "hosts": [],
+          "self_hosted": true,
+          "notes": []
+        },
         {
           "version": "0.4.0",
           "published_at": "2026-12-27T14:33:51Z",
@@ -643,6 +738,28 @@
       "description": "Conecta Gluos con tu Tandoor (Tandoor Recipes, en tu propio servidor): crea recetas a partir de tus notas, busca las que ya tienes, pone foto a tus recetas y planifica el menú de la semana en su calendario de comidas. Necesita la dirección de tu Tandoor y un token de API; cómo se consiguen está en el README.md del plugin.",
       "category": "apps",
       "versions": [
+        {
+          "version": "0.6.3",
+          "published_at": "2026-12-29T20:43:56Z",
+          "sha256": "3b16cb8efaf7620400e4370e3d489d4b40209dd4520173a52ad0eba5fe1e2990",
+          "size": 15831,
+          "url": "https://github.com/mc-mario/gluos-plugins/releases/download/tandoor-v0.6.3/tandoor-0.6.3.tar.gz",
+          "api_url": "https://api.github.com/repos/mc-mario/gluos-plugins/releases/assets/967387253",
+          "requires": {
+            "gluos": ">=1.0.0 <2.0.0",
+            "python": []
+          },
+          "capabilities": [
+            "external:tandoor_recipe",
+            "objects:read",
+            "records:read",
+            "records:write",
+            "surfaces:glance"
+          ],
+          "hosts": [],
+          "self_hosted": true,
+          "notes": []
+        },
         {
           "version": "0.6.2",
           "published_at": "2026-12-28T21:19:30Z",
