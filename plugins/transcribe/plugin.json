@@ -1,15 +1,30 @@
 {
   "id": "transcribe",
   "name": "Transcribe",
-  "version": "0.1.2",
+  "version": "0.2.0",
   "requires": {"gluos": ">=1.0.0 <2.0.0"},
-  "description": "Writes down what you said in each voice capture, so search finds it by its words. Runs on this server with faster-whisper (installed separately), or sends the audio to a speech-to-text service you choose.",
+  "description": "Writes down what you said in each voice capture, phrase by phrase with its times, so search finds it by its words and a press on a phrase plays from there. Learns the words you correct. Runs on this server with faster-whisper (installed separately), or sends the audio to a speech-to-text service you choose.",
   "category": "notes",
   "mode": "deterministic",
   "triggers": [
-    { "type": "on_ingest", "media": ["audio"] }
+    { "type": "on_ingest", "media": ["audio"] },
+    { "type": "on_transcript_corrected" }
   ],
-  "capabilities": ["objects:read", "attachments:write_transcript"],
+  "capabilities": ["objects:read", "attachments:write_transcript", "records:read", "records:write"],
+  "collections": {
+    "learned_words": {
+      "type": "object", "required": ["name"], "additionalProperties": false,
+      "properties": { "name": { "type": "string", "minLength": 1, "maxLength": 100 } }
+    },
+    "learned_corrections": {
+      "type": "object", "required": ["from", "to", "name"], "additionalProperties": false,
+      "properties": {
+        "from": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "to": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "name": { "type": "string" }
+      }
+    }
+  },
   "config_schema": {
     "type": "object",
     "additionalProperties": false,
@@ -51,6 +66,28 @@
         "pattern": "^[A-Za-z0-9._/:-]+$",
         "maxLength": 100,
         "default": "whisper-1"
+      },
+      "words": {
+        "title": "Words or names to recognise",
+        "type": "array",
+        "maxItems": 500,
+        "uniqueItems": true,
+        "items": { "title": "Word", "type": "string", "minLength": 1, "maxLength": 100 }
+      },
+      "corrections": {
+        "title": "Corrections: what it mishears and what to write instead",
+        "type": "array",
+        "maxItems": 500,
+        "items": {
+          "title": "Correction",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["from", "to"],
+          "properties": {
+            "from": { "title": "It hears", "type": "string", "minLength": 1, "maxLength": 100 },
+            "to": { "title": "Write", "type": "string", "minLength": 1, "maxLength": 100 }
+          }
+        }
       }
     }
   },
