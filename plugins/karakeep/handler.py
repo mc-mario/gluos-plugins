@@ -14,7 +14,8 @@ one shape and each row's buttons carry that bookmark's own id. Its buttons are
 ``handler_only`` actions answered here at once: ``open`` makes
 (or reopens) a note with the bookmark's link card and opens it, ``mark-read`` tags the bookmark
 ``read`` in Karakeep (it stays where it is, unarchived), ``not-interested`` keeps it out of every
-later suggestion; both take it off the card.
+later suggestion; both take it off the card. A card with no pick left, or none yet, is taken down
+until the next picks.
 
 Karakeep's official API (``packages/open-api/karakeep-openapi-spec.json``, served at
 ``<address>/api/v1`` with ``Authorization: Bearer <API key>``):
@@ -300,11 +301,11 @@ def _name(title):
     return repo[1] if repo else title.rsplit(" | ", 1)[0].strip() or title
 
 
-def _card(picks, done="You went through these suggestions", base=None):
+def _card(picks, done=None, base=None):
     """The Home card: one List, a row per pick drawn as Feeds draws its rows (WEB.167): its title
     opens the bookmark in Karakeep, one quiet line says why it was picked, where
     it is from and when it was saved, and the other ways to answer (as a note, read, not interested) stand behind the
-    row's "more" button; or one line when none is left with a way to ask for more."""
+    row's "more" button; or, with no picks, the line ``done`` with a way to ask for more."""
     if not picks:
         more = {"event": {"name": f"karakeep.{SUGGEST}"}}
         return [{"id": "root", "component": "GlanceCard", "title": done,
@@ -334,12 +335,11 @@ def _preview(base, bookmark_id):
 def draw(ctx):
     """Draw the Home card from the picks ``prompt.md`` stored (collection ``suggested``), less
     what the owner already acted on: on the :data:`PUBLISH` cron and after every press."""
-    picks = _picks(ctx)
-    if not picks:
-        ctx.publish_surface("glance", _card([], "Nothing suggested yet"), surface_id=SURFACE)
-        return
     done = _acted(ctx)
-    left = [p for p in picks if p["bookmark_id"] not in done]
+    left = [p for p in _picks(ctx) if p["bookmark_id"] not in done]
+    if not left:
+        ctx.remove_surface(SURFACE)
+        return
     ctx.publish_surface("glance", _card(left, base=_base(ctx)), surface_id=SURFACE)
 
 

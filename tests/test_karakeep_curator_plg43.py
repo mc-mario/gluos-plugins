@@ -224,7 +224,7 @@ async def test_suggests_from_the_bar_and_each_button_answers_at_once(
     assert read.status_code == 200 and read.json()["result"]["done"] == "Tagged read in Karakeep"
     assert shelf.held["bm01"]["archived"] is False
     assert shelf.sent()[-1] == {"tags": [{"tagName": "read"}]}
-    assert titles(conn) == ["You went through these suggestions"]
+    assert surfaces.get_surface(conn, SURFACE) is None  # nothing left: the card leaves Home
     assert len(curator.data) == 1  # no button ran the model
 
     # the next run: nothing read, dismissed or suggested in the last weeks comes back
@@ -252,9 +252,9 @@ async def test_the_sunday_run_and_an_empty_shelf(
         finally:
             own.close()
 
-    # before any run, the upkeep says nothing was suggested yet
+    # before any run there is no card: nothing was suggested yet
     await asyncio.to_thread(tick, upkeep)
-    assert titles(conn) == ["Nothing suggested yet"] and curator.data == []
+    assert surfaces.get_surface(conn, SURFACE) is None and curator.data == []
 
     await asyncio.to_thread(tick)  # the model run is asyncio.run: never on the test's loop
     assert len(curator.data) == 1 and titles(conn) == ["Coping with AI fatigue"]

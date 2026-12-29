@@ -430,18 +430,20 @@ def test_videos_trashed_and_hidden_assets_are_skipped(
 
 
 @pytest.mark.parametrize("items", [[], [asset(2, "2019-12-08", "VIDEO")]], ids=["empty", "videos"])
-def test_an_album_without_photos_is_said_plainly_and_is_not_a_failure(
+def test_an_album_without_photos_leaves_home_until_it_has_one_and_is_not_a_failure(
     installed: sqlite3.Connection, immich: FakeImmich, blob_root: Path, items: list[Any]
 ) -> None:
     registry.enable(installed, ID, CONFIG)
     run(installed)  # a photo first: its file goes once the album is empty
+    photos = immich.items
     immich.items = items
     assert run(installed, DAY + timedelta(days=1))["photo"] is None
-    glance = glance_card(installed)
-    assert glance["title"] == "No photos in this album yet" and "image" not in glance
-    assert glance["refresh"] == {"event": {"name": f"{ID}.refresh"}} and "actions" not in glance
+    assert card(installed) is None
     assert files(blob_root) == [] and immich.previews() == [asset_id(2)]
     assert health(installed).state == "ok"
+    immich.items = photos
+    assert run(installed, DAY + timedelta(days=2))["photo"] is not None
+    assert image_card(installed)["url"].startswith(f"/api/v1/plugins/{ID}/files/photo-")
 
 
 def test_a_large_album_is_read_page_by_page(

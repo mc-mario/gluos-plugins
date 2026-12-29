@@ -1,7 +1,7 @@
 {
   "id": "daily-game",
   "name": "Daily game",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "requires": { "gluos": ">=1.2.0 <2.0.0" },
   "description": "One game a day on Home: a nonogram that turns out to be a small drawing, or a sudoku, at the level you choose. Nothing is counted or timed, and it calls no service.",
   "icon": "dice",
@@ -32,7 +32,8 @@
       "properties": {
         "day": { "type": "string", "format": "date" },
         "game": { "enum": ["nonogram", "sudoku"] },
-        "level": { "enum": ["easy", "medium", "hard"] }
+        "level": { "enum": ["easy", "medium", "hard"] },
+        "ends": { "type": "string", "format": "date-time" }
       }
     }
   },

@@ -52,16 +52,6 @@ UNSET_CARD = [
         "to see one of its photos here each morning.",
     },
 ]
-EMPTY_CARD = [
-    {"id": "root", "component": "Column", "children": ["photo"]},
-    {
-        "id": "photo",
-        "component": "GlanceCard",
-        "title": "No photos in this album yet",
-        "body": "Add photos to the album in Immich to see one here each morning.",
-        "refresh": REFRESH,
-    },
-]
 
 
 def handle(ctx, trigger, payload):
@@ -83,8 +73,8 @@ def handle(ctx, trigger, payload):
 
     photos = list_album(source)
     chosen = choose(photos, today)
-    if chosen is None:  # an empty album is not a failure
-        publish(ctx, EMPTY_CARD, expires_at)
+    if chosen is None:  # an empty album is not a failure: no card until it has a photo
+        ctx.remove_surface(SURFACE_ID)
         for name in files:
             ctx.delete_file(name)
         save_state(ctx, source, today, None, [])
