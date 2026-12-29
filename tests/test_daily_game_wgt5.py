@@ -258,6 +258,82 @@ async def test_each_game_and_level_of_the_day_is_kept_apart(
     assert kept(conn) == ["nonogram:2026-12-29:easy", "sudoku:2026-12-29:easy"]
 
 
+def saved_at(conn: sqlite3.Connection, at: datetime) -> None:
+    """The page's last save of today's board, at ``at`` (the database stamps it by the wall)."""
+    stamp = at.astimezone(UTC).isoformat(timespec="milliseconds").replace("+00:00", "Z")
+    with conn:
+        conn.execute(
+            "UPDATE plugin_records SET updated_at = ? WHERE plugin_id = 'daily-game'"
+            " AND collection != 'shown'",
+            (stamp,),
+        )
+
+
+def ends(conn: sqlite3.Connection) -> str | None:
+    found = conn.execute("SELECT expires_at FROM surfaces WHERE surface_id = ?", (CARD,))
+    return found.fetchone()[0]
+
+
+def solution(given: str) -> str:
+    grid = [int(d) for d in given]
+
+    def fill() -> bool:
+        if 0 not in grid:
+            return True
+        i = grid.index(0)
+        for digit in set(range(1, 10)) - {grid[p] for p in HANDLER["PEERS"][i]}:
+            grid[i] = digit
+            if fill():
+                return True
+        grid[i] = 0
+        return False
+
+    assert fill()
+    return "".join(map(str, grid))
+
+
+async def test_a_solved_nonogram_leaves_home_fifteen_minutes_after_and_the_next_day_comes(
+    home: httpx.AsyncClient, conn: sqlite3.Connection
+) -> None:
+    await choose(home)
+    cron(conn, NOON)
+    drawing = (await card(home))["data"]
+    goal = "".join(
+        "1" if (p == "k" if drawing["fill"] == "ink" else p != ".") else "0"
+        for p in "".join(drawing["rows"])
+    )
+    wrong = ("0" if goal[0] == "1" else "1") + goal[1:]
+    assert (await home.put(STATE, json={"state": {"marks": wrong}})).status_code == 200
+    assert cron(conn, NOON + timedelta(minutes=5)) is None and ends(conn) is None
+    marks = {"marks": goal.replace("0", "x")}  # the empty squares marked, as a player may
+    assert (await home.put(STATE, json={"state": marks})).status_code == 200
+    saved_at(conn, NOON + timedelta(minutes=7))
+    done = cron(conn, NOON + timedelta(minutes=10))
+    assert done == {"day": "2026-12-29", "game": "nonogram", "level": "easy",
+                    "ends": "2026-12-29T11:22:00.000Z"}  # 12:22 in Madrid  # fmt: skip
+    assert ends(conn) == "2026-12-29T11:22:00.000Z"
+    assert cron(conn, NOON + timedelta(minutes=15)) is None  # its end is set once
+    assert ends(conn) == "2026-12-29T11:22:00.000Z"
+    tomorrow = cron(conn, datetime(2026, 12, 30, tzinfo=MADRID))
+    assert tomorrow == {"day": "2026-12-30", "game": "nonogram", "level": "easy"}
+    assert ends(conn) is None and (await card(home))["state"] is None
+
+
+async def test_a_solved_sudoku_ends_too_and_one_with_a_digit_twice_does_not(
+    home: httpx.AsyncClient, conn: sqlite3.Connection
+) -> None:
+    await choose(home, game="sudoku")
+    cron(conn, NOON)
+    solved = solution((await card(home))["data"]["given"])
+    two = solved.index("2")
+    twice = solved[:two] + "1" + solved[two + 1 :]  # full, with a 1 twice in that row
+    assert (await home.put(STATE, json={"state": {"digits": twice}})).status_code == 200
+    assert cron(conn, NOON + timedelta(minutes=5)) is None and ends(conn) is None
+    assert (await home.put(STATE, json={"state": {"digits": solved}})).status_code == 200
+    saved_at(conn, NOON + timedelta(minutes=6))
+    assert cron(conn, NOON + timedelta(minutes=10))["ends"] == "2026-12-29T11:21:00.000Z"
+
+
 async def test_a_server_off_for_days_shows_today_and_deletes_every_past_game(
     home: httpx.AsyncClient, conn: sqlite3.Connection
 ) -> None:
