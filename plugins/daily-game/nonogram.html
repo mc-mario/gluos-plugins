@@ -1,0 +1,266 @@
+<!-- The look is the core's docs/mockups/html-widget.html. Its data is a drawing of drawings.json,
+     its state {marks}: a character a square, by rows: 0 blank, 1 filled in, x marked empty. -->
+<title>Nonogram</title>
+<style>
+  /* The lines of a board carry more than a list's rule, which dark all but hides. */
+  :root { --line: color-mix(in srgb, var(--mu-text) 15%, var(--mu-surface)); }
+  * { box-sizing: border-box; }
+  body { margin: 0; overflow: hidden; color: var(--mu-text); font: 14px/1.3 var(--mu-font-sans, system-ui); -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; }
+  [hidden] { display: none !important; }
+  #board { display: grid; width: max-content; margin: 0 auto; }
+  .row { display: contents; }
+  .clue { display: flex; font-variant-numeric: tabular-nums; font-weight: 600; line-height: 1.15; }
+  .clue.done { color: var(--mu-text-secondary); font-weight: 400; opacity: 0.6; }
+  .clue.here { background: var(--mu-well); opacity: 1; }
+  .over { flex-direction: column; align-items: center; justify-content: flex-end; padding-bottom: 4px; border-radius: 4px 4px 0 0; }
+  .beside { align-items: center; justify-content: flex-end; gap: 0.42em; padding-right: 6px; border-radius: 4px 0 0 4px; }
+  .square { position: relative; margin: 0; padding: 0; border: solid var(--line); border-width: 0 1px 1px 0; border-radius: 0; background: var(--mu-surface); }
+  .square.top { border-top: 1.5px solid var(--mu-text-secondary); }
+  .square.left { border-left: 1.5px solid var(--mu-text-secondary); }
+  .square.fifth-row { border-bottom: 1.5px solid var(--mu-text-secondary); }
+  .square.fifth { border-right: 1.5px solid var(--mu-text-secondary); }
+  .square.filled { background: var(--mu-text); }
+  .square.empty::after { content: ""; position: absolute; inset: 38%; border-radius: 50%; background: var(--mu-text-secondary); }
+  .square:focus-visible { z-index: 1; outline: 2px solid var(--mu-accent); outline-offset: -1px; }
+  #tools { display: flex; gap: 8px; justify-content: center; margin-top: 14px; }
+  #tools button { min-height: 36px; padding: 0 16px; border: 1px solid var(--line); border-radius: 22px; background: transparent; color: inherit; font: inherit; font-size: calc(14px * var(--type-scale, 1)); cursor: pointer; }
+  #tools [aria-pressed="true"] { background: var(--mu-well); font-weight: 600; }
+  #tools button:focus-visible { outline: 2px solid var(--mu-accent); outline-offset: 1px; }
+  .large #tools button { min-height: 44px; padding: 0 22px; font-size: calc(16px * var(--type-scale, 1)); }
+  @media (pointer: coarse) { #tools button { min-height: 44px; } }
+  #picture { display: block; margin: 4px auto 0; animation: shown 0.35s; }
+  #name { margin: 0; text-align: center; font-size: calc(15px * var(--type-scale, 1)); font-weight: 600; outline: none; }
+  #name:not(:empty) { margin-top: 12px; }
+  .large #name { font-size: calc(20px * var(--type-scale, 1)); }
+  @keyframes shown { from { opacity: 0; } }
+  @media (prefers-reduced-motion: reduce) { #picture { animation: none; } }
+</style>
+<div id="board" role="grid"></div>
+<div id="tools" role="group" aria-label="What a press does">
+  <button type="button" data-mark="1" aria-pressed="true">Fill</button>
+  <button type="button" data-mark="x" aria-pressed="false">Mark empty</button>
+</div>
+<svg id="picture" aria-hidden="true" shape-rendering="crispEdges" hidden></svg>
+<p id="name" role="status" tabindex="-1"></p>
+<script>
+  const $ = (id) => document.getElementById(id);
+  const board = $("board"), tools = $("tools"), picture = $("picture"), nameLine = $("name");
+  const SAYS = { 0: "blank", 1: "filled", x: "marked empty" };
+  let given = "", title = "", rows = null, wide = 0, tall = 0, goal = "", marks = "", view = {}, press = "1", won = false;
+  let squares = [], over = [], beside = [], acrossClues = [], downClues = [], side = 0, stroke = null, handled = false;
+
+  const runs = (line) => line.split("0").filter(Boolean).map((run) => run.length);
+  const filled = (text) => text.replaceAll("x", "0");
+  const rowOf = (text, y) => text.slice(y * wide, (y + 1) * wide);
+  const columnOf = (text, x) => Array.from({ length: tall }, (_, y) => text[y * wide + x]).join("");
+
+  function add(parent, tag, role, name, label) {
+    const e = parent.appendChild(document.createElement(tag));
+    if (role) e.setAttribute("role", role);
+    if (name) e.className = name;
+    if (label) e.setAttribute("aria-label", label);
+    return e;
+  }
+
+  function deal(drawing) {
+    rows = drawing.rows;
+    tall = rows.length;
+    wide = rows[0].length;
+    const pixels = rows.join("");
+    goal = [...pixels].map((p) => +(drawing.fill === "ink" ? p === "k" : p !== ".")).join("");
+    acrossClues = rows.map((_, y) => runs(rowOf(goal, y)));
+    downClues = [...rows[0]].map((_, x) => runs(columnOf(goal, x)));
+    board.replaceChildren();
+    board.setAttribute("aria-label", `Nonogram, ${tall} rows of ${wide}`);
+    const clue = (parent, role, name, place, numbers) => {
+      const e = add(parent, "div", role, `clue ${name}`, `${place}: ${numbers.join(", ") || 0}`);
+      for (const n of numbers.length ? numbers : [0]) add(e, "span").textContent = n;
+      return e;
+    };
+    const head = add(board, "div", "row", "row");
+    add(head, "div", "gridcell", "", "Clues");
+    over = downClues.map((numbers, x) => clue(head, "columnheader", "over", `Column ${x + 1}`, numbers));
+    squares = [];
+    beside = acrossClues.map((numbers, y) => {
+      const line = add(board, "div", "row", "row");
+      const e = clue(line, "rowheader", "beside", `Row ${y + 1}`, numbers);
+      for (let x = 0; x < wide; x++) {
+        const square = add(line, "button", "gridcell", "square");
+        square.type = "button";
+        square.tabIndex = squares.length ? -1 : 0;
+        square.classList.toggle("top", y === 0);
+        square.classList.toggle("left", x === 0);
+        square.classList.toggle("fifth-row", y % 5 === 4 || y === tall - 1);
+        square.classList.toggle("fifth", x % 5 === 4 || x === wide - 1);
+        squares.push(square);
+      }
+      return e;
+    });
+    const path = (kind) => [...pixels].map((p, i) => (p === kind ? `M${i % wide} ${Math.floor(i / wide)}h1v1h-1z` : "")).join("");
+    const tint = { red: 1, orange: 2, yellow: 3, green: 4, blue: 5, purple: 6 }[drawing.colour];
+    picture.setAttribute("viewBox", `0 0 ${wide} ${tall}`);
+    picture.innerHTML = `<path d="${path("w")}" style="fill:var(${tint ? `--cv-${tint}` : "--mu-line"})"/><path d="${path("k")}" style="fill:var(--mu-text)"/>`;
+  }
+
+  // The largest square that leaves the clues their room, in whole pixels of the screen so lines are even.
+  function fit() {
+    const width = document.documentElement.clientWidth, large = view.displayMode === "fullscreen";
+    const roomy = large || width > 420, step = 1 / Math.max(1, Math.floor(devicePixelRatio));
+    let type, gutter;
+    side = Math.min(roomy ? 40 : 30, Math.floor((roomy ? 560 : 390) / tall));
+    for (; side > 8; side -= step) {
+      type = Math.min(15, Math.max(10, side * 0.52));
+      gutter = 8 + type * Math.max(...acrossClues.map((c) => c.join("").length * 0.62 + (c.length - 1) * 0.42));
+      if (gutter + side * wide <= width) break;
+    }
+    const head = Math.max(...downClues.map((c) => c.length || 1)) * type * 1.15 + 7;
+    board.style.gridTemplateColumns = `${Math.ceil(gutter)}px repeat(${wide}, ${side}px)`;
+    board.style.gridTemplateRows = `${Math.ceil(head)}px repeat(${tall}, ${side}px)`;
+    board.style.fontSize = `${type}px`;
+    picture.setAttribute("width", wide * side);
+    picture.setAttribute("height", tall * side);
+  }
+
+  function draw() {
+    const now = filled(marks);
+    won = now === goal;
+    squares.forEach((square, i) => {
+      square.classList.toggle("filled", marks[i] === "1");
+      square.classList.toggle("empty", marks[i] === "x");
+      square.setAttribute("aria-label", `Row ${Math.floor(i / wide) + 1}, column ${(i % wide) + 1}, ${SAYS[marks[i]]}`);
+    });
+    beside.forEach((e, y) => e.classList.toggle("done", `${runs(rowOf(now, y))}` === `${acrossClues[y]}`));
+    over.forEach((e, x) => e.classList.toggle("done", `${runs(columnOf(now, x))}` === `${downClues[x]}`));
+    board.hidden = won;
+    tools.hidden = won || !view.play;
+    picture.toggleAttribute("hidden", !won);
+    const said = won ? title : "";
+    if (nameLine.textContent !== said) nameLine.textContent = said;
+    board.inert = !view.play;
+    board.style.touchAction = view.drag ? "none" : "";
+  }
+
+  // The clues of the row and the column you are on, for squares this small under a finger.
+  function point(i) {
+    const x = i % wide, y = Math.floor(i / wide);
+    over.forEach((e, n) => e.classList.toggle("here", n === x));
+    beside.forEach((e, n) => e.classList.toggle("here", n === y));
+  }
+
+  function mark(at, value) {
+    const next = [...marks];
+    for (const i of at) next[i] = value;
+    if (next.join("") === marks) return;
+    marks = next.join("");
+    const held = board.contains(document.activeElement);
+    draw();
+    glu.save({ marks });
+    if (won) stroke = null;
+    if (won && held) nameLine.focus();
+  }
+
+  function goTo(i) {
+    for (const square of squares) square.tabIndex = -1;
+    squares[i].tabIndex = 0;
+    squares[i].focus({ preventScroll: true });
+    point(i);
+  }
+
+  const squareAt = (event) => {
+    const { left, top } = squares[0].getBoundingClientRect();
+    const x = Math.floor((event.clientX - left) / side), y = Math.floor((event.clientY - top) / side);
+    return { x, y, inside: x >= 0 && y >= 0 && x < wide && y < tall };
+  };
+
+  board.addEventListener("pointerdown", (event) => {
+    const { x, y, inside } = squareAt(event);
+    if (!view.play || !view.drag || !inside || won) return;
+    event.preventDefault();
+    handled = true;
+    board.setPointerCapture(event.pointerId);
+    const i = y * wide + x, kind = event.button === 2 ? "x" : press;
+    // One stroke does one thing, to squares that were as its first: it goes over the others.
+    stroke = { x, y, from: marks[i], to: marks[i] === kind ? "0" : kind, along: null };
+    goTo(i);
+    mark([i], stroke.to);
+  });
+  board.addEventListener("pointermove", (event) => {
+    const { x, y, inside } = squareAt(event);
+    if (!stroke) {
+      if (event.pointerType === "mouse" && inside && view.play) point(y * wide + x);
+      return;
+    }
+    // It keeps to the row or the column it sets off along, so a finger that strays spoils nothing.
+    if (!stroke.along) {
+      if (x === stroke.x && y === stroke.y) return;
+      stroke.along = Math.abs(x - stroke.x) >= Math.abs(y - stroke.y) ? "x" : "y";
+    }
+    const along = stroke.along, end = Math.max(0, Math.min((along === "x" ? wide : tall) - 1, along === "x" ? x : y));
+    const step = Math.sign(end - stroke[along]), at = [];
+    for (let n = stroke[along]; ; n += step) {
+      const i = along === "x" ? stroke.y * wide + n : n * wide + stroke.x;
+      if (marks[i] === stroke.from) at.push(i);
+      if (n === end) break;
+    }
+    point(along === "x" ? stroke.y * wide + end : end * wide + stroke.x);
+    mark(at, stroke.to);
+  });
+  const lift = () => {
+    stroke = null;
+    setTimeout(() => (handled = false), 100);
+  };
+  board.addEventListener("pointerup", lift);
+  board.addEventListener("pointercancel", lift);
+  board.addEventListener("pointerleave", () => {
+    if (!stroke) for (const e of [...over, ...beside]) e.classList.remove("here");
+  });
+  board.addEventListener("contextmenu", (event) => event.preventDefault());
+  // A key, a screen reader, or a press where a drag scrolls the page.
+  board.addEventListener("click", (event) => {
+    const i = squares.indexOf(event.target);
+    if (i < 0 || !view.play || (handled && event.detail)) return;
+    goTo(i);
+    mark([i], marks[i] === press ? "0" : press);
+  });
+  board.addEventListener("focusin", (event) => {
+    const i = squares.indexOf(event.target);
+    if (i >= 0 && event.target.matches(":focus-visible")) point(i);
+  });
+  board.addEventListener("keydown", (event) => {
+    const i = squares.indexOf(event.target);
+    if (i < 0 || event.ctrlKey || event.metaKey || event.altKey) return;
+    const x = i % wide, last = i - x + wide - 1;
+    const to = {
+      ArrowLeft: x ? i - 1 : i, ArrowRight: i < last ? i + 1 : i, ArrowUp: i < wide ? i : i - wide,
+      ArrowDown: i + wide < squares.length ? i + wide : i, Home: i - x, End: last,
+    }[event.key];
+    if (to !== undefined) goTo(to);
+    else if (event.key === "x" || event.key === "X") mark([i], marks[i] === "x" ? "0" : "x");
+    else return;
+    event.preventDefault();
+  });
+  tools.addEventListener("click", (event) => {
+    press = event.target.closest("button")?.dataset.mark ?? press;
+    for (const button of tools.children) button.setAttribute("aria-pressed", button.dataset.mark === press);
+  });
+
+  glu.on("context", (context) => {
+    view = context;
+    document.body.classList.toggle("large", view.displayMode === "fullscreen");
+    if (!view.play) stroke = null;
+    if (rows) { fit(); draw(); }
+  });
+  glu.on("state", ({ data, state }) => {
+    if (JSON.stringify(data) !== given) {
+      given = JSON.stringify(data);
+      title = data.name;
+      deal(data);
+      fit();
+    }
+    const kept = state?.marks ?? "";
+    marks = kept.length === goal.length ? kept : "0".repeat(goal.length);
+    draw();
+  });
+  addEventListener("resize", () => rows && fit());
+  glu.ready();
+</script>
