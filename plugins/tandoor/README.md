@@ -2,8 +2,9 @@
 
 Connects Gluos to your own [Tandoor Recipes](https://tandoor.dev): the assistant finds your recipes,
 creates one from a note, corrects it, gives it a photo and puts recipes on the week's menu. The Home
-block *Menú de la semana* shows that menu each morning (07:00) and after every change. Its words are in
-Spanish, as its owner wrote them.
+block *Menú de la semana* shows that menu each morning (07:00) and after every change, and leaves Home
+while nothing is planned that week; it ends with its week. Its words are in Spanish, as its owner wrote
+them.
 
 ## Set it up
 

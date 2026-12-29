@@ -6,6 +6,10 @@ says which it does). So the day turns at midnight, also one a change of clocks s
 was off then turns it when it is back; and a setting changed shows within five minutes, for saving
 settings runs no plugin. Turning the plugin on always publishes.
 
+**Solved.** The pages save their board and never tell the plugin, so the cron reads today's
+board: once it is solved, the card is published again to end :data:`AFTER` after that save, and
+``shown`` keeps the end so it is set once. The next day's game comes as usual.
+
 **The game** is worked out from the date and the settings alone, so it is the same wherever the
 plugin runs. A level's drawings are taken in the order of ``drawings.json`` and go round: none comes
 again before all the others. A sudoku is made from the date (:func:`sudoku`).
@@ -16,7 +20,7 @@ setting changed and changed back finds its game as it was. Those of past days go
 
 import json
 import random
-from datetime import date
+from datetime import date, datetime, timedelta
 from itertools import count
 from pathlib import Path
 
@@ -25,14 +29,30 @@ SURFACE = f"plugin:{ID}:glance"
 KEPT = {"nonogram": "nonograms", "sudoku": "sudokus"}
 LEVELS = ("easy", "medium", "hard")
 ONE = "today"  # the one record of `shown`
+AFTER = timedelta(minutes=15)  # how long a solved game stays on Home: the author's choice
 
 
 def handle(ctx, trigger, payload):
     day = ctx.at.astimezone(ctx.policy.timezone).date()
     game, level = ctx.config.get("game", "nonogram"), ctx.config.get("level", "easy")
     showing = {"day": day.isoformat(), "game": game, "level": level}
-    if trigger["type"] == "cron" and showing in [r.data for r in ctx.query_records("shown")]:
-        return None
+    shown = next((r.data for r in ctx.query_records("shown")), None)
+    same = shown is not None and {k: shown.get(k) for k in showing} == showing
+    if trigger["type"] == "cron" and same:
+        solved_at = None if "ends" in shown else solved(ctx, day, game, level)
+        if solved_at is None:
+            return None
+        ends = (solved_at + AFTER).isoformat(timespec="milliseconds").replace("+00:00", "Z")
+        publish(ctx, day, game, level, ends)
+        ctx.put_record("shown", {**showing, "ends": ends}, record_id=ONE)
+        return {**showing, "ends": ends}
+    publish(ctx, day, game, level)
+    ctx.put_record("shown", showing, record_id=ONE)
+    forget(ctx, day)
+    return showing
+
+
+def publish(ctx, day, game, level, ends=None):
     if game == "sudoku":
         data, label = {"given": sudoku(day, level)}, "Today's sudoku"
     else:
@@ -50,10 +70,27 @@ def handle(ctx, trigger, payload):
         ],
         surface_id=SURFACE,
         data_model={"game": data},
+        expires_at=ends,
     )  # fmt: skip
-    ctx.put_record("shown", showing, record_id=ONE)
-    forget(ctx, day)
-    return {"day": day.isoformat(), "game": game, "level": level}
+
+
+def solved(ctx, day, game, level):
+    """When today's board was saved solved, as the page judges it, or ``None``."""
+    record_id = f"{ID}:widget:{game}:{day.isoformat()}:{level}"
+    saved = next((r for r in ctx.query_records(KEPT[game]) if r.id == record_id), None)
+    if saved is None:
+        return None
+    if game == "sudoku":
+        digits = saved.data["digits"]
+        done = "0" not in digits and all(len({digits[i] for i in unit}) == 9 for unit in UNITS)
+    else:
+        drawing = nonogram(day, level)
+        goal = "".join(
+            "1" if (p == "k" if drawing["fill"] == "ink" else p != ".") else "0"
+            for p in "".join(drawing["rows"])
+        )
+        done = saved.data["marks"].replace("x", "0") == goal
+    return datetime.fromisoformat(saved.updated_at) if done else None
 
 
 def forget(ctx, day):

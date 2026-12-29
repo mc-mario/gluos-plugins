@@ -1,7 +1,7 @@
 {
   "id": "feeds",
   "name": "Feeds",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "requires": {"gluos": ">=1.0.0 <2.0.0"},
   "description": "Shows news on Home in one card, with a tab for each source you add, up to 20: Hacker News, Lobsters, a subreddit, or any RSS or Atom address. Each source is read every 30 minutes, and when you refresh the card, and shows its newest 15 items. Keep on a row saves it in your Karakeep when that plugin is on, or makes a note with its link and source. Reddit needs an app you register once at reddit.com/prefs/apps (see Settings). A source that can't be read keeps its last items and says so on its tab. No assistant run.",
   "category": "home",

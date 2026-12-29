@@ -40,10 +40,12 @@ keeps its last items, in whatever place it now is. One glance
 surface, ``plugin:feeds:card-1``: a ``Tabs`` with a tab per source and, in each, a ``List`` of rows
 (title, address, and a quiet line of figures: age, points, comments, site). A source that failed
 adds a ``SourceHealthBadge`` above its rows. The surface expires after three hours, so a card
-the plugin stopped refreshing does not linger with old news.
+the plugin stopped refreshing does not linger with old news. A card with no row in any tab (every
+feed empty, or failing with nothing read before, or no source left) is taken down, and comes back
+with the first row.
 
-A failing source never stops the others. A run in which every source failed publishes the cards
-(each tab says why) and then raises, so the run is recorded as failed.
+A failing source never stops the others. A run in which every source failed publishes what it has
+and then raises with each reason, so the run is recorded as failed and says why.
 
 Keep (PLG.50). Every row carries the action ``keep`` with only ``{"source": <record id>, "item":
 <the row's id>}``, a hash of its address: the handler looks the item up in its own ``source``
@@ -141,7 +143,8 @@ def handle(ctx, trigger, payload):
     _publish(ctx, cards, kept)
     _retire_old_cards(ctx, stored)
     if reads and failed == reads:
-        raise FeedsError("No source could be read: every tab says why")
+        why = dict.fromkeys(s["data"]["error"] for c in cards for s in c["sources"])
+        raise FeedsError("No source could be read: " + "; ".join(why))
     return {"cards": len(cards), "sources": reads, "failed": failed} if cards else None
 
 
@@ -161,11 +164,15 @@ def _retire_old_cards(ctx, stored):
 
 
 def _publish(ctx, cards, kept):
+    if not cards:
+        ctx.remove_surface(f"plugin:feeds:card-{CARD}")
     for card in cards:
+        surface_id = f"plugin:feeds:card-{card['n']}"
+        if not any(source["data"]["items"] for source in card["sources"]):
+            ctx.remove_surface(surface_id)
+            continue
         shown, at = surface(ctx, card, kept), _stamp(ctx.at + STAY)
-        ctx.publish_surface(
-            "glance", shown, surface_id=f"plugin:feeds:card-{card['n']}", expires_at=at
-        )
+        ctx.publish_surface("glance", shown, surface_id=surface_id, expires_at=at)
 
 
 # --- keep ---

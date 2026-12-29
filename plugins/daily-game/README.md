@@ -18,6 +18,9 @@ The game changes at midnight where you are (the time zone Gluos has for you). If
 changes within five minutes of being back. The game of a day comes from its date and the settings alone, so it
 is the same on every device.
 
+**A solved game leaves Home 15 minutes after you solve it**, and the next day's game comes at midnight as
+usual.
+
 **What you played is deleted when the day turns.** Only today's games are kept, so an unfinished one does not
 wait for you, and nothing piles up.
 

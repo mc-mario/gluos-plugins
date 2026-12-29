@@ -160,6 +160,11 @@ def card(conn: sqlite3.Connection, n: int = 1) -> dict[str, dict[str, Any]]:
     return {c["id"]: c for c in json.loads(row["c"])}
 
 
+def published(conn: sqlite3.Connection) -> bool:
+    found = conn.execute("SELECT 1 FROM surfaces WHERE producer = 'plugin:feeds'")
+    return found.fetchone() is not None
+
+
 def rows_of(components: dict[str, dict[str, Any]], tab: int) -> list[dict[str, Any]]:
     (child,) = [c for c in components.values() if c["component"] == "Tabs"][0]["tabs"][tab:][:1]
     listed = [components[i] for i in components[child["child"]]["children"]]
@@ -266,18 +271,28 @@ def test_an_atom_feed_reads_the_alternate_link_and_names_the_tab_after_the_feed(
     ]  # fmt: skip
 
 
-def test_one_source_is_a_plain_list_with_its_name_and_an_empty_feed_says_so(
+def test_one_source_is_a_plain_list_with_its_name_and_an_empty_card_leaves_home(
     installed: sqlite3.Connection, network: Network
 ) -> None:
     registry.enable(installed, ID, {"sources": of(BLOG)})
+    run(installed)
+    assert card(installed)["root"]["component"] == "Column"
     network.answers[BLOG] = b"<rss><channel><title>Quiet</title></channel></rss>"
     run(installed)
-    shown = card(installed)
-    assert shown["root"]["component"] == "Column"
-    assert shown["list0"]["text"] == "Nothing in this feed right now"
+    assert not published(installed)
     network.answers[BLOG] = rss(2)
     run(installed)
     assert card(installed)["list0"]["title"] == "The Blog"
+
+
+def test_an_empty_feed_beside_one_with_rows_says_so_on_its_tab(
+    installed: sqlite3.Connection, network: Network
+) -> None:
+    registry.enable(installed, ID, TABS)
+    network.answers[BLOG] = b"<rss><channel><title>Quiet</title></channel></rss>"
+    run(installed)
+    shown = card(installed)
+    assert shown["list1"]["text"] == "Nothing in this feed right now" and rows_of(shown, 0)
 
 
 def test_a_source_written_twice_is_one_tab_read_once(
@@ -457,7 +472,7 @@ def test_a_source_that_never_worked_is_failing_with_nothing_to_show(
     assert shown["tab1"]["children"] == ["badge1"]  # no rows, only the reason
 
 
-def test_every_source_failing_records_the_run_as_failed_after_the_cards_say_why(
+def test_every_source_failing_with_nothing_read_leaves_no_card_and_the_run_says_why(
     installed: sqlite3.Connection, network: Network
 ) -> None:
     registry.enable(installed, ID, TABS)
@@ -465,15 +480,17 @@ def test_every_source_failing_records_the_run_as_failed_after_the_cards_say_why(
     network.answers[BLOG] = urllib.error.URLError("no route")
     with pytest.raises(Exception, match="No source could be read"):
         run(installed)
-    shown = card(installed)
-    assert shown["badge0"]["status"] == shown["badge1"]["status"] == "failing"
-    assert shown["badge1"]["detail"].startswith("Could not be reached")
+    assert not published(installed)
     (recorded,) = runs(installed)
     assert recorded.status == "error"
     state = health_mod.plugin_health(installed, ID)
     assert state.state == "failed"
     assert state.message is not None and "No source could be read" in state.message
+    assert "Could not be reached" in state.message
     assert "example.com" not in state.message  # no address in the owner's words
+    network.answers[BLOG] = rss(1)
+    run(installed, at=NOW + timedelta(minutes=30))
+    assert rows_of(card(installed), 1)  # back with its first row
 
 
 def test_a_feed_with_an_entity_declaration_is_refused_unread(
@@ -533,6 +550,9 @@ def test_a_surface_lives_three_hours_and_nothing_is_published_without_a_source(
         "SELECT expires_at FROM surfaces WHERE producer = 'plugin:feeds'"
     ).fetchone()[0]
     assert expires.startswith("2026-12-11T15:00:00")
+    registry.enable(installed, ID, {"card1_name": "Empty"})
+    run(installed)
+    assert not published(installed)  # every source taken out: the card goes now, not in 3 hours
 
 
 def test_another_source_in_a_place_does_not_borrow_the_old_items(
