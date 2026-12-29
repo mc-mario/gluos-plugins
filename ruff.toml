@@ -7,4 +7,4 @@ select = ["E", "F", "I", "UP", "B", "SIM"]
 
 [lint.isort]
 # As in the core, where glueos and tests are first-party; scripts/ is on the path of the tests.
-known-first-party = ["glueos", "tests", "check", "release", "plugin_repo"]
+known-first-party = ["glueos", "tests", "check", "release", "plugin_repo", "daily_game_drawings"]

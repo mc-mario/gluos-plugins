@@ -1,0 +1,197 @@
+# The nonograms of plugins/daily-game, chosen by hand from Nikoichu's 1-bit Pixel Icons
+# (https://nikoichu.itch.io/pixel-icons, CC0 1.0). One a line: the name shown once it is solved,
+# what is filled in (ink: the black pixels; shape: the black and the white ones, for an outline that
+# says what it is by itself), the colour of its white pixels once solved, and the icon's file.
+# scripts/daily_game_drawings.py builds plugins/daily-game/drawings.json from it.
+An aeroplane | shape | blue | Warfare_Veichle_Airplane_Fighter_Jet
+An alarm clock | ink | red | Software_Clock_Time_Wait_Alarm_Sleep_Wake_Up
+An American football helmet | ink | red | Sports_American_Football_Rugby_Helmet
+Pen and paper | ink | yellow | Software_Pen_Paper_Notes_Edit_Text
+Yin and yang | ink | grey | Misc_Yin_Yang_Balance_Small
+An apple | shape | red | Food_Fruit_Apple
+An axe | shape | red | Tools_Crafting_Woodcutting_Axe_Hatchet_Lumberjack
+A baby's bottle | shape | blue | Food_Baby_Bottle_Feeder_Pacifier
+A bank card | ink | blue | Software_Credit_Debit_Card_Payment_Cash_Money_Shopping
+A bar chart | ink | blue | Software_Statistics_Stats_Graphs_Bars
+A bar of soap | ink | purple | Cosmetics_Soap_Bar_Bubbles_Foam
+A baseball | ink | grey | Sports_Baseball
+A battery | ink | green | Software_Battery_Power_Level
+A bee | ink | yellow | Tools_Crafting_Beekeeping
+A beehive | ink | yellow | Tools_Crafting_Beekeeping_Hive
+A beetle | ink | green | Software_Bug_Insect_Cockroach_Error_Report
+A bell | ink | yellow | Travel_Bell_Notification_Ringing
+A bolt | ink | grey | Tools_Crafting_Joints_Bolt
+A book | ink | red | Tools_Crafting_Books_Manual_Documentation_Reading
+A bookmark | shape | red | Software_Bookmark_Flag
+A boot | shape | orange | RPG_Stat_Dexterity_Agility_Boots_Movement_Speed_Small
+A bottle of cologne | ink | blue | Cosmetics_Perfume_Bottle_Aroma_Smell_Cologne
+A bow and arrow | ink | orange | RPG_Item_Weapon_Bow_Drawn_Ranged_Shooting
+A bow tie | ink | red | Hats_Bow_Tie
+A bowl | ink | blue | Food_Bowl_Soup
+A boxing glove | ink | red | Sports_Boxing_Glove
+A brain | ink | red | RPG_Stat_Intelligence_Intellect_Brain_Wisdom_Thinking_IQ_Small
+A brick wall | ink | red | Travel_Construction_Bricks_Wall_Big_1
+A bucket | ink | blue | Tools_Crafting_Bucket
+A calculator | ink | grey | Software_Calculator_App_Maths
+A camera | ink | grey | Media_Camera_Photo_Shoot_1
+A can of soda | ink | red | Food_Soda_Can_Fizzy_Drink_1
+A candle | shape | yellow | Tools_Crafting_Wax_Candle_Flame_Lighting
+A car battery | ink | grey | Travel_Car_Veichle_Accumulator_Battery
+A cardboard box | ink | orange | Software_Package_Box_Crate_Archive_Closed_Sealed
+A cassette | ink | orange | Media_Cassette
+A chequered flag | ink | grey | Sports_Racing_Start_Flag
+A chess knight | ink | grey | Boardgames_Chess_Piece_Knight_Small
+A clapperboard | ink | grey | Media_Film_Movie_Video_Clapperboard
+A clipboard | ink | orange | Software_Clipboard_Todo_Tasks_Done_Checkmark
+A clock | ink | blue | Software_Clock_Time_Wait_2
+A club | shape | green | Boardgames_Suit_Clubs
+Coins | ink | yellow | RPG_Coins_Gold_Currency_Money_GP_1
+A comet | shape | orange | RPG_Spell_Skill_Meteorite_Strike_Comet
+A computer mouse | ink | grey | Software_Hardware_Mouse_Click_Input
+A computer screen | ink | blue | Software_Hardware_Monitor_Display_PC_Computer
+A crescent moon | shape | yellow | Weather_Moon_Night_Crescent_Darkness_Mode_Twilight_Small
+A crown | shape | yellow | Hats_Crown_Queen_Tiara
+A crystal ball | ink | purple | RPG_Magic_Crystal_Ball_Clairvoyance_Omnipotence
+A cup of coffee | ink | orange | Food_Coffee_Cafe_Tea
+A cymbal | ink | yellow | Media_Musical_Instrument_Cymbals
+A desk bell | shape | yellow | Travel_Bell_Hotel_Desk_Reception
+A diamond | shape | blue | RPG_Gem_Jewelcrafting_Diamond_Points_Currency
+A die | ink | grey | Boardgames_Dice_Cube_D6_Six_Pips_Dots
+A disguise | ink | grey | Hats_Glasses_Incognito_Spy_Hacker_Hidden
+A drawing pin | shape | red | Software_Pin_Board_1
+A drop of water | shape | blue | Weather_Water_Droplet_Liquid_Rain_Element_Small
+A dumbbell | shape | grey | Sports_Fitness_Dumbbell_Weights_2
+A dustbin | ink | grey | Software_Trashcan_Garbage_Bin_Rubbish_Delete_Erase_1
+An ear | ink | orange | Media_Audio_Ear_Hearing
+Earphones | shape | grey | Media_Headphones_Earbuds_Wireless
+The Earth | ink | blue | Software_Planet_Geography_Localization_Global_Language_Translation_2
+An eye | ink | blue | Media_Eyeball_Vision_Shown
+A feather | shape | blue | Tools_Crafting_Writing_Pen_Quill_Feather
+A film camera | ink | grey | Media_Camera_Movie_Video
+A first-aid kit | ink | red | Misc_Medkit_Medicine_Health_Suitcase
+A fish | shape | blue | Tools_Crafting_Fishing_Small
+A fishing boat | ink | blue | Travel_Ship_Fishing_Boat
+A fist | ink | orange | RPG_Stat_Strength_Fist_Melee_Attack_Small
+A flame | ink | orange | Weather_Wildfire_Flame_Element_Hot_Burn
+A flask | ink | green | Alchemy_Potion_Vial_Bottle_Empty
+A fleur-de-lis | ink | purple | RPG_Royal_Floral_Motif_Emblem_Regal_Heraldry
+A floppy disk | ink | blue | Software_Save_Button_Floppy_Disk
+A folder | ink | yellow | Software_File_Folder_Directory_Explorer
+A football | ink | grey | Sports_Football_Soccer
+A four-leaf clover | ink | green | RPG_Stat_Luck_Four_Leaf_Clover_Small
+A funnel | ink | blue | Software_Filter_Sort_Funnel
+A ghost | shape | grey | RPG_Creature_Archetypes_Ghost_Specter_Poltergeist
+A glass of water | ink | blue | Food_Drink_Glass_Water_Juice
+A glass of wine | ink | red | Food_Alcohol_Drink_Wine_Glass
+A golf hole | ink | green | Sports_Golf_Hole_Flag
+A hammer | shape | grey | Tools_Crafting_Smithing_Hammer
+Headphones | ink | grey | Media_Headphones
+A heart | shape | red | Boardgames_Suit_Hearts
+A horn | ink | yellow | Media_Car_Horn_Honk
+A horseshoe | shape | grey | RPG_Stat_Lucky_Horseshoe
+A hot dog | ink | orange | Food_Hotdog
+An hourglass | ink | yellow | Software_Hourglass_Sand_Time_Wait
+A howling wolf | shape | grey | RPG_Creature_Archetypes_Beast_Wolf_Howling
+An ice hockey stick and puck | ink | blue | Sports_Ice_Hockey
+An inkwell | shape | blue | Tools_Crafting_Writing_Inkwell
+A jar of honey | ink | yellow | Tools_Crafting_Beekeeping_Honey_Jar_Jam_Food
+A key | ink | yellow | Tools_Crafting_Key_Unlock_1
+Piano keys | ink | grey | Media_Musical_Instrument_Piano_Keyboard_Synthesizer
+A kilo weight | ink | grey | Misc_Kilogram_Weight
+A knife and fork | ink | grey | Food_Restaurant_Eating_Utensils_Fork_Knife
+A laptop | ink | grey | Software_Hardware_Laptop_PC_Computer
+A letterbox | ink | red | Software_Email_Mailbox_Unread_New_Messages
+Lips | shape | red | Cosmetics_Lips_Lipstick_Mouth
+A lollipop | shape | red | Food_Candy_Lollipop
+A magic lamp | ink | yellow | RPG_Item_Magic_Lamp_Djinn
+A magnet | ink | red | RPG_Stat_Magnetism
+A maki roll | ink | green | Food_Sushi_Maki_Roll
+Maracas | shape | orange | Media_Musical_Instrument_Maracas
+A martini | ink | green | Food_Alcohol_Drink_Martini_Cocktail_Olive
+A meeple | ink | green | Boardgames_Meeple_Big
+A megaphone | ink | orange | Media_Loudspeaker_1
+A microphone | ink | grey | Media_Microphone_Voice_Audio_Recording
+A mine cart | ink | grey | Travel_Mining_Minecart_Small
+A mobile phone | ink | blue | Software_Hardware_Mobile_Smartphone
+A monocle | ink | yellow | Hats_Monocle_Classy_Sir
+A mouse pointer | ink | grey | Software_Mouse_Cursor_Pointer_Big
+A moustache | shape | orange | Hats_Mustache_Sir_Disguise
+A mug of beer | ink | yellow | Food_Alcohol_Drink_Beer_Mug_Tavern
+A mushroom | ink | red | Food_Mushroom
+A nail | ink | grey | Tools_Crafting_Joints_Nail
+A nose | ink | orange | Hats_Nose_Smell_Scent
+A notepad | ink | yellow | Software_Notepad_Wordpad_Text_Editor
+Musical notes | ink | purple | Media_Musical_Note_Beam
+An old telephone | ink | red | Software_Telephone_Old_Stationary_1
+An open book | ink | grey | Tools_Crafting_Books_Manual_Codex_Instructions_Tutorial_Documentation
+A padlock | ink | yellow | Tools_Crafting_Padlock_Locked
+A paint roller | shape | green | Tools_Crafting_Paint_Roller
+A paintbrush | shape | purple | Tools_Crafting_Graphic_Design_Paintbrush
+A pair of compasses | ink | grey | Tools_Crafting_Graphic_Design_Measurement_Compass_Circle_Drawing
+A pair of trousers | ink | blue | RPG_Item_Armor_Equipment_Slot_Legs_Leggings_Legplates
+A paper plane | shape | grey | Software_Email_Message_Send_Paper_Plane
+A party hat | ink | purple | Hats_Party_Princess_Cone
+A pawn | ink | grey | Boardgames_Chess_Piece_Pawn
+The peace sign | ink | purple | Misc_Peace_Sign_Hippie
+A pen nib | shape | grey | Tools_Crafting_Graphic_Design_Pen_Vector_Path
+A pestle and mortar | ink | grey | Tools_Crafting_Mortar_And_Pestle
+A petrol pump | ink | red | Travel_Gas_Station_Refuel
+A pickaxe | shape | grey | Tools_Crafting_Mining_Pickaxe
+A picture in a frame | ink | orange | Software_Image_File_Picture_Framed_Painting_Landscape_Photo_Decoration
+A pipe | shape | green | Tools_Crafting_Sewer_Pipes_Bend_1
+Pan pipes | ink | yellow | Media_Musical_Instrument_Panpipes_Syrinx
+A pirate flag | ink | grey | Travel_Ship_Pirate_Flag
+A playing card | ink | grey | Boardgames_Card_Suit_Spades
+A plug | ink | grey | Software_Power_Plugged_Cord_Electricity
+A plunger | ink | red | Cosmetics_Tool_Plunger_2
+A pocket torch | ink | yellow | Software_Flashlight_Torch_Illumination_Lighting
+Nail polish | shape | red | Cosmetics_Nail_Polish_Bottle
+A present | ink | red | RPG_Gift_Present
+A printer | ink | grey | Software_Hardware_Printer_Scanner_Fax_2
+A puzzle piece | shape | green | Boardgames_Puzzle_Piece_1
+A radio | ink | orange | Media_Radio
+A railway track | ink | orange | Travel_Railroad_Train_Rails_Small
+A receipt | ink | grey | Software_Shopping_Purchase_Receipt_Prices
+A referee's shirt | ink | yellow | Sports_Football_Referee_Shirt
+A rice ball | ink | grey | Food_Sushi_Riceball
+A road | ink | grey | Travel_Roadway_Tunnel
+A robot | ink | blue | RPG_Creature_Archetypes_Robot_Mechanical
+A rook | ink | grey | Boardgames_Chess_Piece_Rook_Big
+A sailing boat | ink | blue | Travel_Ship_Sailing_Boat
+Scissors | ink | red | Cosmetics_Tool_Scissors_Hairdresser_Haircut
+A scroll | ink | yellow | Tools_Crafting_Writing_Parchment_Scroll_Document
+A shield | ink | blue | RPG_Item_Stat_Shield_Defense_Armor
+A ship | ink | blue | Travel_Ship_Modern_1
+A ship's wheel | shape | orange | Travel_Ship_Sailing_Wheel
+A shopping trolley | shape | grey | Software_Shopping_Cart
+A shovel | shape | grey | Tools_Crafting_Digging_Shovel
+A shower | ink | blue | Cosmetics_Bath_Shower_1
+A shuttlecock | ink | grey | Sports_Badminton_Shuttlecock
+A skull | ink | grey | RPG_Creature_Archetypes_Undead_Skull_Death
+A slice of pizza | shape | yellow | Food_Pizza
+A slingshot | ink | orange | RPG_Item_Weapon_Slingshot_Ranged
+A soldier's helmet | ink | green | Hats_Soldier_Helm
+A spanner | shape | grey | Software_Options_Settings_Tools_Mechanics_Wrench
+A speech bubble | ink | blue | Software_Speech_Bubble_Three_Dots_Dialogue
+A spoon | shape | grey | Food_Restaurant_Eating_Utensils_Spoon
+A star | shape | yellow | RPG_Stat_MP_Mana_Star
+A strip of film | ink | purple | Media_Film_Reel_Movie_Video_Photos
+A suitcase | ink | orange | Travel_Bag_Suitcase
+The sun | ink | yellow | Weather_Sunny_Warm_Hot_Summer_Season
+A sword | shape | grey | RPG_Item_Weapon_Shortsword_Melee
+Crossed swords | shape | grey | RPG_Crossed_Swords_Duel_PvP_Combat_Battle_War
+A target | ink | red | RPG_Stat_Accuracy_Ranged_Target
+A telephone receiver | shape | green | Software_Telephone_Call_Handset
+A test tube | ink | blue | Alchemy_Potion_Vial_Bottle_Small_Empty
+A traffic cone | ink | orange | Travel_Construction_Roadblock_Cone
+A treasure chest | ink | orange | Tools_Crafting_Chest_Locked_Loot
+A tree stump | shape | orange | Tools_Crafting_Woodcutting_Tree_Stump
+A trumpet | ink | yellow | Media_Musical_Instrument_Trumpet_Fanfare
+A tube of cream | ink | green | Cosmetics_Tube
+A tunnel | ink | grey | Travel_Roadway_Tunnel_2
+An umbrella | ink | purple | Weather_Umbrella_Rain_Parasol
+A wad of banknotes | ink | green | RPG_Banknotes_Money_Currency_Dollar_Bills_Stack
+A warning sign | ink | yellow | Software_Warning_Sign_Triangle_Exclaimation_Mark_Error
+A webcam | ink | blue | Media_Camera_Webcam_2
+A wooden fence | ink | orange | Tools_Crafting_Cage_Prison_Bars_Fence
+A young plant | ink | green | Tools_Crafting_Farming_Plant_Crop

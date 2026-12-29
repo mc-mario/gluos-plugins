@@ -1,0 +1,8 @@
+[
+  { "waitFor": ".html-widget-frame[data-shown]" }, { "wait": 700 },
+  { "eval": "document.querySelector('.html-widget').scrollIntoView({ block: 'center' })" }, { "wait": 200 },
+  { "click": ".html-widget-press" },
+  { "waitFor": ".html-widget-sheet .html-widget-frame[data-shown]" }, { "wait": 900 },
+  { "measure": ".html-widget-sheet .html-widget-frame", "as": "frame in the sheet" },
+  { "shot": "" }
+]

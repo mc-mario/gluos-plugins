@@ -1,0 +1,13 @@
+[
+  { "waitFor": ".html-widget-frame[data-shown]" }, { "wait": 900 },
+  { "eval": "document.querySelector('.html-widget').scrollIntoView({ block: 'center' })" }, { "wait": 200 },
+  { "measure": ".html-widget-frame", "as": "frame in the card" },
+  { "shot": "" },
+  { "clip": ".html-widget-frame" },
+  { "eval": "Object.assign(document.querySelector('.html-widget').style, { position: 'fixed', left: '40px', top: '40px', zIndex: 9999, width: '288px', background: 'var(--mu-surface)', outline: '24px solid var(--mu-surface)' })" }, { "wait": 500 },
+  { "measure": ".html-widget-frame", "as": "page alone" },
+  { "shot": "page-288" },
+  { "eval": "document.querySelector('.html-widget').style.width = '358px'" }, { "wait": 500 },
+  { "measure": ".html-widget-frame", "as": "page alone" },
+  { "shot": "page-358" }
+]
