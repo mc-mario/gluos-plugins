@@ -9,10 +9,10 @@ word's time, else the engine's own segments (a Parakeet server's are 17-second c
 
 The owner's ``words`` (names it should expect) go to the engine as hints, and the owner's
 ``corrections`` (from, to) are applied whole word, case aside, to the text and to every phrase after
-any engine. ``on_transcript_corrected`` with ``learn`` (the owner pressed Add on a correction) keeps
-each corrected word and pair as this plugin's records, used with the owner's lists from the next
-recording on: a handler cannot write its own settings. A recording transcribed before is left as
-it is.
+any engine. ``on_transcript_corrected`` with ``learn`` (the owner pressed Add on a correction) adds
+each corrected word to ``words`` and each pair to ``corrections`` with ``ctx.set_config``, so the
+plugin's settings page shows them and the owner can remove them. A recording transcribed before is
+left as it is.
 
 Engines (``engine`` in the config):
 
@@ -82,21 +82,17 @@ def handle(ctx, trigger, payload):
     return {"transcribed": done}
 
 
-# --- words to expect and corrections: the owner's lists and what corrections taught ------------
+# --- words to expect and corrections, in the settings: the owner's and what corrections taught -
 
 
 def vocabulary(ctx):
-    """The words to expect and the ``{from casefolded: to}`` corrections: the owner's settings,
-    then the newest 200 of each learned. A word comes once, case aside; the owner's pair wins."""
-    words = [w for w in ctx.config.get("words") or [] if isinstance(w, str)]
-    words += [r.data["name"] for r in ctx.query_records("learned_words", limit=200)]
+    """The words to expect (each once, case aside) and the ``{from casefolded: to}`` corrections
+    of the settings; a later row for the same ``from`` wins."""
     unique = {}
-    for word in (w.strip() for w in words if w.strip()):
-        unique.setdefault(word.casefold(), word)
-    corrections = {
-        r.data["from"].casefold(): r.data["to"]
-        for r in ctx.query_records("learned_corrections", limit=200)
-    }
+    for word in ctx.config.get("words") or []:
+        if isinstance(word, str) and word.strip():
+            unique.setdefault(word.strip().casefold(), word.strip())
+    corrections = {}
     for pair in ctx.config.get("corrections") or []:
         if (wrong := pair.get("from", "").strip()) and (right := pair.get("to", "").strip()):
             corrections[wrong.casefold()] = right
@@ -116,27 +112,29 @@ def corrector(corrections):
 
 
 def learn(ctx, payload):
-    """``on_transcript_corrected``: with ``learn``, keep each pair's ``to`` as a word to expect and
-    the pair as a correction, one record per word and per ``from`` (a later pair replaces it)."""
+    """``on_transcript_corrected``: with ``learn``, add each pair's ``to`` to ``words`` (once, case
+    aside) and the pair to the end of ``corrections`` in place of a row for the same ``from``;
+    every other row stays as the owner left it. A list that does not change is not saved."""
     if not payload.get("learn"):
         return {"learned": 0}
+    words = list(ctx.config.get("words") or [])
+    corrections = list(ctx.config.get("corrections") or [])
     learned = 0
     for pair in payload.get("replaced") or []:
         wrong, right = (pair.get("from") or "").strip(), (pair.get("to") or "").strip()
         if not wrong or not right or wrong.casefold() == right.casefold():
             continue
-        ctx.put_record("learned_words", {"name": right}, record_id=record_id("word", right))
-        ctx.put_record(
-            "learned_corrections",
-            {"from": wrong, "to": right, "name": f"{wrong} → {right}"},
-            record_id=record_id("correction", wrong),
-        )
+        if right.casefold() not in {w.strip().casefold() for w in words if isinstance(w, str)}:
+            words.append(right)
+        key = wrong.casefold()
+        corrections = [c for c in corrections if c.get("from", "").strip().casefold() != key]
+        corrections.append({"from": wrong, "to": right})
         learned += 1
+    if words != (ctx.config.get("words") or []):
+        ctx.set_config("words", words)
+    if corrections != (ctx.config.get("corrections") or []):
+        ctx.set_config("corrections", corrections)
     return {"learned": learned}
-
-
-def record_id(kind, text):
-    return f"transcribe:{kind}:{text.casefold()}"
 
 
 # --- engines ------------------------------------------------------------------------------------

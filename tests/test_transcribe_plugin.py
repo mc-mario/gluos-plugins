@@ -475,16 +475,22 @@ async def attachment_of(client: httpx.AsyncClient, object_id: str) -> str:
     return attachment["id"]
 
 
-async def test_a_correction_with_add_teaches_the_next_recording_and_never_redoes_one(
+async def settings(client: httpx.AsyncClient) -> dict[str, Any]:
+    return (await client.get(f"/api/v1/plugins/{ID}/config")).json()
+
+
+async def test_a_correction_with_add_goes_into_the_settings_and_never_redoes_a_recording(
     conn: sqlite3.Connection,
     plugin: Callable[..., None],
     client: httpx.AsyncClient,
     service: Service,
 ) -> None:
-    plugin(engine="remote", remote_url=service.url, words=["Gluos"])
+    owners = {"from": "glu os", "to": "Gluos"}
+    plugin(engine="remote", remote_url=service.url, words=["Gluos"], corrections=[owners])
     service.answer = {"text": "Hemos instalado el Parakit. Pongo un ocho."}
     before = await capture(client)
     attachment = await attachment_of(client, before)
+    saved = await settings(client)
 
     resp = await client.put(
         f"/api/v1/attachments/{attachment}/transcript",
@@ -492,7 +498,7 @@ async def test_a_correction_with_add_teaches_the_next_recording_and_never_redoes
     )
     assert resp.status_code == 200, resp.text
     assert resp.json()["replaced"] == [{"from": "Parakit", "to": "Parakeet"}]
-    assert conn.execute("SELECT count(*) FROM plugin_records").fetchone()[0] == 0  # learn false
+    assert await settings(client) == saved  # learn false: nothing changes
 
     url = f"/api/v1/attachments/{attachment}/transcript/learn"
     for wrong in ("Parakit", "parakit"):
@@ -501,27 +507,26 @@ async def test_a_correction_with_add_teaches_the_next_recording_and_never_redoes
     later = [{"from": "Paraquit", "to": "parakeet"}, {"from": "Parakit", "to": "Parakeet AI"}]
     assert (await client.post(url, json={"replaced": later})).status_code == 204
 
-    q = "SELECT collection, json_extract(data, '$.name') FROM plugin_records ORDER BY 1, 2"
-    assert [tuple(r) for r in conn.execute(q)] == [
-        ("learned_corrections", "Parakit → Parakeet AI"),  # the later pair for Parakit
-        ("learned_corrections", "Paraquit → parakeet"),
-        ("learned_words", "Parakeet AI"),
-        ("learned_words", "parakeet"),  # once, though taught three times: as taught last
+    now = await settings(client)
+    assert now["words"] == ["Gluos", "Parakeet", "Parakeet AI"]  # each once, case aside
+    assert now["corrections"] == [
+        owners,  # the owner's own row, left as it was
+        {"from": "Paraquit", "to": "parakeet"},
+        {"from": "Parakit", "to": "Parakeet AI"},  # the later pair for Parakit
     ]
     assert transcript(conn, before) == "Hemos instalado el Parakeet. Pongo un ocho."  # not redone
+    assert runs(conn).count(("ok", "on_transcript_corrected")) == 4
     requests = len(service.requests)
 
-    service.answer = {"text": "Probando Parakit y paraquit con Gluos."}
+    service.answer = {"text": "Probando Parakit y paraquit con glu os."}
     after = await capture(client)
 
     assert len(service.requests) == requests + 1  # only the new recording
-    assert fields(service.requests[-1])["prompt"] == "Gluos, Parakeet AI, parakeet"
+    assert fields(service.requests[-1])["prompt"] == "Gluos, Parakeet, Parakeet AI"
     assert transcript(conn, after) == "Probando Parakeet AI y parakeet con Gluos."
     assert transcript(conn, before) == "Hemos instalado el Parakeet. Pongo un ocho."
-    assert runs(conn).count(("ok", "on_transcript_corrected")) == 4
 
-    plugin(
-        engine="remote", remote_url=service.url, corrections=[{"from": "Parakit", "to": "Parakeet"}]
-    )
+    plugin(engine="remote", remote_url=service.url, words=["Gluos"])  # removed on the page
     service.answer = {"text": "Parakit"}
-    assert transcript(conn, await capture(client)) == "Parakeet"  # the owner's own pair wins
+    assert transcript(conn, await capture(client)) == "Parakit"
+    assert fields(service.requests[-1])["prompt"] == "Gluos"

@@ -10,21 +10,7 @@
     { "type": "on_ingest", "media": ["audio"] },
     { "type": "on_transcript_corrected" }
   ],
-  "capabilities": ["objects:read", "attachments:write_transcript", "records:read", "records:write"],
-  "collections": {
-    "learned_words": {
-      "type": "object", "required": ["name"], "additionalProperties": false,
-      "properties": { "name": { "type": "string", "minLength": 1, "maxLength": 100 } }
-    },
-    "learned_corrections": {
-      "type": "object", "required": ["from", "to", "name"], "additionalProperties": false,
-      "properties": {
-        "from": { "type": "string", "minLength": 1, "maxLength": 100 },
-        "to": { "type": "string", "minLength": 1, "maxLength": 100 },
-        "name": { "type": "string" }
-      }
-    }
-  },
+  "capabilities": ["objects:read", "attachments:write_transcript"],
   "config_schema": {
     "type": "object",
     "additionalProperties": false,
