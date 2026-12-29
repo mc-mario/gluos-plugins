@@ -24,6 +24,7 @@ TRANSCRIBE = "transcribe"  # tests/test_transcribe_plugin.py
 PROJECTS = "projects"  # tests/test_projects_plugin_prj5.py
 PHOTO = "immich-daily-photo"  # tests/test_immich_daily_photo.py
 WEATHER = "weather-daily"  # tests/test_weather_plugin.py
+GAME = "daily-game"  # tests/test_daily_game_wgt5.py
 DAILY = "daily-prompt"  # tests/test_daily_prompt.py
 BANNER = "daily-unsplash-banner"  # tests/test_daily_unsplash_banner_plg74.py
 TANDOOR = "tandoor"  # tests/test_tandoor_plg74.py
@@ -47,6 +48,7 @@ def test_discover_installs_them_disabled_and_enable_disable_work(
 ) -> None:
     found = registry.discover(plugins_dir)
     assert [m["id"] for m in found] == [
+        GAME,
         DAILY,
         BANNER,
         FEEDS,
@@ -70,11 +72,11 @@ def test_discover_installs_them_disabled_and_enable_disable_work(
     for m in found:
         registry.install(conn, m)
     enabled = lambda: [r[0] for r in conn.execute(ENABLED)]  # noqa: E731
-    assert enabled() == [0] * 15
+    assert enabled() == [0] * 16
     registry.enable(conn, TRANSCRIBE)
-    assert enabled() == [0] * 12 + [1] + [0] * 2  # by id, as discovered
+    assert enabled() == [0] * 13 + [1] + [0] * 2  # by id, as discovered
     registry.disable(conn, TRANSCRIBE)
-    assert enabled() == [0] * 15
+    assert enabled() == [0] * 16
 
 
 async def test_app_startup_installs_them_disabled_but_the_preinstalled_ones(
@@ -89,6 +91,7 @@ async def test_app_startup_installs_them_disabled_but_the_preinstalled_ones(
     conn = sqlite3.connect(db_path)
     rows = conn.execute(ENABLED_WITH_ID).fetchall()
     assert rows == [
+        (GAME, 0),
         (DAILY, 0),
         (BANNER, 0),
         (FEEDS, 0),
@@ -123,8 +126,9 @@ def test_each_optional_plugin_has_one_cron_trigger(plugins_dir: Path) -> None:
     # weekly review: a second cron that only refreshes its screen (PLG.47);
     # daily prompt: evening, morning, midday, afternoon and one that prepares questions (PLG.58);
     # floppy: every six hours, so a change made in Floppy reaches the cards in notes (PLG.61);
-    # trakt: the same, half an hour later (FST.10); tandoor and the Unsplash banner: a morning each
-    every = (DAILY, BANNER, FEEDS, FLOPPY, PHOTO, KARAKEEP, TANDOOR, TRAKT, WEATHER, REVIEW)
+    # trakt: the same, half an hour later (FST.10); tandoor and the Unsplash banner: a morning each;
+    # daily game: every five minutes, and nothing to do until the day or a setting changes (WGT.5)
+    every = (GAME, DAILY, BANNER, FEEDS, FLOPPY, PHOTO, KARAKEEP, TANDOOR, TRAKT, WEATHER, REVIEW)
     assert sorted(p for p, exprs in crons.items() if exprs) == sorted(every)
     several = {REVIEW: 2, KARAKEEP: 2, DAILY: 5}
     assert all(len(crons[p]) == several.get(p, 1) for p in every)
