@@ -5,17 +5,19 @@ Four assistant tools, no model calls: ``save_link`` keeps a link with the owner'
 stored of one.
 
 A curator (PLG.43, #704), hybrid: on its Sunday cron or ``suggest-something-to-read`` this handler
-picks the candidates (unread, not marked *not interested*, not suggested in the last
-:data:`QUIET_DAYS`, at most :data:`CANDIDATES_MAX`) and the owner's latest notes, and
-``prompt.md`` chooses three to five that fit those notes and stores them in ``suggested``.
-The handler draws the Home card from those records right after the prompt (the ``later``
-trigger), on its :data:`PUBLISH` cron and after every press (:func:`draw`), so the card keeps
-one shape and each row's buttons carry that bookmark's own id. Its buttons are
-``handler_only`` actions answered here at once: ``open`` makes
-(or reopens) a note with the bookmark's link card and opens it, ``mark-read`` tags the bookmark
-``read`` in Karakeep (it stays where it is, unarchived), ``not-interested`` keeps it out of every
-later suggestion; both take it off the card. A card with no pick left, or none yet, is taken down
-until the next picks.
+picks the candidates (unread, not marked *read*, not suggested in the last :data:`QUIET_DAYS`,
+not in a not-interested backoff, at most :data:`CANDIDATES_MAX`) and the owner's latest notes,
+and ``prompt.md`` chooses three to five that fit those notes and stores them in ``suggested``.
+The handler draws the Home card from the pending records (collection ``pending``: new picks add
+beside the card's pending ones instead of replacing them) right after the prompt (the ``later``
+trigger), on its :data:`PUBLISH` cron and after every press (:func:`draw`), so the card keeps one
+shape and each row's buttons carry that bookmark's own id. Its buttons are ``handler_only`` actions answered
+here at once: ``open`` makes (or reopens) a note with the bookmark's link card and opens it,
+``mark-read`` tags the bookmark ``read`` in Karakeep (it stays where it is, unarchived),
+``not-interested`` leaves Karakeep untouched and puts the bookmark in an exponential backoff
+(:data:`BACKOFF_BASE_DAYS`, doubling on each press, capped at :data:`BACKOFF_MAX_DAYS`); both
+take it off the card now. A card with no pick left, or none yet, is taken down until the next
+picks.
 
 Karakeep's official API (``packages/open-api/karakeep-openapi-spec.json``, served at
 ``<address>/api/v1`` with ``Authorization: Bearer <API key>``):
@@ -71,7 +73,10 @@ UNREAD_READ = 50  # the newest unread bookmarks the curator looks at
 CANDIDATES_MAX = 15  # what the prompt chooses from
 NOTES_MAX = 20  # the owner's latest notes the prompt is pointed at
 QUIET_DAYS = 28  # a bookmark suggested in the last four weeks is not suggested again
-BATCH = timedelta(hours=1)  # the picks one run stored, counted back from the newest
+BATCH = timedelta(hours=1)  # the picks one suggestion run stored, counted back from the newest
+PENDING_MAX = 30  # rows the Home card's List (showFirst) holds at once
+BACKOFF_BASE_DAYS = 28  # first Not interested: hidden four weeks; doubles per press
+BACKOFF_MAX_DAYS = 365  # a bookmark never disappears for longer than a year
 EXCERPT_MAX = 300
 BOOKMARK_ID = re.compile(r"^[A-Za-z0-9_-]{1,100}$")
 
@@ -214,7 +219,7 @@ def candidates(ctx, trigger):
     rows = page.get("bookmarks") if isinstance(page, dict) else None
     if not isinstance(rows, list):
         raise KarakeepError("Karakeep answered a list with something unexpected")
-    skip = _acted(ctx) | _recently_suggested(ctx)
+    skip = _read_ids(ctx) | _recently_suggested(ctx) | _in_backoff(ctx)
     found = []
     for row in rows:
         fresh = isinstance(row, dict) and isinstance(row.get("id"), str)
@@ -269,8 +274,40 @@ def _records(ctx, collection, newer_than=None):
         after = page["next_after"]
 
 
-def _acted(ctx):
-    return {r.data["bookmark_id"] for r in _records(ctx, "acted")}
+def _read_ids(ctx):
+    """Bookmarks the owner marked read (permanently out of suggestions)."""
+    return {r.data["bookmark_id"] for r in _records(ctx, "acted")
+            if r.data.get("choice") == "read"}  # fmt: skip
+
+
+def _backoff_days(strikes):
+    return min(BACKOFF_BASE_DAYS * 2 ** max(strikes - 1, 0), BACKOFF_MAX_DAYS)
+
+
+def _backoffs(ctx):
+    """bookmark_id -> (strikes, last press at) for Not interested, including legacy
+    ``acted``/not_interested rows written before the backoff collection existed."""
+    state = {}
+    for row in _records(ctx, "not_interested"):
+        bid = row.data.get("bookmark_id")
+        strikes = row.data.get("strikes")
+        if isinstance(bid, str) and isinstance(strikes, int) and strikes > 0:
+            state[bid] = (strikes, _date(row.updated_at))
+    for row in _records(ctx, "acted"):
+        bid = row.data.get("bookmark_id")
+        if row.data.get("choice") != "not_interested" or bid in state:
+            continue
+        state[bid] = (1, _date(row.updated_at))
+    return state
+
+
+def _in_backoff(ctx):
+    """Bookmarks still cooling down after Not interested (exponential backoff by presses)."""
+    hidden = set()
+    for bid, (strikes, since) in _backoffs(ctx).items():
+        if since is not None and ctx.at < since + timedelta(days=_backoff_days(strikes)):
+            hidden.add(bid)
+    return hidden
 
 
 def _tagged_read(bookmark):
@@ -285,14 +322,50 @@ def _recently_suggested(ctx):
     return {r.data["bookmark_id"] for r in _records(ctx, "suggested", since)}
 
 
+def _batches(rows):
+    """Suggested rows grouped into runs (gaps wider than :data:`BATCH`), oldest run first."""
+    batches = []
+    for row in sorted(rows, key=lambda r: _date(r.updated_at)):
+        when = _date(row.updated_at)
+        if not batches or when - _date(batches[-1][-1].updated_at) > BATCH:
+            batches.append([row])
+        else:
+            batches[-1].append(row)
+    return batches
+
+
 def _picks(ctx):
-    """The picks of the newest run (records stored within :data:`BATCH` of the newest one)."""
+    """Pending suggested picks, oldest first: a new suggestion run adds its picks beside the
+    card's pending ones, while older superseded runs stay out and read/backoff ones are dropped."""
     rows = list(_records(ctx, "suggested", ctx.at - timedelta(days=QUIET_DAYS)))
     if not rows:
         return []
-    newest = _date(rows[0].updated_at)
-    batch = [r for r in rows if _date(r.updated_at) >= newest - BATCH]
-    return [r.data for r in reversed(batch)]  # in the order they were picked
+    by_id = {}
+    for row in sorted(rows, key=lambda r: _date(r.updated_at)):  # oldest first
+        bid = row.data.get("bookmark_id")
+        if isinstance(bid, str):
+            by_id[bid] = row.data
+    batches = _batches(rows)
+    stored = list(_records(ctx, "pending"))
+    if stored:
+        ids = [b for b in (stored[0].data.get("bookmark_ids") or []) if isinstance(b, str)]
+    else:
+        # first draw of this version: the card's previous run and any newer run both count
+        ids = []
+        for batch in batches[-2:]:
+            for row in batch:
+                bid = row.data.get("bookmark_id")
+                if isinstance(bid, str) and bid not in ids:
+                    ids.append(bid)
+    for row in (batches[-1] if batches else []):
+        bid = row.data.get("bookmark_id")
+        if isinstance(bid, str) and bid not in ids:
+            ids.append(bid)
+    hide = _read_ids(ctx) | _in_backoff(ctx)
+    ids = [bid for bid in ids if bid in by_id and bid not in hide][-PENDING_MAX:]
+    if not stored or ids != list(stored[0].data.get("bookmark_ids") or []):
+        ctx.put_record("pending", {"bookmark_ids": ids}, record_id="karakeep:pending")
+    return [by_id[bid] for bid in ids]
 
 
 def _name(title):
@@ -325,7 +398,7 @@ def _card(picks, done=None, base=None):
         ]  # fmt: skip
         rows.append(row)
     return [{"id": "root", "component": "Column", "children": ["picks"]},
-            {"id": "picks", "component": "List", "items": rows}]  # fmt: skip
+            {"id": "picks", "component": "List", "showFirst": 8, "items": rows}]  # fmt: skip
 
 
 def _preview(base, bookmark_id):
@@ -334,9 +407,9 @@ def _preview(base, bookmark_id):
 
 def draw(ctx):
     """Draw the Home card from the picks ``prompt.md`` stored (collection ``suggested``), less
-    what the owner already acted on: on the :data:`PUBLISH` cron and after every press."""
-    done = _acted(ctx)
-    left = [p for p in _picks(ctx) if p["bookmark_id"] not in done]
+    what the owner marked read or has cooling down: on the :data:`PUBLISH` cron and after every
+    press."""
+    left = _picks(ctx)
     if not left:
         ctx.remove_surface(SURFACE)
         return
@@ -366,7 +439,7 @@ def open_note(ctx, bookmark_id):
     try:
         bookmark = _call(_karakeep(ctx), "GET", path)
     except NotFound:
-        _act(ctx, bookmark_id, "not_interested")  # gone from Karakeep: never suggest it again
+        _act(ctx, bookmark_id, "read")  # gone from Karakeep: take it off the card for good
         return {"done": "That bookmark is no longer in Karakeep"}
     shown = _shown(bookmark)
     url = shown.get("url")
@@ -596,8 +669,17 @@ def mark_read(ctx, bookmark_id):
 
 
 def not_interested(ctx, bookmark_id):
-    _act(ctx, bookmark_id, "not_interested")
-    return {"done": "Won't suggest it again"}
+    """Deprioritize with an exponential backoff; leaves Karakeep untouched (no archive, no tag)."""
+    previous = _backoffs(ctx).get(bookmark_id)
+    strikes = (previous[0] if previous else 0) + 1
+    ctx.put_record(
+        "not_interested",
+        {"bookmark_id": bookmark_id, "strikes": strikes},
+        record_id=f"karakeep:not-interested:{bookmark_id}",
+    )
+    draw(ctx)
+    days = _backoff_days(strikes)
+    return {"done": f"Not interested: out of suggestions for {days} days"}
 
 
 def _id(bookmark):
