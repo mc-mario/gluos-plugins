@@ -1,6 +1,6 @@
 {
   "schema": "gluos-plugins/index@1",
-  "generated_at": "2026-12-30T00:50:45Z",
+  "generated_at": "2026-12-30T12:38:10Z",
   "plugins": [
     {
       "id": "daily-game",
@@ -253,6 +253,28 @@
       "icon": "film",
       "versions": [
         {
+          "version": "0.8.1",
+          "published_at": "2026-12-30T12:37:34Z",
+          "sha256": "d0b4d147d35838bdbfd92e0a3a6ac12d51d92761bb08b2e0d248ebd7b3c638ef",
+          "size": 16166,
+          "url": "https://github.com/mc-mario/gluos-plugins/releases/download/floppy-v0.8.1/floppy-0.8.1.tar.gz",
+          "api_url": "https://api.github.com/repos/mc-mario/gluos-plugins/releases/assets/971610362",
+          "requires": {
+            "gluos": ">=1.0.0 <2.0.0",
+            "python": []
+          },
+          "capabilities": [
+            "external:floppy_record",
+            "surfaces:object.block",
+            "surfaces:object.head",
+            "records:read",
+            "records:write"
+          ],
+          "hosts": [],
+          "self_hosted": true,
+          "notes": []
+        },
+        {
           "version": "0.8.0",
           "published_at": "2026-12-26T00:42:18Z",
           "sha256": "de2a1835daaa8e3e93282cff44e4abfb422086470ca2430466161a89fb796a5e",
@@ -331,6 +353,26 @@
       "category": "voice",
       "versions": [
         {
+          "version": "0.1.5",
+          "published_at": "2026-12-30T12:37:39Z",
+          "sha256": "2a0d53e1c51be6df011cfbb45386197554f74b3ab7503fb4977ef079ba3a6d68",
+          "size": 8903,
+          "url": "https://github.com/mc-mario/gluos-plugins/releases/download/gemini-live-v0.1.5/gemini-live-0.1.5.tar.gz",
+          "api_url": "https://api.github.com/repos/mc-mario/gluos-plugins/releases/assets/971610749",
+          "requires": {
+            "gluos": ">=1.0.0 <2.0.0",
+            "python": [
+              "websockets"
+            ]
+          },
+          "capabilities": [
+            "external:gemini_live"
+          ],
+          "hosts": [],
+          "self_hosted": false,
+          "notes": []
+        },
+        {
           "version": "0.1.4",
           "published_at": "2026-12-28T20:26:23Z",
           "sha256": "c56359c562df2753d313430af0b6a06259de750f2ca7bc87f19a6f943686a743",
@@ -378,6 +420,29 @@
       "description": "Lets the assistant put an event on your Google Calendar when a capture names a day and a time, list what is coming up and find an event by words; Notes shows the calendar's events on each day. Times are read in your timezone, and one that cannot be read is reported, never guessed. Setup is in README.md in this plugin's folder.",
       "category": "apps",
       "versions": [
+        {
+          "version": "0.2.2",
+          "published_at": "2026-12-30T12:37:44Z",
+          "sha256": "fcc5df3706012f6e463aaa5da44aa78540fa54bb394425af46f100f51ed9efb4",
+          "size": 9316,
+          "url": "https://github.com/mc-mario/gluos-plugins/releases/download/google-calendar-v0.2.2/google-calendar-0.2.2.tar.gz",
+          "api_url": "https://api.github.com/repos/mc-mario/gluos-plugins/releases/assets/971611110",
+          "requires": {
+            "gluos": ">=1.0.0 <2.0.0",
+            "python": [
+              "httpx"
+            ]
+          },
+          "capabilities": [
+            "external:google_calendar_write"
+          ],
+          "hosts": [
+            "oauth2.googleapis.com",
+            "www.googleapis.com"
+          ],
+          "self_hosted": false,
+          "notes": []
+        },
         {
           "version": "0.2.1",
           "published_at": "2026-12-26T00:24:19Z",
@@ -435,6 +500,29 @@
       "description": "Each morning, shows one photo from an Immich album on Home: one taken on this day in an earlier year when the album has one. Needs your Immich address, the album and an API key with the album.read, asset.read and asset.view permissions.",
       "category": "home",
       "versions": [
+        {
+          "version": "0.1.7",
+          "published_at": "2026-12-30T12:37:49Z",
+          "sha256": "f785a9c9bf4c23cb0dde9a9f9c6cebf4e0fb2873a8316f46a6992342ed5a1a21",
+          "size": 6217,
+          "url": "https://github.com/mc-mario/gluos-plugins/releases/download/immich-daily-photo-v0.1.7/immich-daily-photo-0.1.7.tar.gz",
+          "api_url": "https://api.github.com/repos/mc-mario/gluos-plugins/releases/assets/971611483",
+          "requires": {
+            "gluos": ">=1.0.0 <2.0.0",
+            "python": []
+          },
+          "capabilities": [
+            "surfaces:glance",
+            "files:write",
+            "records:read",
+            "records:write"
+          ],
+          "hosts": [
+            "api.immich.app"
+          ],
+          "self_hosted": true,
+          "notes": []
+        },
         {
           "version": "0.1.6",
           "published_at": "2026-12-29T20:43:45Z",
@@ -512,6 +600,30 @@
       "description": "Lets the assistant keep a link in your Karakeep, with your note and tags, find bookmarks there, list the latest ones and read the text Karakeep stored of one. Every Sunday morning, and when you ask, it suggests three to five unread bookmarks that fit what you have been writing about, each with a line on why.",
       "category": "apps",
       "versions": [
+        {
+          "version": "0.4.2",
+          "published_at": "2026-12-30T12:37:54Z",
+          "sha256": "b8283e33be61c5be862691cc0c37909d571f7b91b8611d8947d8a7ed1ec642a0",
+          "size": 11900,
+          "url": "https://github.com/mc-mario/gluos-plugins/releases/download/karakeep-v0.4.2/karakeep-0.4.2.tar.gz",
+          "api_url": "https://api.github.com/repos/mc-mario/gluos-plugins/releases/assets/971611876",
+          "requires": {
+            "gluos": ">=1.0.0 <2.0.0",
+            "python": []
+          },
+          "capabilities": [
+            "external:karakeep_write",
+            "objects:read",
+            "objects:create",
+            "records:read",
+            "records:write",
+            "surfaces:glance",
+            "surfaces:object.head"
+          ],
+          "hosts": [],
+          "self_hosted": true,
+          "notes": []
+        },
         {
           "version": "0.4.1",
           "published_at": "2026-12-29T20:43:51Z",
@@ -649,6 +761,24 @@
       "category": "apps",
       "versions": [
         {
+          "version": "0.4.2",
+          "published_at": "2026-12-30T12:37:59Z",
+          "sha256": "f2849a73cfbed3c6520922665da3b3df414a3c56a585cc20d7b506ceaa92359e",
+          "size": 8429,
+          "url": "https://github.com/mc-mario/gluos-plugins/releases/download/obsidian-v0.4.2/obsidian-0.4.2.tar.gz",
+          "api_url": "https://api.github.com/repos/mc-mario/gluos-plugins/releases/assets/971612294",
+          "requires": {
+            "gluos": ">=1.0.0 <2.0.0",
+            "python": []
+          },
+          "capabilities": [
+            "external:obsidian_write"
+          ],
+          "hosts": [],
+          "self_hosted": false,
+          "notes": []
+        },
+        {
           "version": "0.4.1",
           "published_at": "2026-12-26T00:24:36Z",
           "sha256": "2c4621d8dbd728c8a489e87b3b0d023014d6b93db5155924017bb8ded8d25109",
@@ -759,6 +889,28 @@
       "category": "apps",
       "versions": [
         {
+          "version": "0.6.4",
+          "published_at": "2026-12-30T12:38:04Z",
+          "sha256": "8b7b3d59b229138f16a9836feeceaf2736f99a162c4a46dba0f5c5a992d0272d",
+          "size": 15847,
+          "url": "https://github.com/mc-mario/gluos-plugins/releases/download/tandoor-v0.6.4/tandoor-0.6.4.tar.gz",
+          "api_url": "https://api.github.com/repos/mc-mario/gluos-plugins/releases/assets/971612671",
+          "requires": {
+            "gluos": ">=1.0.0 <2.0.0",
+            "python": []
+          },
+          "capabilities": [
+            "external:tandoor_recipe",
+            "objects:read",
+            "records:read",
+            "records:write",
+            "surfaces:glance"
+          ],
+          "hosts": [],
+          "self_hosted": true,
+          "notes": []
+        },
+        {
           "version": "0.6.3",
           "published_at": "2026-12-29T20:43:56Z",
           "sha256": "3b16cb8efaf7620400e4370e3d489d4b40209dd4520173a52ad0eba5fe1e2990",
@@ -811,6 +963,33 @@
       "category": "apps",
       "icon": "film",
       "versions": [
+        {
+          "version": "0.2.1",
+          "published_at": "2026-12-30T12:38:09Z",
+          "sha256": "54b8ae0470055bacdda42dc5d1c5856a2f062b7b0f29c339becee4863ed2d53e",
+          "size": 18341,
+          "url": "https://github.com/mc-mario/gluos-plugins/releases/download/trakt-v0.2.1/trakt-0.2.1.tar.gz",
+          "api_url": "https://api.github.com/repos/mc-mario/gluos-plugins/releases/assets/971613149",
+          "requires": {
+            "gluos": ">=1.0.0 <2.0.0",
+            "python": []
+          },
+          "capabilities": [
+            "external:trakt_record",
+            "surfaces:object.block",
+            "surfaces:object.head",
+            "files:write",
+            "records:read",
+            "records:write"
+          ],
+          "hosts": [
+            "api.trakt.tv",
+            "app.trakt.tv",
+            "developer.trakt.tv"
+          ],
+          "self_hosted": false,
+          "notes": []
+        },
         {
           "version": "0.2.0",
           "published_at": "2026-12-26T00:42:23Z",
