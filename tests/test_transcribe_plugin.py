@@ -530,3 +530,59 @@ async def test_a_correction_with_add_goes_into_the_settings_and_never_redoes_a_r
     service.answer = {"text": "Parakit"}
     assert transcript(conn, await capture(client)) == "Parakit"
     assert fields(service.requests[-1])["prompt"] == "Gluos"
+
+
+async def transcription(client: httpx.AsyncClient, object_id: str) -> dict[str, Any] | None:
+    (row,) = (await client.get(f"/api/v1/objects/{object_id}/attachments")).json()
+    return (row.get("meta") or {}).get("transcription")
+
+
+async def test_a_recording_it_cannot_transcribe_is_failed_and_try_again_asks_again(
+    conn: sqlite3.Connection,
+    plugin: Callable[..., None],
+    client: httpx.AsyncClient,
+    service: Service,
+) -> None:
+    plugin(engine="remote", remote_url=service.url, remote_key=KEY)
+    service.status, service.answer = 503, {}
+
+    object_id = await capture(client)
+
+    failed = await transcription(client, object_id)
+    assert failed is not None and (failed["state"], failed["by"]) == ("failed", ID)
+    assert runs(conn) == [("error", "on_ingest")]
+    service.status, service.answer = 200, {"text": " buy saffron "}
+    attachment_id = await attachment_of(client, object_id)
+    retried = await client.post(f"/api/v1/attachments/{attachment_id}/transcript/retry")
+    assert retried.status_code == 202, retried.text
+    assert transcript(conn, object_id) == "buy saffron"
+    assert await transcription(client, object_id) is None
+    assert runs(conn) == [("error", "on_ingest"), ("ok", "on_ingest")]
+
+
+async def test_a_missing_engine_fails_the_recording_too(
+    plugin: Callable[..., None], client: httpx.AsyncClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setitem(sys.modules, "faster_whisper", None)
+    plugin()
+
+    object_id = await capture(client)
+
+    assert ((await transcription(client, object_id)) or {}).get("state") == "failed"
+
+
+async def test_a_queued_recording_says_nothing_and_its_transcript_leaves_no_state(
+    conn: sqlite3.Connection,
+    plugin: Callable[..., None],
+    client: httpx.AsyncClient,
+    whisper: list[tuple[str, Any]],
+    queue: None,
+) -> None:
+    plugin()
+    object_id = await capture(client)
+    assert await transcription(client, object_id) is None  # not started: nothing said yet
+
+    await drain()
+
+    assert transcript(conn, object_id) == "call the plumber tomorrow. Then lunch."
+    assert await transcription(client, object_id) is None
