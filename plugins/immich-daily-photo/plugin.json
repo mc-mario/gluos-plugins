@@ -1,11 +1,12 @@
 {
   "id": "immich-daily-photo",
   "name": "Photo of the day",
-  "version": "0.1.7",
+  "version": "0.2.0",
   "mark": "selfhst:immich",
-  "requires": {"gluos": ">=1.0.0 <2.0.0"},
+  "requires": {"gluos": ">=1.4.0 <2.0.0"},
   "description": "Each morning, shows one photo from an Immich album on Home: one taken on this day in an earlier year when the album has one. Needs your Immich address, the album and an API key with the album.read, asset.read and asset.view permissions.",
   "category": "home",
+  "local_network": true,
   "mode": "deterministic",
   "triggers": [
     { "type": "cron", "expr": "0 7 * * *" },
