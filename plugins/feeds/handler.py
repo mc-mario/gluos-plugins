@@ -84,6 +84,7 @@ PLACES += ["more-source1", "more-source2"]
 CARD = "1"
 HN_ADDRESS = "https://hn.algolia.com/api/v1/search?tags=front_page&hitsPerPage=15"
 HN_COMMENTS = "https://news.ycombinator.com/item?id="
+# Hacker News rows open their comments page directly, and Keep saves that same link.
 STAY = timedelta(hours=3)
 COLOURS = ["1", "3", "4", "5", "6"]  # Hacker News is "2"; the others in this order
 ADDRESS = re.compile(r"https?://[^\s]+")
@@ -600,9 +601,9 @@ def _hacker_news(body):
         if not isinstance(hit, dict) or not _text(hit.get("title")) or not hit.get("objectID"):
             continue
         comments = HN_COMMENTS + urllib.parse.quote(str(hit["objectID"]), safe="")
-        address = _web(hit.get("url")) or comments
-        site = _host(address) if address != comments else "news.ycombinator.com"
-        item = {"title": _text(hit["title"])[:300], "address": address,
+        article = _web(hit.get("url"))
+        site = _host(article) if article else "news.ycombinator.com"
+        item = {"title": _text(hit["title"])[:300], "address": comments,
                 "comments_address": comments, "site": site}  # fmt: skip
         for key, field in (("published", "created_at_i"), ("points", "points"),
                            ("comments", "num_comments")):  # fmt: skip
