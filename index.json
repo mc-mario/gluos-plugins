@@ -1,6 +1,6 @@
 {
   "schema": "gluos-plugins/index@1",
-  "generated_at": "2026-12-30T19:42:24Z",
+  "generated_at": "2026-12-30T22:24:39Z",
   "plugins": [
     {
       "id": "daily-game",
@@ -189,6 +189,27 @@
       "icon": "check-circle",
       "versions": [
         {
+          "version": "0.2.0",
+          "published_at": "2026-12-30T22:24:13Z",
+          "sha256": "3a04fd110d01216fbf17fd12ce510c4e6e2e4ebb5a805463a560b04a267d7d7c",
+          "size": 10660,
+          "url": "https://github.com/mc-mario/gluos-plugins/releases/download/donetick-v0.2.0/donetick-0.2.0.tar.gz",
+          "api_url": "https://api.github.com/repos/mc-mario/gluos-plugins/releases/assets/974414691",
+          "requires": {
+            "gluos": ">=1.4.0 <2.0.0",
+            "python": []
+          },
+          "capabilities": [
+            "external:donetick_chore",
+            "records:read",
+            "records:write",
+            "surfaces:glance"
+          ],
+          "hosts": [],
+          "self_hosted": true,
+          "notes": []
+        },
+        {
           "version": "0.1.0",
           "published_at": "2026-12-30T15:15:25Z",
           "sha256": "745afdfa7c6d6ee874b7466c6cda83305895bcc0018eb262046fd1902e934bb9",
@@ -310,6 +331,28 @@
       "category": "apps",
       "icon": "film",
       "versions": [
+        {
+          "version": "0.9.0",
+          "published_at": "2026-12-30T22:24:18Z",
+          "sha256": "1fb25a1b7750a44dfa519a3704485f89e2cca3299e876b28cc91494020af9f6e",
+          "size": 16184,
+          "url": "https://github.com/mc-mario/gluos-plugins/releases/download/floppy-v0.9.0/floppy-0.9.0.tar.gz",
+          "api_url": "https://api.github.com/repos/mc-mario/gluos-plugins/releases/assets/974415081",
+          "requires": {
+            "gluos": ">=1.4.0 <2.0.0",
+            "python": []
+          },
+          "capabilities": [
+            "external:floppy_record",
+            "surfaces:object.block",
+            "surfaces:object.head",
+            "records:read",
+            "records:write"
+          ],
+          "hosts": [],
+          "self_hosted": true,
+          "notes": []
+        },
         {
           "version": "0.8.1",
           "published_at": "2026-12-30T12:37:34Z",
@@ -559,6 +602,29 @@
       "category": "home",
       "versions": [
         {
+          "version": "0.2.0",
+          "published_at": "2026-12-30T22:24:23Z",
+          "sha256": "8e967f4232da81617bffcb5bb5a637648eef6c77b5b55c7408579f727bd80118",
+          "size": 6227,
+          "url": "https://github.com/mc-mario/gluos-plugins/releases/download/immich-daily-photo-v0.2.0/immich-daily-photo-0.2.0.tar.gz",
+          "api_url": "https://api.github.com/repos/mc-mario/gluos-plugins/releases/assets/974415423",
+          "requires": {
+            "gluos": ">=1.4.0 <2.0.0",
+            "python": []
+          },
+          "capabilities": [
+            "surfaces:glance",
+            "files:write",
+            "records:read",
+            "records:write"
+          ],
+          "hosts": [
+            "api.immich.app"
+          ],
+          "self_hosted": true,
+          "notes": []
+        },
+        {
           "version": "0.1.7",
           "published_at": "2026-12-30T12:37:49Z",
           "sha256": "f785a9c9bf4c23cb0dde9a9f9c6cebf4e0fb2873a8316f46a6992342ed5a1a21",
@@ -658,6 +724,30 @@
       "description": "Lets the assistant keep a link in your Karakeep, with your note and tags, find bookmarks there, list the latest ones and read the text Karakeep stored of one. Every Sunday morning, and when you ask, it suggests three to five unread bookmarks that fit what you have been writing about, each with a line on why.",
       "category": "apps",
       "versions": [
+        {
+          "version": "0.6.0",
+          "published_at": "2026-12-30T22:24:28Z",
+          "sha256": "8cd61a054e21986226592e5f33a3d7a613afe5c946cf413d912a42fe177bc0ec",
+          "size": 13092,
+          "url": "https://github.com/mc-mario/gluos-plugins/releases/download/karakeep-v0.6.0/karakeep-0.6.0.tar.gz",
+          "api_url": "https://api.github.com/repos/mc-mario/gluos-plugins/releases/assets/974415792",
+          "requires": {
+            "gluos": ">=1.4.0 <2.0.0",
+            "python": []
+          },
+          "capabilities": [
+            "external:karakeep_write",
+            "objects:read",
+            "objects:create",
+            "records:read",
+            "records:write",
+            "surfaces:glance",
+            "surfaces:object.head"
+          ],
+          "hosts": [],
+          "self_hosted": true,
+          "notes": []
+        },
         {
           "version": "0.5.2",
           "published_at": "2026-12-30T15:15:35Z",
@@ -843,6 +933,24 @@
       "category": "apps",
       "versions": [
         {
+          "version": "0.5.0",
+          "published_at": "2026-12-30T22:24:33Z",
+          "sha256": "0f1bb6413259396164b27f014e2bf45ad9b579cc42caec55b18ead5a0d15818b",
+          "size": 8439,
+          "url": "https://github.com/mc-mario/gluos-plugins/releases/download/obsidian-v0.5.0/obsidian-0.5.0.tar.gz",
+          "api_url": "https://api.github.com/repos/mc-mario/gluos-plugins/releases/assets/974416154",
+          "requires": {
+            "gluos": ">=1.4.0 <2.0.0",
+            "python": []
+          },
+          "capabilities": [
+            "external:obsidian_write"
+          ],
+          "hosts": [],
+          "self_hosted": false,
+          "notes": []
+        },
+        {
           "version": "0.4.2",
           "published_at": "2026-12-30T12:37:59Z",
           "sha256": "f2849a73cfbed3c6520922665da3b3df414a3c56a585cc20d7b506ceaa92359e",
@@ -970,6 +1078,28 @@
       "description": "Conecta Gluos con tu Tandoor (Tandoor Recipes, en tu propio servidor): crea recetas a partir de tus notas, busca las que ya tienes, pone foto a tus recetas y planifica el menú de la semana en su calendario de comidas. Necesita la dirección de tu Tandoor y un token de API; cómo se consiguen está en el README.md del plugin.",
       "category": "apps",
       "versions": [
+        {
+          "version": "0.7.0",
+          "published_at": "2026-12-30T22:24:39Z",
+          "sha256": "2982da092d9c3938b7be97edba169f8493988d61a01f8cf63d51c4446e471016",
+          "size": 15862,
+          "url": "https://github.com/mc-mario/gluos-plugins/releases/download/tandoor-v0.7.0/tandoor-0.7.0.tar.gz",
+          "api_url": "https://api.github.com/repos/mc-mario/gluos-plugins/releases/assets/974416531",
+          "requires": {
+            "gluos": ">=1.4.0 <2.0.0",
+            "python": []
+          },
+          "capabilities": [
+            "external:tandoor_recipe",
+            "objects:read",
+            "records:read",
+            "records:write",
+            "surfaces:glance"
+          ],
+          "hosts": [],
+          "self_hosted": true,
+          "notes": []
+        },
         {
           "version": "0.6.4",
           "published_at": "2026-12-30T12:38:04Z",
