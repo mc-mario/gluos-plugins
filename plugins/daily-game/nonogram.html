@@ -28,6 +28,17 @@
   #tools button:focus-visible { outline: 2px solid var(--mu-accent); outline-offset: 1px; }
   .large #tools button { min-height: 44px; padding: 0 22px; font-size: calc(16px * var(--type-scale, 1)); }
   @media (pointer: coarse) { #tools button { min-height: 44px; } }
+  #another { display: block; width: max-content; min-height: 36px; margin: 12px auto 0; padding: 0 16px; border: 0; border-radius: 8px; background: transparent; color: var(--mu-text-secondary); font: inherit; font-size: calc(14px * var(--type-scale, 1)); cursor: pointer; }
+  #another:focus-visible { outline: 2px solid var(--mu-accent); outline-offset: 1px; }
+  .large #another { min-height: 44px; font-size: calc(16px * var(--type-scale, 1)); }
+  @media (pointer: coarse) { #another { min-height: 44px; } }
+  #confirm { margin: 8px auto 0; text-align: center; font-size: calc(14px * var(--type-scale, 1)); }
+  #confirm p { margin: 0 0 8px; }
+  #confirm button { min-height: 36px; margin: 0 4px; padding: 0 14px; border: 1px solid var(--line); border-radius: 8px; background: transparent; color: inherit; font: inherit; cursor: pointer; }
+  #confirm button:first-of-type { background: var(--mu-well); font-weight: 600; }
+  #confirm button:focus-visible { outline: 2px solid var(--mu-accent); outline-offset: 1px; }
+  .large #confirm button { min-height: 44px; }
+  @media (pointer: coarse) { #confirm button { min-height: 44px; } }
   #picture { display: block; margin: 4px auto 0; animation: shown 0.35s; }
   #name { margin: 0; text-align: center; font-size: calc(15px * var(--type-scale, 1)); font-weight: 600; outline: none; }
   #name:not(:empty) { margin-top: 12px; }
@@ -42,11 +53,21 @@
 </div>
 <svg id="picture" aria-hidden="true" shape-rendering="crispEdges" hidden></svg>
 <p id="name" role="status" tabindex="-1"></p>
+<button id="another" type="button">Start another</button>
+<div id="confirm" role="group" aria-label="Start another nonogram" hidden>
+  <p id="confirmText">Start a new nonogram? Your current board will be cleared.</p>
+  <button id="yes" type="button">Start new</button>
+  <button id="no" type="button">Keep this one</button>
+</div>
 <script>
   const $ = (id) => document.getElementById(id);
   const board = $("board"), tools = $("tools"), picture = $("picture"), nameLine = $("name");
+  const anotherButton = $("another"), confirmBox = $("confirm"), confirmText = $("confirmText");
+  const yesButton = $("yes"), noButton = $("no");
+  const QUESTION = "Start a new nonogram? Your current board will be cleared.";
   const SAYS = { 0: "blank", 1: "filled", x: "marked empty" };
   let given = "", title = "", rows = null, wide = 0, tall = 0, goal = "", marks = "", view = {}, press = "1", won = false;
+  let asking = false, starting = false;
   let squares = [], over = [], beside = [], acrossClues = [], downClues = [], side = 0, stroke = null, handled = false;
 
   const runs = (line) => line.split("0").filter(Boolean).map((run) => run.length);
@@ -131,12 +152,14 @@
     });
     beside.forEach((e, y) => e.classList.toggle("done", `${runs(rowOf(now, y))}` === `${acrossClues[y]}`));
     over.forEach((e, x) => e.classList.toggle("done", `${runs(columnOf(now, x))}` === `${downClues[x]}`));
+    anotherButton.hidden = !view.play || asking;
+    confirmBox.hidden = !view.play || !asking;
     board.hidden = won;
-    tools.hidden = won || !view.play;
+    tools.hidden = won || !view.play || asking;
     picture.toggleAttribute("hidden", !won);
     const said = won ? title : "";
     if (nameLine.textContent !== said) nameLine.textContent = said;
-    board.inert = !view.play;
+    board.inert = !view.play || asking;
     board.style.touchAction = view.drag ? "none" : "";
   }
 
@@ -243,17 +266,47 @@
     press = event.target.closest("button")?.dataset.mark ?? press;
     for (const button of tools.children) button.setAttribute("aria-pressed", button.dataset.mark === press);
   });
+  anotherButton.onclick = () => {
+    asking = true;
+    confirmText.textContent = QUESTION;
+    draw();
+    yesButton.focus({ preventScroll: true });
+  };
+  noButton.onclick = () => {
+    asking = false;
+    draw();
+    anotherButton.focus({ preventScroll: true });
+  };
+  yesButton.onclick = async () => {
+    if (starting) return;
+    starting = true;
+    yesButton.disabled = true;
+    noButton.disabled = true;
+    try {
+      await glu.act("next", {});
+      asking = false;
+    } catch (failed) {
+      confirmText.textContent = failed.message;
+    } finally {
+      starting = false;
+      yesButton.disabled = false;
+      noButton.disabled = false;
+      draw();
+    }
+  };
 
   glu.on("context", (context) => {
     view = context;
     document.body.classList.toggle("large", view.displayMode === "fullscreen");
-    if (!view.play) stroke = null;
+    if (!view.play) { stroke = null; asking = false; }
     if (rows) { fit(); draw(); }
   });
   glu.on("state", ({ data, state }) => {
     if (JSON.stringify(data) !== given) {
       given = JSON.stringify(data);
       title = data.name;
+      asking = false;
+      confirmText.textContent = QUESTION;
       deal(data);
       fit();
     }

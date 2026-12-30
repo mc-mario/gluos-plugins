@@ -1,21 +1,28 @@
-"""One game a day on Home: a nonogram that is a drawing, or a sudoku (README.md).
+"""A game on Home: a nonogram that is a drawing, or a sudoku (README.md).
 
-**The day.** The owner's own, by ``ctx.at`` in ``ctx.policy.timezone``. The cron runs every five
-minutes and does nothing while the card shows the game of that day and of the settings (``shown``
-says which it does). So the day turns at midnight, also one a change of clocks skips; a server that
-was off then turns it when it is back; and a setting changed shows within five minutes, for saving
-settings runs no plugin. Turning the plugin on always publishes.
+**The current game** stays on Home, also when the day turns, until it is solved or the owner starts
+another. ``shown`` says which it is. The cron runs every five minutes and does nothing while the
+card shows it; saving settings runs no plugin, so a game or level changed in the settings publishes
+that game, for today, within five minutes. Turning the plugin on publishes the card again, unless
+it is of a solved game whose end has passed.
 
-**Solved.** The pages save their board and never tell the plugin, so the cron reads today's
-board: once it is solved, the card is published again to end :data:`AFTER` after that save, and
-``shown`` keeps the end so it is set once. The next day's game comes as usual.
+**Solved.** The pages save their board and never tell the plugin, so the cron reads the current
+game's board: once it is solved, the card is published again to end :data:`AFTER` after the save
+that solved it, and ``shown`` keeps the end so it is set once. The next game comes the day after the
+one it was solved on, at the owner's midnight (``ctx.at`` in ``ctx.policy.timezone``), or before
+that when the owner starts another.
 
-**The game** is worked out from the date and the settings alone, so it is the same wherever the
-plugin runs. A level's drawings are taken in the order of ``drawings.json`` and go round: none comes
-again before all the others. A sudoku is made from the date (:func:`sudoku`).
+**Start another**, a button on each page, calls the ``next`` action: the next puzzle of the same
+game and level replaces the current one, and the board kept for the one it replaces is deleted.
 
-**What is kept.** The pages keep the marks and digits, a record for each game, day and level, so a
-setting changed and changed back finds its game as it was. Those of past days go when the day turns.
+**The game** is worked out from what ``shown`` keeps alone, so it is the same wherever the plugin
+runs: its round is 0 for the first of a day, then 1, 2, ... for each *Start another* that day. A
+level's drawings are taken in the order of ``drawings.json``, one further on for each day and each
+*Start another*, and go round. A sudoku is made from the day, level and round (:func:`sudoku`).
+
+**What is kept.** The pages keep the marks and digits, a record for each game, day, level and
+round; round 0 has the key of 0.2.0, so a board saved then still reads. Each new game deletes the
+boards of the days before its own.
 """
 
 import json
@@ -33,58 +40,95 @@ AFTER = timedelta(minutes=15)  # how long a solved game stays on Home: the autho
 
 
 def handle(ctx, trigger, payload):
-    day = ctx.at.astimezone(ctx.policy.timezone).date()
+    today = ctx.at.astimezone(ctx.policy.timezone).date()
     game, level = ctx.config.get("game", "nonogram"), ctx.config.get("level", "easy")
-    showing = {"day": day.isoformat(), "game": game, "level": level}
     shown = next((r.data for r in ctx.query_records("shown")), None)
-    same = shown is not None and {k: shown.get(k) for k in showing} == showing
-    if trigger["type"] == "cron" and same:
-        solved_at = None if "ends" in shown else solved(ctx, day, game, level)
-        if solved_at is None:
-            return None
+    if shown is not None:  # 0.2.0 kept no round, 0.4.0 no skipped: its drawing went by its round
+        shown = {"round": 0, "skipped": shown.get("round", 0), **shown}
+    if trigger["type"] == "action":
+        return start_another(ctx, shown, today, game, level) if trigger["id"] == "next" else None
+    if shown is None or (shown["game"], shown["level"]) != (game, level):
+        return new_game(ctx, shown, today, game, level)
+    if "ends" in shown:
+        ends = datetime.fromisoformat(shown["ends"])
+        if (ends - AFTER).astimezone(ctx.policy.timezone).date() < today:
+            return new_game(ctx, shown, today, game, level)
+        return show(ctx, shown) if trigger["type"] == "on_enabled" and ends > ctx.at else None
+    solved_at = solved(ctx, shown)
+    if solved_at is not None:
         ends = (solved_at + AFTER).isoformat(timespec="milliseconds").replace("+00:00", "Z")
-        publish(ctx, day, game, level, ends)
-        ctx.put_record("shown", {**showing, "ends": ends}, record_id=ONE)
-        return {**showing, "ends": ends}
-    publish(ctx, day, game, level)
-    ctx.put_record("shown", showing, record_id=ONE)
+        return show(ctx, {**shown, "ends": ends})
+    return show(ctx, shown) if trigger["type"] == "on_enabled" else None
+
+
+def start_another(ctx, shown, today, game, level):
+    if shown is None:
+        return new_game(ctx, shown, today, game, level)
+    ctx.delete_record(KEPT[shown["game"]], board_id(shown))
+    same = (shown["day"], shown["game"], shown["level"]) == (today.isoformat(), game, level)
+    return new_game(ctx, shown, today, game, level, shown["round"] + 1 if same else 0, skip=1)
+
+
+def new_game(ctx, shown, day, game, level, round_no=0, skip=0):
+    """``skipped`` counts the drawings *Start another* has passed over, so the next day's is not
+    one already played."""
+    skipped = (shown["skipped"] if shown else 0) + skip
+    showing = show(ctx, {"day": day.isoformat(), "game": game, "level": level,
+                         "round": round_no, "skipped": skipped})  # fmt: skip
     forget(ctx, day)
     return showing
 
 
-def publish(ctx, day, game, level, ends=None):
-    if game == "sudoku":
-        data, label = {"given": sudoku(day, level)}, "Today's sudoku"
+def show(ctx, shown):
+    publish(ctx, shown)
+    ctx.put_record("shown", shown, record_id=ONE)
+    return shown
+
+
+def state_key(shown):
+    """The key of 0.2.0 for round 0, so its boards still read."""
+    key = f"{shown['day']}:{shown['level']}"
+    return f"{key}:{shown['round']}" if shown["round"] else key
+
+
+def board_id(shown):
+    return f"{ID}:widget:{shown['game']}:{state_key(shown)}"
+
+
+def publish(ctx, shown):
+    day, level = date.fromisoformat(shown["day"]), shown["level"]
+    if shown["game"] == "sudoku":
+        data, label = {"given": sudoku(day, level, shown["round"])}, "Sudoku"
     else:
-        data = nonogram(day, level)
+        data = nonogram(day, level, shown["skipped"])
         rows = data["rows"]
-        label = f"Today's nonogram, {len(rows)} rows of {len(rows[0])}"
+        label = f"Nonogram, {len(rows)} rows of {len(rows[0])}"
     ctx.publish_surface(
         "glance",
         [
             {"id": "root", "component": "Column", "children": ["game"]},
             {
-                "id": "game", "component": "Html", "widget": game, "label": label,
-                "data": {"@path": "/game"}, "stateKey": f"{day.isoformat()}:{level}",
+                "id": "game", "component": "Html", "widget": shown["game"], "label": label,
+                "data": {"@path": "/game"}, "stateKey": state_key(shown),
             },
         ],
         surface_id=SURFACE,
         data_model={"game": data},
-        expires_at=ends,
+        expires_at=shown.get("ends"),
     )  # fmt: skip
 
 
-def solved(ctx, day, game, level):
-    """When today's board was saved solved, as the page judges it, or ``None``."""
-    record_id = f"{ID}:widget:{game}:{day.isoformat()}:{level}"
-    saved = next((r for r in ctx.query_records(KEPT[game]) if r.id == record_id), None)
+def solved(ctx, shown):
+    """When the game's board was saved solved, as the page judges it, or ``None``."""
+    record_id = board_id(shown)
+    saved = next((r for r in ctx.query_records(KEPT[shown["game"]]) if r.id == record_id), None)
     if saved is None:
         return None
-    if game == "sudoku":
+    if shown["game"] == "sudoku":
         digits = saved.data["digits"]
         done = "0" not in digits and all(len({digits[i] for i in unit}) == 9 for unit in UNITS)
     else:
-        drawing = nonogram(day, level)
+        drawing = nonogram(date.fromisoformat(shown["day"]), shown["level"], shown["skipped"])
         goal = "".join(
             "1" if (p == "k" if drawing["fill"] == "ink" else p != ".") else "0"
             for p in "".join(drawing["rows"])
@@ -107,9 +151,9 @@ def forget(ctx, day):
             ctx.delete_record(collection, record_id)
 
 
-def nonogram(day, level):
+def nonogram(day, level, skipped=0):
     drawings = json.loads((Path(__file__).parent / "drawings.json").read_text(encoding="utf-8"))
-    return drawings[level][day.toordinal() % len(drawings[level])]
+    return drawings[level][(day.toordinal() + skipped) % len(drawings[level])]
 
 
 # --- the sudoku: made backwards from a full grid, and solved as a person would at each step ---
@@ -132,16 +176,17 @@ DIGITS = [1 << d for d in range(9)]
 FEWEST = {"easy": 36, "medium": 28, "hard": 24}
 
 
-def sudoku(day: date, level: str) -> str:
-    """The sudoku of ``day``: 81 digits by rows, 0 where it is blank. Digits are taken from a full
-    grid two at a time, one opposite the other, while :func:`solves` still finds the rest by the
-    logic of ``level``. Finding them all with no guess is what proves there is one solution. One
-    that an easier logic solves too is of that level, so another is made."""
+def sudoku(day: date, level: str, round_no: int = 0) -> str:
+    """The sudoku of ``day`` and ``round_no``: 81 digits by rows, 0 where it is blank. Digits are
+    taken from a full grid two at a time, one opposite the other, while :func:`solves` still finds
+    the rest by the logic of ``level``. Finding them all with no guess is what proves there is one
+    solution. One that an easier logic solves too is of that level, so another is made."""
     logic = LEVELS.index(level)
     for attempt in count():
         # Of random only `random()`, which Python keeps the same for a seed from one version to the
-        # next: the date gives one sudoku everywhere.
-        chance = random.Random(f"{day.isoformat()} {level} {attempt}").random
+        # next: the date gives one sudoku everywhere. Round 0 keeps the seed of 0.2.0.
+        seed = f"{day.isoformat()} {level} {attempt}" + (f" {round_no}" if round_no else "")
+        chance = random.Random(seed).random
         grid = full(chance)
         left = 81
         for i in sorted(range(41), key=lambda _: chance()):
