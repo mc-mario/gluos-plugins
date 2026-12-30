@@ -43,9 +43,9 @@ new version, and `index.json` on the `index` branch.
 
 A plugin's code runs inside the Gluos server, with its reach: capabilities stop mistakes, they are not a sandbox.
 So a plugin is reviewed before it merges, in two halves. The first half is static: `scripts/check.py` reads every
-Python file of every plugin with `ast` (`scripts/security.py`), never running it, and reports each finding as
-`plugins/<id>/<file>:<line>: <check>: <reason>`. The second half is a model review that Gluos runs on the pull
-request with these findings in hand (the core's `COR.127`).
+Python file of every plugin with `ast` (`scripts/security.py`), never running it, and a plugin's own `mark.svg` or
+`mark.png`, and reports each finding as `plugins/<id>/<file>:<line>: <check>: <reason>`. The second half is a model
+review that Gluos runs on the pull request with these findings in hand (the core's `COR.127`).
 
 | Check | What it finds |
 | --- | --- |
@@ -57,6 +57,7 @@ request with these findings in hand (the core's `COR.127`).
 | `open-path` | `open()` or a `Path` read or write of an absolute path, of `..`, or of another plugin's files |
 | `unpickle` | `pickle`, `marshal` (and `dill`, `shelve`) loads |
 | `decoded-code` | code decoded with `base64`, `binascii`, `codecs`, `bytes.fromhex` or `zlib` (or gzip, bz2, lzma), then run |
+| `mark` | a `mark.svg` or `mark.png` over 64 KB, a PNG without its signature, an SVG that is not well-formed or has a `<script>` or `<foreignObject>`, an `on…` attribute, an `href` that is not a `#id` of the same document, a `url(...)` or `@import` reaching outside it, or an `xml-stylesheet` |
 
 A check says nothing of a value only known at run time, such as a host or a path from a setting or passed through
 another function: the model review reads the rest. A manifest names a host by writing an address of it anywhere

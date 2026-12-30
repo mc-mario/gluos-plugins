@@ -1,0 +1,14 @@
+<?xml-stylesheet href="https://example.com/mark.css"?> <!-- finds: mark -->
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" xmlns:s="http://www.w3.org/2000/svg" viewBox="0 0 24 24" onload="fetch('/x')"> <!-- finds: mark -->
+  <SCRIPT>alert(1)</SCRIPT> <!-- finds: mark -->
+  <s:script>alert(2)</s:script> <!-- finds: mark -->
+  <g OnClick="alert(3)"><circle r="2"/></g> <!-- finds: mark -->
+  <a href="https://example.com/"><circle r="2"/></a> <!-- finds: mark -->
+  <use xlink:href="other.svg#icon"/> <!-- finds: mark -->
+  <image href="data:image/png;base64,AAAA" width="1" height="1"/> <!-- finds: mark -->
+  <foreignObject width="10" height="10"><div xmlns="http://www.w3.org/1999/xhtml">x</div></foreignObject> <!-- finds: mark -->
+  <rect width="4" height="4" style="fill: url('https://example.com/p.svg#g')"/> <!-- finds: mark -->
+  <rect width="4" height="4" fill="url(other.svg#g)"/> <!-- finds: mark -->
+  <style>@import url(https://example.com/a.css);</style> <!-- finds: mark -->
+  <style>.a { fill: url( "//example.com/g.svg" ) }</style> <!-- finds: mark -->
+</svg>
