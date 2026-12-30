@@ -11,6 +11,7 @@ from collections import defaultdict
 from collections.abc import Iterable, Iterator
 from dataclasses import dataclass
 from pathlib import Path
+from xml.parsers import expat
 
 REASONS = {
     "environ": "reads the environment or /proc; what a plugin needs comes through ctx",
@@ -21,6 +22,7 @@ REASONS = {
     "open-path": "opens a file outside its own folder",
     "unpickle": "loads pickled or marshalled data, which can run code",
     "decoded-code": "runs code it decoded (base64, zlib, hex)",
+    "mark": "{detail}",
 }
 
 ENVIRON = {"os.environ", "os.environb", "os.getenv", "os.getenvb"}
@@ -55,17 +57,27 @@ CUT = "\0"  # ends a string whose rest is only known at run time
 URL_HOST = re.compile(r"^(?:https?|wss?)://([A-Za-z0-9.-]+)(\0?)", re.IGNORECASE)
 MANIFEST_URL = re.compile(r"(?:https?|wss?)://([A-Za-z0-9.-]+)", re.IGNORECASE)
 
+MARK_LIMIT = 64 * 1024
+PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
+SAME_DOCUMENT = re.compile(r"^#[A-Za-z_][\w.:-]*$")
+SVG_URL = re.compile(r"url\(\s*['\"]?\s*([^'\")\s]*)", re.IGNORECASE)
+
 
 @dataclass(frozen=True)
 class Finding:
     path: Path
     line: int
     rule: str
-    detail: str = ""  # the host, for network
+    detail: str = ""  # the host, for network; what is wrong, for mark
 
     def text(self, root: Path) -> str:
         reason = REASONS[self.rule].format(detail=self.detail)
-        return f"{self.path.relative_to(root)}:{self.line}: {self.rule}: {reason}"
+        where = (
+            f"{self.path.relative_to(root)}:{self.line}"
+            if self.line
+            else self.path.relative_to(root)
+        )
+        return f"{where}: {self.rule}: {reason}"
 
 
 def _string(node: ast.AST | None) -> str | None:
@@ -310,9 +322,74 @@ def manifest_hosts(manifest_text: str) -> set[str]:
     return {h.lower().rstrip(".") for h in MANIFEST_URL.findall(manifest_text)}
 
 
+def _svg_problems(data: bytes) -> list[tuple[int, str]]:
+    """(line, what is wrong) for each thing in an SVG that could script, load or link."""
+    parser = expat.ParserCreate(namespace_separator=" ")
+    found: list[tuple[int, str]] = []
+    styles = 0  # how many <style> elements the parser is inside
+
+    def outside(value: str) -> bool:
+        return "@import" in value.lower() or any(
+            not u.startswith("#") for u in SVG_URL.findall(value)
+        )
+
+    def start(name: str, attributes: dict[str, str]) -> None:
+        nonlocal styles
+        line, tag = parser.CurrentLineNumber, name.rsplit(" ", 1)[-1]
+        if tag.lower() in {"script", "foreignobject"}:
+            found.append((line, f"has a <{tag}>"))
+        styles += tag.lower() == "style"
+        for key, value in attributes.items():
+            attribute = key.rsplit(" ", 1)[-1]
+            if attribute.lower().startswith("on"):
+                found.append((line, f"has an event attribute ({attribute})"))
+            elif attribute.lower() == "href" and not SAME_DOCUMENT.match(value):
+                found.append((line, f"links outside the document ({attribute}={value!r})"))
+            elif outside(value):
+                found.append((line, f"loads from outside the document ({attribute}={value!r})"))
+
+    def end(name: str) -> None:
+        nonlocal styles
+        styles -= name.rsplit(" ", 1)[-1].lower() == "style"
+
+    def text(data: str) -> None:
+        if styles and outside(data):
+            found.append(
+                (parser.CurrentLineNumber, "has a <style> that loads from outside the document")
+            )
+
+    def instruction(target: str, data: str) -> None:
+        if target.lower() == "xml-stylesheet":
+            found.append((parser.CurrentLineNumber, "links a stylesheet (xml-stylesheet)"))
+
+    parser.StartElementHandler, parser.EndElementHandler = start, end
+    parser.CharacterDataHandler, parser.ProcessingInstructionHandler = text, instruction
+    try:
+        parser.Parse(data, True)
+    except expat.ExpatError as error:
+        found.append((error.lineno, f"is not well-formed XML ({expat.ErrorString(error.code)})"))
+    return found
+
+
+def check_mark(folder: Path) -> list[Finding]:
+    """A plugin's own mark.svg / mark.png, which every client draws: an image and nothing else."""
+    found: list[Finding] = []
+    for path in (folder / "mark.svg", folder / "mark.png"):
+        if not path.is_file():
+            continue
+        data = path.read_bytes()
+        if len(data) > MARK_LIMIT:
+            found.append(Finding(path, 0, "mark", f"is {len(data)} bytes, over 64 KB"))
+        elif path.suffix == ".png" and not data.startswith(PNG_SIGNATURE):
+            found.append(Finding(path, 0, "mark", "is not a PNG (no PNG signature)"))
+        elif path.suffix == ".svg":
+            found += [Finding(path, line, "mark", what) for line, what in _svg_problems(data)]
+    return found
+
+
 def check_plugin(folder: Path, plugin_id: str, manifest_text: str) -> list[Finding]:
     hosts = manifest_hosts(manifest_text)
-    found: set[Finding] = set()
+    found: set[Finding] = set(check_mark(folder))
     for path in sorted(folder.rglob("*.py")):
         if "__pycache__" in path.parts:
             continue

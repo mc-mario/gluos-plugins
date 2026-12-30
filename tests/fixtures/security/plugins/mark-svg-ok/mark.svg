@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 24 24" opacity="1">
+  <title>No script here, nothing loaded on load</title>
+  <desc>&lt;script&gt; written as text, and href="https://example.com/" as text</desc>
+  <defs>
+    <linearGradient id="g"><stop offset="0" stop-color="#f60"/><stop offset="1" stop-color="#c03"/></linearGradient>
+    <path id="shape" d="M2 2h20v20H2z"/>
+  </defs>
+  <style>.a { fill: url( '#g' ) }</style>
+  <use href="#shape" fill="url(#g)"/>
+  <use xlink:href="#shape" class="a" style="stroke: url(#g)"/>
+</svg>

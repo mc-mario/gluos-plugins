@@ -1,7 +1,8 @@
 {
   "id": "google-calendar",
   "name": "Google Calendar",
-  "version": "0.2.1",
+  "version": "0.2.2",
+  "mark": "selfhst:google-calendar",
   "requires": {"gluos": ">=1.0.0 <2.0.0", "python": ["httpx"]},
   "description": "Lets the assistant put an event on your Google Calendar when a capture names a day and a time, list what is coming up and find an event by words; Notes shows the calendar's events on each day. Times are read in your timezone, and one that cannot be read is reported, never guessed. Setup is in README.md in this plugin's folder.",
   "category": "apps",
