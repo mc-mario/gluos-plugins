@@ -1,14 +1,34 @@
 {
   "schema": "gluos-plugins/index@1",
-  "generated_at": "2026-12-29T20:43:57Z",
+  "generated_at": "2026-12-30T00:50:45Z",
   "plugins": [
     {
       "id": "daily-game",
       "name": "Daily game",
-      "description": "One game a day on Home: a nonogram that turns out to be a small drawing, or a sudoku, at the level you choose. Nothing is counted or timed, and it calls no service.",
+      "description": "A game on Home: a nonogram that turns out to be a small drawing, or a sudoku, at the level you choose. It stays until you solve it or start another. Nothing is counted or timed, and it calls no service.",
       "category": "home",
       "icon": "dice",
       "versions": [
+        {
+          "version": "0.5.0",
+          "published_at": "2026-12-30T00:50:44Z",
+          "sha256": "a85aee9d5ca1ba84c306c6e5086b8ba2a2a395223d8c35096f5a1b9845f88387",
+          "size": 23407,
+          "url": "https://github.com/mc-mario/gluos-plugins/releases/download/daily-game-v0.5.0/daily-game-0.5.0.tar.gz",
+          "api_url": "https://api.github.com/repos/mc-mario/gluos-plugins/releases/assets/968481827",
+          "requires": {
+            "gluos": ">=1.2.0 <2.0.0",
+            "python": []
+          },
+          "capabilities": [
+            "surfaces:glance",
+            "records:read",
+            "records:write"
+          ],
+          "hosts": [],
+          "self_hosted": false,
+          "notes": []
+        },
         {
           "version": "0.2.0",
           "published_at": "2026-12-29T20:43:35Z",
