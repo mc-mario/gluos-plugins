@@ -1,11 +1,12 @@
 {
   "id": "tandoor",
   "name": "Tandoor",
-  "version": "0.6.4",
+  "version": "0.7.0",
   "mark": "selfhst:tandoor-recipes",
-  "requires": {"gluos": ">=1.0.0 <2.0.0"},
+  "requires": {"gluos": ">=1.4.0 <2.0.0"},
   "description": "Conecta Gluos con tu Tandoor (Tandoor Recipes, en tu propio servidor): crea recetas a partir de tus notas, busca las que ya tienes, pone foto a tus recetas y planifica el menú de la semana en su calendario de comidas. Necesita la dirección de tu Tandoor y un token de API; cómo se consiguen está en el README.md del plugin.",
   "category": "apps",
+  "local_network": true,
   "mode": "deterministic",
   "triggers": [
     {
