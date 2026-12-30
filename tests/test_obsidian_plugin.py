@@ -152,7 +152,11 @@ async def test_first_use_makes_the_vault_and_registers_it_with_obsidian(
 
     assert call(conn, path="First/Hello", text="# Hello") == (
         False,
-        {"done": "Wrote First/Hello.md in your Obsidian vault", "path": "First/Hello.md"},
+        {
+            "done": "Wrote First/Hello.md in your Obsidian vault",
+            "path": "First/Hello.md",
+            "undo": {"tool": BACK, "args": {"path": "First/Hello.md"}},
+        },
     )
 
     assert obsidian.notes("First") == {"Hello.md": "# Hello"}
@@ -170,11 +174,19 @@ async def test_writes_a_new_note_then_adds_to_its_end_with_the_same_app(
     assert call(conn, path="Films/Blabla", text="# Blabla\n\nRated 5.\n")[1] == {
         "done": "Wrote Films/Blabla.md in your Obsidian vault",
         "path": "Films/Blabla.md",
+        "undo": {"tool": BACK, "args": {"path": "Films/Blabla.md"}},
     }
     app = obsidian.pid()
     assert call(conn, path="Films/Blabla.md", text="A longer review.\n\n") == (
         False,
-        {"done": "Added to Films/Blabla.md in your Obsidian vault", "path": "Films/Blabla.md"},
+        {
+            "done": "Added to Films/Blabla.md in your Obsidian vault",
+            "path": "Films/Blabla.md",
+            "undo": {
+                "tool": BACK,
+                "args": {"path": "Films/Blabla.md", "added": "A longer review."},
+            },
+        },
     )
     assert obsidian.notes("Films") == {"Blabla.md": "# Blabla\n\nRated 5.\n\nA longer review."}
     assert obsidian.cli(f"vault={obsidian.vault.name}", "read", "path=Films/Blabla.md") == (
@@ -200,6 +212,7 @@ async def test_an_app_that_was_killed_is_started_again_on_the_next_call(
     assert call(conn, path="Again/Two", text="two")[1] == {
         "done": "Wrote Again/Two.md in your Obsidian vault",
         "path": "Again/Two.md",
+        "undo": {"tool": BACK, "args": {"path": "Again/Two.md"}},
     }
     assert obsidian.notes("Again") == {"One.md": "one", "Two.md": "two"}
     assert running(obsidian.home) == [obsidian.pid()]
@@ -381,6 +394,7 @@ async def test_a_path_that_differs_only_by_letter_case_is_the_same_note(
     assert call(conn, path="cased/BLABLA", text="Seen again.")[1] == {
         "done": "Added to Cased/Blabla.md in your Obsidian vault",
         "path": "Cased/Blabla.md",
+        "undo": {"tool": BACK, "args": {"path": "Cased/Blabla.md", "added": "Seen again."}},
     }
     assert obsidian.notes("Cased") == {"Blabla.md": "# Blabla\n\nSeen again."}
     assert not (obsidian.vault / "cased").exists()
