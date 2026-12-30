@@ -1,0 +1,12 @@
+{
+  "id": "network-ok",
+  "config_schema": {
+    "type": "object",
+    "properties": {
+      "base_url": {
+        "type": "string",
+        "default": "https://api.declared.example"
+      }
+    }
+  }
+}
