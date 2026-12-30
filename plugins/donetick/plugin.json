@@ -1,0 +1,156 @@
+{
+  "id": "donetick",
+  "name": "Donetick",
+  "version": "0.1.0",
+  "requires": {"gluos": ">=1.0.0 <2.0.0"},
+  "description": "Conecta Gluos con tu Donetick: enseña en Home las tareas de hoy y las vencidas, con un botón para marcarlas hechas, y deja al asistente listar, completar y crear tareas. Necesita la dirección de tu Donetick y un token de larga duración; cómo se consiguen está en el README.md del plugin.",
+  "category": "apps",
+  "icon": "check-circle",
+  "mode": "deterministic",
+  "triggers": [
+    {"type": "cron", "expr": "*/30 * * * *"},
+    {"type": "action", "id": "do", "command": false},
+    {"type": "action", "id": "new", "takes_text": true},
+    {"type": "on_approval_decided"},
+    {
+      "type": "tool",
+      "name": "list_chores",
+      "read_only": true,
+      "doing": "Mirando tus tareas de Donetick",
+      "did": "Miró tus tareas de Donetick",
+      "description": "Lista las tareas de Donetick del dueño: las de hoy y las vencidas. No cambia nada. Devuelve {done, today, overdue, completed_today}; cada tarea con id, name, due (UTC) y due_local.",
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {}
+      }
+    },
+    {
+      "type": "tool",
+      "name": "complete_chore",
+      "doing": "Marcando la tarea en Donetick",
+      "did": "Marcó la tarea en Donetick",
+      "description": "Marca como hecha una tarea de Donetick por su id, con una nota opcional. Devuelve {done, chore_id}.",
+      "input_schema": {
+        "type": "object",
+        "required": ["id"],
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "El número de la tarea en Donetick"
+          },
+          "notes": {
+            "type": "string",
+            "maxLength": 500,
+            "description": "Una nota corta para el historial, opcional"
+          }
+        }
+      }
+    },
+    {
+      "type": "tool",
+      "name": "create_chore",
+      "doing": "Creando la tarea en Donetick",
+      "did": "Creó la tarea en Donetick",
+      "description": "Crea una tarea en el Donetick del dueño. Puede ser de una vez o repetirse cada día, semana, mes o año; si no se da fecha, una tarea de una vez vence hoy a las 23:59. Devuelve {done, chore_id}.",
+      "input_schema": {
+        "type": "object",
+        "required": ["name"],
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200,
+            "description": "El nombre de la tarea, como lo diría el dueño"
+          },
+          "due": {
+            "type": "string",
+            "maxLength": 40,
+            "description": "Cuándo vence, en hora local: AAAA-MM-DD o AAAA-MM-DD HH:MM (o con T); vacío para hoy"
+          },
+          "time": {
+            "type": "string",
+            "pattern": "^([01]?[0-9]|2[0-3]):[0-5][0-9]$",
+            "description": "La hora local HH:MM de la tarea; por defecto 09:00 en las que se repiten y 23:59 en las de una vez"
+          },
+          "frequency": {
+            "enum": ["once", "daily", "weekly", "monthly", "yearly"],
+            "description": "Cada cuánto se repite; once cuando se deja fuera"
+          },
+          "description": {
+            "type": "string",
+            "maxLength": 2000,
+            "description": "Una descripción corta, opcional"
+          }
+        }
+      }
+    }
+  ],
+  "capabilities": [
+    "external:donetick_chore",
+    "records:read",
+    "records:write",
+    "surfaces:glance"
+  ],
+  "collections": {
+    "asks": {
+      "type": "object",
+      "required": ["kind", "open"],
+      "additionalProperties": false,
+      "properties": {
+        "kind": {"enum": ["complete", "create"]},
+        "open": {"type": "boolean"},
+        "chore_id": {"type": ["integer", "null"]},
+        "name": {"type": ["string", "null"]},
+        "notes": {"type": ["string", "null"]},
+        "due": {"type": ["string", "null"]},
+        "time": {"type": ["string", "null"]},
+        "frequency": {"type": ["string", "null"]},
+        "description": {"type": ["string", "null"]}
+      }
+    }
+  },
+  "home_blocks": [
+    {
+      "surface_id": "plugin:donetick:today",
+      "title": "Tareas de Donetick",
+      "sizes": ["small", "medium"],
+      "default_size": "medium",
+      "chromes": ["card"],
+      "default_chrome": "card",
+      "show": "relevant"
+    }
+  ],
+  "config_schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "base_url": {
+        "title": "Dirección de Donetick",
+        "description": "Donde abres Donetick, por ejemplo https://donetick.mc-mario.dev o http://192.168.10.213:2021. Si Gluos va en Docker, «localhost» no es tu ordenador.",
+        "type": "string",
+        "pattern": "^https?://",
+        "maxLength": 300
+      },
+      "api_token": {
+        "title": "Token de API de Donetick",
+        "description": "El token de larga duración de Donetick (Ajustes → API). Va en la cabecera secretkey; no es el JWT de la sesión.",
+        "type": "string",
+        "writeOnly": true,
+        "minLength": 1,
+        "maxLength": 500
+      },
+      "timezone": {
+        "title": "Zona horaria",
+        "description": "Para decidir qué es «hoy» y a qué hora local vencen las tareas. Por defecto Europe/Madrid.",
+        "type": "string",
+        "default": "Europe/Madrid",
+        "maxLength": 64
+      }
+    }
+  },
+  "entry": {"handler": "handler.py"}
+}
