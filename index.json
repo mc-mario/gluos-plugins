@@ -1,6 +1,6 @@
 {
   "schema": "gluos-plugins/index@1",
-  "generated_at": "2026-12-30T12:38:10Z",
+  "generated_at": "2026-12-30T15:15:59Z",
   "plugins": [
     {
       "id": "daily-game",
@@ -182,11 +182,69 @@
       ]
     },
     {
+      "id": "donetick",
+      "name": "Donetick",
+      "description": "Conecta Gluos con tu Donetick: enseña en Home las tareas de hoy y las vencidas, con un botón para marcarlas hechas, y deja al asistente listar, completar y crear tareas. Necesita la dirección de tu Donetick y un token de larga duración; cómo se consiguen está en el README.md del plugin.",
+      "category": "apps",
+      "icon": "check-circle",
+      "versions": [
+        {
+          "version": "0.1.0",
+          "published_at": "2026-12-30T15:15:25Z",
+          "sha256": "745afdfa7c6d6ee874b7466c6cda83305895bcc0018eb262046fd1902e934bb9",
+          "size": 10642,
+          "url": "https://github.com/mc-mario/gluos-plugins/releases/download/donetick-v0.1.0/donetick-0.1.0.tar.gz",
+          "api_url": "https://api.github.com/repos/mc-mario/gluos-plugins/releases/assets/972393019",
+          "requires": {
+            "gluos": ">=1.0.0 <2.0.0",
+            "python": []
+          },
+          "capabilities": [
+            "external:donetick_chore",
+            "records:read",
+            "records:write",
+            "surfaces:glance"
+          ],
+          "hosts": [],
+          "self_hosted": true,
+          "notes": []
+        }
+      ]
+    },
+    {
       "id": "feeds",
       "name": "Feeds",
       "description": "Shows news on Home in one card, with a tab for each source you add, up to 20: Hacker News, Lobsters, a subreddit, or any RSS or Atom address. Each source is read every 30 minutes, and when you refresh the card, and shows its newest 15 items. Keep on a row saves it in your Karakeep when that plugin is on, or makes a note with its link and source. Reddit needs an app you register once at reddit.com/prefs/apps (see Settings). A source that can't be read keeps its last items and says so on its tab. No assistant run.",
       "category": "home",
       "versions": [
+        {
+          "version": "0.2.3",
+          "published_at": "2026-12-30T15:15:30Z",
+          "sha256": "2a0f5159e5eb31f3c675cfda198bb37e95ee074afd584c0d0f98556d0b469ffc",
+          "size": 14228,
+          "url": "https://github.com/mc-mario/gluos-plugins/releases/download/feeds-v0.2.3/feeds-0.2.3.tar.gz",
+          "api_url": "https://api.github.com/repos/mc-mario/gluos-plugins/releases/assets/972393448",
+          "requires": {
+            "gluos": ">=1.0.0 <2.0.0",
+            "python": []
+          },
+          "capabilities": [
+            "objects:create",
+            "records:read",
+            "records:write",
+            "surfaces:glance",
+            "tools:karakeep.save_link"
+          ],
+          "hosts": [
+            "hn.algolia.com",
+            "lobste.rs",
+            "news.ycombinator.com",
+            "oauth.reddit.com",
+            "www.reddit.com"
+          ],
+          "self_hosted": false,
+          "notes": []
+        },
         {
           "version": "0.2.2",
           "published_at": "2026-12-29T20:43:40Z",
@@ -600,6 +658,30 @@
       "description": "Lets the assistant keep a link in your Karakeep, with your note and tags, find bookmarks there, list the latest ones and read the text Karakeep stored of one. Every Sunday morning, and when you ask, it suggests three to five unread bookmarks that fit what you have been writing about, each with a line on why.",
       "category": "apps",
       "versions": [
+        {
+          "version": "0.5.2",
+          "published_at": "2026-12-30T15:15:35Z",
+          "sha256": "4abc5e6894f42be864d13b3e4b26026d3811162e4c0f3b1e096804e2847fc4f5",
+          "size": 13077,
+          "url": "https://github.com/mc-mario/gluos-plugins/releases/download/karakeep-v0.5.2/karakeep-0.5.2.tar.gz",
+          "api_url": "https://api.github.com/repos/mc-mario/gluos-plugins/releases/assets/972393877",
+          "requires": {
+            "gluos": ">=1.0.0 <2.0.0",
+            "python": []
+          },
+          "capabilities": [
+            "external:karakeep_write",
+            "objects:read",
+            "objects:create",
+            "records:read",
+            "records:write",
+            "surfaces:glance",
+            "surfaces:object.head"
+          ],
+          "hosts": [],
+          "self_hosted": true,
+          "notes": []
+        },
         {
           "version": "0.4.2",
           "published_at": "2026-12-30T12:37:54Z",
