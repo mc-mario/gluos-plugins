@@ -26,9 +26,15 @@ Engines (``engine`` in the config):
 A missing engine, a service that fails or an answer that cannot be read raises
 :class:`TranscribeError` in plain words (``for_owner``), so the runtime records it in
 ``source_health`` and the plugin's page in Settings shows it. The words
-never quote the key or the service's address. Nothing is retried: the next capture is the retry.
+never quote the key or the service's address.
+
+Each recording is said to be ``pending`` (``ctx.set_transcription``, plugin API 1.3.0) before the
+engine starts, so its note shows *Transcribing…*, and ``failed`` before the error is raised, so it
+shows *Couldn't transcribe this recording.* with Try again, which runs ``on_ingest`` again with
+that recording alone. ``write_transcript`` drops the state. Nothing is retried by itself.
 """
 
+import contextlib
 import io
 import json
 import mimetypes
@@ -68,17 +74,25 @@ def handle(ctx, trigger, payload):
     audio = [a for a in payload.get("attachments", []) if a.get("kind") == "audio"]
     if not audio:
         return {"transcribed": 0}
-    words, corrections = vocabulary(ctx)
-    engine = pick_engine(ctx.config, words)  # before reading any bytes: a missing engine says so
-    fix = corrector(corrections)
-    done = 0
     for attachment in audio:
-        data, mime = ctx.read_attachment(attachment["id"])
-        text, segments = engine(data, mime or "audio/webm")
-        if segments:
-            segments = [{**s, "text": fix(s["text"])} for s in segments]
-        ctx.write_transcript(attachment["id"], fix(text), segments=segments)
-        done += 1
+        ctx.set_transcription(attachment["id"], "pending")
+    done = 0
+    try:
+        words, corrections = vocabulary(ctx)
+        engine = pick_engine(ctx.config, words)  # before any bytes: a missing engine says so
+        fix = corrector(corrections)
+        for attachment in audio:
+            data, mime = ctx.read_attachment(attachment["id"])
+            text, segments = engine(data, mime or "audio/webm")
+            if segments:
+                segments = [{**s, "text": fix(s["text"])} for s in segments]
+            ctx.write_transcript(attachment["id"], fix(text), segments=segments)
+            done += 1
+    except Exception:
+        for attachment in audio[done:]:
+            with contextlib.suppress(LookupError):  # removed meanwhile: nothing to show it on
+                ctx.set_transcription(attachment["id"], "failed")
+        raise
     return {"transcribed": done}
 
 
