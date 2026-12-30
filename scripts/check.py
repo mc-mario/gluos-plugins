@@ -3,8 +3,8 @@
 # dependencies = ["jsonschema>=4.18"]
 # ///
 """Check every plugin: its manifest against the core's schema at core.lock, its folder named by its
-id, no handler importing the core, the security checks of security.py on its Python files, and,
-against --base, a changed plugin raising its version.
+id, no handler importing the core, the security checks of security.py on its Python files and its
+own mark, and, against --base, a changed plugin raising its version.
 
     uv run scripts/check.py [--core <core checkout>] [--base origin/main]
 
