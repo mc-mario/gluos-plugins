@@ -3,7 +3,8 @@
 # dependencies = ["jsonschema>=4.18"]
 # ///
 """Check every plugin: its manifest against the core's schema at core.lock, its folder named by its
-id, no handler importing the core, and, against --base, a changed plugin raising its version.
+id, no handler importing the core, the security checks of security.py on its Python files, and,
+against --base, a changed plugin raising its version.
 
     uv run scripts/check.py [--core <core checkout>] [--base origin/main]
 
@@ -20,6 +21,27 @@ from typing import Any
 from jsonschema import Draft202012Validator
 
 from plugin_repo import ROOT, core_checkout, core_file, git, manifest, plugin_folders, semver
+from security import check_plugin
+
+# What a shipped plugin may do that a security check finds, each with its reason. The manifest
+# schema (the core's schemas/plugin-manifest.json) has no field for a plugin to declare it, so the
+# exceptions live here, where a change to them is a reviewed change to this repo.
+ALLOWED: dict[str, dict[str, str]] = {
+    "obsidian": {
+        "environ": "PATH to find Obsidian, the GLUEOS_OBSIDIAN_* / GLUEOS_VAULT_DIR / GLUEOS_DB"
+        " fallbacks of an install that set them before the vault_dir setting, and /proc/<pid> to"
+        " stop only the Obsidian it started",
+        "process": "it is a front end of Obsidian's own command line: it starts, signals and"
+        " stops its own headless Obsidian (subprocess, os.kill)",
+    },
+}
+# A host a plugin calls that its manifest does not name (a manifest names one in its oauth
+# addresses or a setting's default), with the reason.
+ALLOWED_HOSTS: dict[str, dict[str, str]] = {
+    "gemini-live": {"generativelanguage.googleapis.com": "the Gemini Live API it talks through"},
+    "trakt": {"api.trakt.tv": "Trakt's API, the service the plugin is for"},
+    "weather-daily": {"api.open-meteo.com": "Open-Meteo, where the forecast comes from"},
+}
 
 
 def imports(source: str) -> set[str]:
@@ -54,6 +76,36 @@ def check_folders(root: Path, schema: dict[str, Any]) -> list[str]:
         for handler in sorted(folder.rglob("*.py")):
             if "glueos" in imports(handler.read_text(encoding="utf-8")):
                 problems.append(f"{handler.relative_to(root)}: imports glueos (use ctx)")
+    return problems
+
+
+def check_security(
+    root: Path,
+    allowed: dict[str, dict[str, str]] = ALLOWED,
+    allowed_hosts: dict[str, dict[str, str]] = ALLOWED_HOSTS,
+) -> list[str]:
+    """Each finding of security.py no exception above covers, and each exception nothing needs."""
+    problems: list[str] = []
+    for folder in plugin_folders(root):
+        plugin_id = folder.name
+        rules, hosts = allowed.get(plugin_id, {}), allowed_hosts.get(plugin_id, {})
+        try:
+            findings = check_plugin(folder, plugin_id, (folder / "plugin.json").read_text("utf-8"))
+        except SyntaxError as error:
+            where = Path(error.filename or folder).relative_to(root)
+            problems.append(f"{where}: not Python ({error.msg})")
+            continue
+        used: set[str] = set()
+        for finding in findings:
+            key = finding.detail if finding.rule == "network" else finding.rule
+            if key in (hosts if finding.rule == "network" else rules):
+                used.add(key)
+            else:
+                problems.append(finding.text(root))
+        where = folder.relative_to(root)
+        for key in sorted((set(rules) | set(hosts)) - used):
+            what = "the host" if key in hosts else "the rule"
+            problems.append(f"{where}: check.py allows {what} {key} but nothing needs it: drop it")
     return problems
 
 
@@ -92,7 +144,7 @@ def main() -> int:
     parser.add_argument("--base", help="fail a plugin changed since this ref without a new version")
     args = parser.parse_args()
     schema = json.loads(core_file(core_checkout(args.core), "schemas/plugin-manifest.json"))
-    problems = check_folders(ROOT, schema)
+    problems = check_folders(ROOT, schema) + check_security(ROOT)
     if args.base:
         problems += check_versions(ROOT, args.base)
     for problem in problems:
