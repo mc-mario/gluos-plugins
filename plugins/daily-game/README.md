@@ -1,6 +1,6 @@
 # Daily game
 
-One game a day on Home: a nonogram that turns out to be a small drawing, or a sudoku. Solving it shows
+A game on Home: a nonogram that turns out to be a small drawing, or a sudoku. Solving it shows
 the drawing and its name, and nothing else: no streak, no count, no time. It calls no service and no
 model, and needs no setup.
 
@@ -9,23 +9,26 @@ model, and needs no setup.
 - **Game**: *nonogram* (as it comes) or *sudoku*.
 - **Level**: *easy* (as it comes), *medium* or *hard*.
 
-A setting changed shows within five minutes, or at once with *Run now* on the plugin's page. Each day keeps
-each game and level apart, so changing back the same day finds what you had done.
+A setting changed shows within five minutes, or at once with *Run now* on the plugin's page: it starts the
+game of that choice for today. Each game and level keeps its own board apart, so changing back the same day
+finds what you had done.
 
-## The day
+## The game
 
-The game changes at midnight where you are (the time zone Gluos has for you). If the server was off then, it
-changes within five minutes of being back. The game of a day comes from its date and the settings alone, so it
-is the same on every device.
+The game you are playing stays on Home, also when the day turns, until you solve it or start another. **Start
+another**, under the board, asks once and then replaces the game with another of the same game and level; the
+saved board of the game it replaces is deleted.
 
-**A solved game leaves Home 15 minutes after you solve it**, and the next day's game comes at midnight as
-usual.
+**A solved game leaves Home 15 minutes after you solve it.** The next one comes at midnight where you are (the
+time zone Gluos has for you), or before that if you press *Start another*. If the server was off then, it comes
+within five minutes of being back.
 
-**What you played is deleted when the day turns.** Only today's games are kept, so an unfinished one does not
-wait for you, and nothing piles up.
+A game's puzzle comes from its day, its level and how many times you have pressed *Start another*, so it is the
+same on every device. A level's drawings go round in one order: none comes back before you have seen the others
+(68 easy, 80 medium and 44 hard). An update that changes the set changes the order too, and one can come back
+sooner then.
 
-A level's drawings go round in one order: none comes back before you have seen the others (68 easy, 80 medium
-and 44 hard). An update that changes the set changes the order too, and one can come back sooner then.
+**What you played is deleted when a new game starts.** Only the boards of its day are kept, so nothing piles up.
 
 ## How to play
 
@@ -34,8 +37,9 @@ along a row or a column to fill; *Mark empty*, or the other mouse button, puts a
 line's numbers dim once they are right. With the keyboard: the arrows, *Home* and *End* move, *Space* does what
 the chosen tool does and *x* marks empty.
 
-In a sudoku, press a square and then a digit, or type it; *Backspace* clears it. A digit that is twice in its
-row, column or box shows in red.
+In a sudoku, press a square and then a digit, or type it; *Backspace* clears it. *Annotate* (or *a*) switches the
+keys to pencil marks: a digit pressed is added to the square as a small note, or taken away, and *Clear* empties
+the square. A digit that is twice in its row, column or box shows in red.
 
 On a phone the card is a still picture: press it and the game opens large in a sheet.
 
