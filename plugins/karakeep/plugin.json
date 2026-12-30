@@ -1,10 +1,12 @@
 {
   "id": "karakeep",
   "name": "Karakeep",
-  "version": "0.4.2",
-  "mark": "selfhst:karakeep",
-  "requires": {"gluos": ">=1.0.0 <2.0.0"},
+  "version": "0.5.2",
+  "requires": {
+    "gluos": ">=1.0.0 <2.0.0"
+  },
   "description": "Lets the assistant keep a link in your Karakeep, with your note and tags, find bookmarks there, list the latest ones and read the text Karakeep stored of one. Every Sunday morning, and when you ask, it suggests three to five unread bookmarks that fit what you have been writing about, each with a line on why.",
+  "mark": "selfhst:karakeep",
   "category": "apps",
   "mode": "hybrid",
   "triggers": [
@@ -16,16 +18,32 @@
       "did": "Saved the link in Karakeep",
       "input_schema": {
         "type": "object",
-        "required": ["url"],
+        "required": [
+          "url"
+        ],
         "additionalProperties": false,
         "properties": {
-          "url": { "type": "string", "pattern": "^https?://\\S+$", "maxLength": 2000, "description": "The link, as the owner wrote it" },
-          "note": { "type": "string", "minLength": 1, "maxLength": 5000, "description": "What the owner wrote about the link, when they wrote something" },
+          "url": {
+            "type": "string",
+            "pattern": "^https?://\\S+$",
+            "maxLength": 2000,
+            "description": "The link, as the owner wrote it"
+          },
+          "note": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 5000,
+            "description": "What the owner wrote about the link, when they wrote something"
+          },
           "tags": {
             "type": "array",
             "maxItems": 10,
             "uniqueItems": true,
-            "items": { "type": "string", "minLength": 1, "maxLength": 100 },
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 100
+            },
             "description": "Tags the owner named, such as recipes"
           }
         }
@@ -40,11 +58,24 @@
       "did": "Searched your Karakeep bookmarks",
       "input_schema": {
         "type": "object",
-        "required": ["query"],
+        "required": [
+          "query"
+        ],
         "additionalProperties": false,
         "properties": {
-          "query": { "type": "string", "minLength": 1, "maxLength": 200, "description": "The words to look for" },
-          "limit": { "type": "integer", "minimum": 1, "maximum": 20, "default": 10, "description": "How many bookmarks at most" }
+          "query": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200,
+            "description": "The words to look for"
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 20,
+            "default": 10,
+            "description": "How many bookmarks at most"
+          }
         }
       }
     },
@@ -59,8 +90,17 @@
         "type": "object",
         "additionalProperties": false,
         "properties": {
-          "limit": { "type": "integer", "minimum": 1, "maximum": 30, "default": 10, "description": "How many bookmarks at most" },
-          "archived": { "type": "boolean", "description": "Only archived (true) or only not archived (false) bookmarks; both when left out" }
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 30,
+            "default": 10,
+            "description": "How many bookmarks at most"
+          },
+          "archived": {
+            "type": "boolean",
+            "description": "Only archived (true) or only not archived (false) bookmarks; both when left out"
+          }
         }
       }
     },
@@ -73,56 +113,180 @@
       "did": "Read a bookmark from Karakeep",
       "input_schema": {
         "type": "object",
-        "required": ["id"],
+        "required": [
+          "id"
+        ],
         "additionalProperties": false,
         "properties": {
-          "id": { "type": "string", "minLength": 1, "maxLength": 100, "description": "The bookmark's id, as search or recent give it" }
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100,
+            "description": "The bookmark's id, as search or recent give it"
+          }
         }
       }
     },
-    { "type": "cron", "expr": "0 9 * * 0" },
-    { "type": "cron", "expr": "*/30 * * * *" },
-    { "type": "later", "handler_only": true },
-    { "type": "action", "id": "suggest-something-to-read" },
-    { "type": "action", "id": "open", "command": false, "handler_only": true },
-    { "type": "action", "id": "mark-read", "command": false, "handler_only": true },
-    { "type": "action", "id": "not-interested", "command": false, "handler_only": true }
+    {
+      "type": "cron",
+      "expr": "0 9 * * 0"
+    },
+    {
+      "type": "cron",
+      "expr": "*/30 * * * *"
+    },
+    {
+      "type": "later",
+      "handler_only": true
+    },
+    {
+      "type": "action",
+      "id": "suggest-something-to-read"
+    },
+    {
+      "type": "action",
+      "id": "open",
+      "command": false,
+      "handler_only": true
+    },
+    {
+      "type": "action",
+      "id": "mark-read",
+      "command": false,
+      "handler_only": true
+    },
+    {
+      "type": "action",
+      "id": "not-interested",
+      "command": false,
+      "handler_only": true
+    }
   ],
   "capabilities": [
-    "external:karakeep_write", "objects:read", "objects:create", "records:read", "records:write",
-    "surfaces:glance", "surfaces:object.head"
+    "external:karakeep_write",
+    "objects:read",
+    "objects:create",
+    "records:read",
+    "records:write",
+    "surfaces:glance",
+    "surfaces:object.head"
   ],
   "collections": {
     "suggested": {
       "type": "object",
-      "required": ["bookmark_id", "title", "why"],
+      "required": [
+        "bookmark_id",
+        "title",
+        "why"
+      ],
       "additionalProperties": false,
       "properties": {
-        "bookmark_id": { "type": "string", "minLength": 1, "maxLength": 100 },
-        "title": { "type": "string", "minLength": 1, "maxLength": 300 },
-        "why": { "type": "string", "minLength": 1, "maxLength": 200 },
-        "context": { "type": "string", "maxLength": 120 },
-        "url": { "type": "string", "maxLength": 2048, "pattern": "^https?://" }
+        "bookmark_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 300
+        },
+        "why": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "context": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "url": {
+          "type": "string",
+          "maxLength": 2048,
+          "pattern": "^https?://"
+        }
       }
     },
     "acted": {
       "writer": "handler",
       "type": "object",
-      "required": ["bookmark_id", "choice"],
+      "required": [
+        "bookmark_id",
+        "choice"
+      ],
       "additionalProperties": false,
       "properties": {
-        "bookmark_id": { "type": "string", "minLength": 1, "maxLength": 100 },
-        "choice": { "enum": ["read", "not_interested"] }
+        "bookmark_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "choice": {
+          "enum": [
+            "read",
+            "not_interested"
+          ]
+        }
+      }
+    },
+    "not_interested": {
+      "writer": "handler",
+      "type": "object",
+      "required": [
+        "bookmark_id",
+        "strikes"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "bookmark_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "strikes": {
+          "type": "integer",
+          "minimum": 1
+        }
+      }
+    },
+    "pending": {
+      "writer": "handler",
+      "type": "object",
+      "required": [
+        "bookmark_ids"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "bookmark_ids": {
+          "type": "array",
+          "maxItems": 30,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          }
+        }
       }
     },
     "opened": {
       "writer": "handler",
       "type": "object",
-      "required": ["bookmark_id", "object_id"],
+      "required": [
+        "bookmark_id",
+        "object_id"
+      ],
       "additionalProperties": false,
       "properties": {
-        "bookmark_id": { "type": "string", "minLength": 1, "maxLength": 100 },
-        "object_id": { "type": "string", "minLength": 1, "maxLength": 64 }
+        "bookmark_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "object_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        }
       }
     }
   },
@@ -131,19 +295,34 @@
     {
       "surface_id": "plugin:karakeep:glance",
       "title": "Something to read",
-      "sizes": ["medium", "large", "wide"],
+      "sizes": [
+        "medium",
+        "large",
+        "wide"
+      ],
       "default_size": "wide",
       "show": "relevant"
     }
   ],
   "output_schema": {
     "type": "object",
-    "required": ["suggested"],
-    "properties": { "suggested": { "type": "integer", "minimum": 0, "maximum": 5 } }
+    "required": [
+      "suggested"
+    ],
+    "properties": {
+      "suggested": {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 5
+      }
+    }
   },
   "config_schema": {
     "type": "object",
-    "required": ["base_url", "api_key"],
+    "required": [
+      "base_url",
+      "api_key"
+    ],
     "additionalProperties": false,
     "properties": {
       "base_url": {
@@ -161,5 +340,8 @@
       }
     }
   },
-  "entry": { "handler": "handler.py", "prompt": "prompt.md" }
+  "entry": {
+    "handler": "handler.py",
+    "prompt": "prompt.md"
+  }
 }
