@@ -1,5 +1,6 @@
-<!-- The look is the core's docs/mockups/html-widget.html. Its data is {given}, its state {digits}:
-     81 digits by rows, 0 where it is blank, the given ones among those kept. -->
+<!-- The look is the core's docs/mockups/html-widget.html. Its data is {given}, its state {digits, notes}:
+     81 digits by rows, 0 where it is blank, the given ones among those kept; and 81 strings of
+     candidate digits, one per square. -->
 <title>Sudoku</title>
 <style>
   /* The lines of a board carry more than a list's rule, which dark all but hides. */
@@ -10,7 +11,7 @@
   #board, #keys { max-width: 400px; margin: 0 auto; }
   #board { display: grid; grid-template: repeat(9, 1fr) / repeat(9, 1fr); aspect-ratio: 1; border: 1.5px solid var(--mu-text-secondary); }
   .row { display: contents; }
-  .square { min-width: 0; min-height: 0; margin: 0; padding: 0; border: solid var(--line); border-width: 0 1px 1px 0; border-radius: 0; background: var(--mu-surface); color: var(--mu-accent); font: inherit; font-size: clamp(14px, 5vw, 21px); font-variant-numeric: tabular-nums; }
+  .square { display: flex; align-items: center; justify-content: center; min-width: 0; min-height: 0; margin: 0; padding: 0; border: solid var(--line); border-width: 0 1px 1px 0; border-radius: 0; background: var(--mu-surface); color: var(--mu-accent); font: inherit; font-size: clamp(14px, 5vw, 21px); font-variant-numeric: tabular-nums; }
   .square.given { color: var(--mu-text); font-weight: 600; }
   .square.third { border-right: 1.5px solid var(--mu-text-secondary); }
   .square.third-row { border-bottom: 1.5px solid var(--mu-text-secondary); }
@@ -20,7 +21,26 @@
   .square.clash { color: var(--role-failed); text-decoration: underline; }
   .square.here { box-shadow: inset 0 0 0 2px var(--mu-accent); }
   .square:focus-visible { outline: 2px solid var(--mu-accent); outline-offset: -2px; }
-  #keys { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; margin-top: 12px; }
+  .notes { display: grid; grid-template: repeat(3, 1fr) / repeat(3, 1fr); width: 100%; height: 100%; padding: 1px; }
+  .notes span { display: flex; align-items: center; justify-content: center; font-size: clamp(7px, 2.4vw, 11px); line-height: 1; color: var(--mu-text-secondary); font-variant-numeric: tabular-nums; }
+  .large .notes span { font-size: clamp(10px, 2.5vw, 14px); }
+  #annotate { display: block; width: 100%; max-width: 400px; min-height: 36px; margin: 12px auto 0; padding: 0; border: 0; border-radius: 8px; background: var(--mu-well); color: inherit; font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; }
+  #annotate[aria-pressed="true"] { box-shadow: inset 0 0 0 2px var(--mu-accent); color: var(--mu-accent); }
+  #annotate:focus-visible { outline: 2px solid var(--mu-accent); outline-offset: 1px; }
+  .large #annotate { min-height: 44px; font-size: 18px; }
+  @media (pointer: coarse) { #annotate { min-height: 44px; } }
+  #another { display: block; width: 100%; max-width: 400px; min-height: 36px; margin: 8px auto 0; padding: 0; border: 0; border-radius: 8px; background: transparent; color: var(--mu-text-secondary); font: inherit; font-size: 14px; cursor: pointer; }
+  #another:focus-visible { outline: 2px solid var(--mu-accent); outline-offset: 1px; }
+  .large #another { min-height: 44px; font-size: 16px; }
+  @media (pointer: coarse) { #another { min-height: 44px; } }
+  #confirm { max-width: 400px; margin: 8px auto 0; text-align: center; font-size: calc(14px * var(--type-scale, 1)); }
+  #confirm p { margin: 0 0 8px; }
+  #confirm button { min-height: 36px; margin: 0 4px; padding: 0 14px; border: 1px solid var(--line); border-radius: 8px; background: transparent; color: inherit; font: inherit; cursor: pointer; }
+  #confirm button:first-of-type { background: var(--mu-well); font-weight: 600; }
+  #confirm button:focus-visible { outline: 2px solid var(--mu-accent); outline-offset: 1px; }
+  .large #confirm button { min-height: 44px; }
+  @media (pointer: coarse) { #confirm button { min-height: 44px; } }
+  #keys { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; margin-top: 6px; }
   #keys button { min-height: 36px; padding: 0; border: 0; border-radius: 8px; background: var(--mu-well); color: inherit; font: inherit; font-size: 16px; font-variant-numeric: tabular-nums; cursor: pointer; }
   #keys button:disabled { color: var(--mu-text-secondary); cursor: default; }
   #keys button:focus-visible { outline: 2px solid var(--mu-accent); outline-offset: 1px; }
@@ -32,18 +52,30 @@
   .large #solved { font-size: calc(20px * var(--type-scale, 1)); }
 </style>
 <div id="board" role="grid" aria-label="Sudoku"></div>
+<button id="annotate" type="button" aria-pressed="false">Annotate</button>
 <div id="keys" role="group" aria-label="Digits"></div>
 <p id="solved" role="status" tabindex="-1"></p>
+<button id="another" type="button">Start another</button>
+<div id="confirm" role="group" aria-label="Start another sudoku" hidden>
+  <p id="confirmText">Start a new sudoku? Your current board will be cleared.</p>
+  <button id="yes" type="button">Start new</button>
+  <button id="no" type="button">Keep this one</button>
+</div>
 <script>
   const $ = (id) => document.getElementById(id);
-  const board = $("board"), keys = $("keys"), solved = $("solved");
-  let given = "", digits = "", here = -1, view = {}, won = false;
+  const board = $("board"), keys = $("keys"), solved = $("solved"), annotateButton = $("annotate");
+  const anotherButton = $("another"), confirmBox = $("confirm"), confirmText = $("confirmText");
+  const yesButton = $("yes"), noButton = $("no");
+  const QUESTION = "Start a new sudoku? Your current board will be cleared.";
+  let given = "", digits = "", notes = Array(81).fill(""), here = -1, view = {}, won = false, annotate = false;
+  let asking = false, starting = false;
   const row = (i) => Math.floor(i / 9), column = (i) => i % 9;
   const box = (i) => Math.floor(i / 27) * 3 + Math.floor(column(i) / 3);
   const all = [...Array(81).keys()];
   const PEERS = all.map((i) => all.filter((j) => j !== i && (row(j) === row(i) || column(j) === column(i) || box(j) === box(i))));
 
   let line;
+  const values = [], noteGrids = [];
   const squares = all.map((i) => {
     if (!column(i)) {
       line = board.appendChild(document.createElement("div"));
@@ -60,6 +92,16 @@
     square.classList.toggle("last-row", row(i) === 8);
     square.tabIndex = i ? -1 : 0;
     square.onclick = () => goTo(i);
+    const value = square.appendChild(document.createElement("span"));
+    value.className = "value";
+    value.setAttribute("aria-hidden", "true");
+    const grid = square.appendChild(document.createElement("span"));
+    grid.className = "notes";
+    grid.setAttribute("aria-hidden", "true");
+    grid.hidden = true;
+    for (let d = 1; d <= 9; d++) grid.appendChild(document.createElement("span"));
+    values.push(value);
+    noteGrids.push(grid);
     return square;
   });
   for (const digit of "1234567890") {
@@ -69,6 +111,35 @@
     key.classList.toggle("clear", digit === "0");
     key.onclick = () => put(digit);
   }
+  annotateButton.onclick = () => { annotate = !annotate; draw(); };
+  anotherButton.onclick = () => {
+    asking = true;
+    confirmText.textContent = QUESTION;
+    draw();
+    yesButton.focus({ preventScroll: true });
+  };
+  noButton.onclick = () => {
+    asking = false;
+    draw();
+    anotherButton.focus({ preventScroll: true });
+  };
+  yesButton.onclick = async () => {
+    if (starting) return;
+    starting = true;
+    yesButton.disabled = true;
+    noButton.disabled = true;
+    try {
+      await glu.act("next", {});
+      asking = false;
+    } catch (failed) {
+      confirmText.textContent = failed.message;
+    } finally {
+      starting = false;
+      yesButton.disabled = false;
+      noButton.disabled = false;
+      draw();
+    }
+  };
 
   function draw() {
     const clash = (i) => digits[i] !== "0" && PEERS[i].some((j) => digits[j] === digits[i]);
@@ -76,18 +147,29 @@
     squares.forEach((square, i) => {
       const digit = digits[i], own = given[i] === "0", wrong = clash(i);
       clashes ||= wrong;
-      square.textContent = digit === "0" ? "" : digit;
+      const cellNotes = digit === "0" && own ? notes[i] : "";
+      values[i].textContent = digit === "0" ? "" : digit;
+      const grid = noteGrids[i];
+      grid.hidden = !cellNotes;
+      if (cellNotes) {
+        for (let d = 1; d <= 9; d++) grid.children[d - 1].textContent = cellNotes.includes(String(d)) ? String(d) : "";
+      }
       square.classList.toggle("given", !own);
       square.classList.toggle("clash", wrong && own);
       square.classList.toggle("here", i === here && !won);
       square.classList.toggle("same", here >= 0 && i !== here && digits[here] !== "0" && digit === digits[here]);
       const says = digit === "0" ? "blank" : own ? digit : `${digit}, given`;
-      square.setAttribute("aria-label", `Row ${row(i) + 1}, column ${column(i) + 1}, ${says}${wrong && own ? ", there twice" : ""}`);
+      const noted = cellNotes ? `, notes ${[...cellNotes].join(" ")}` : "";
+      square.setAttribute("aria-label", `Row ${row(i) + 1}, column ${column(i) + 1}, ${says}${noted}${wrong && own ? ", there twice" : ""}`);
     });
     won = !digits.includes("0") && !clashes;
     if (won) for (const square of squares) square.classList.remove("here", "same");
-    board.inert = !view.play || won;
-    keys.hidden = !view.play || won;
+    board.inert = !view.play || won || asking;
+    keys.hidden = !view.play || won || asking;
+    annotateButton.hidden = !view.play || won || asking;
+    annotateButton.setAttribute("aria-pressed", String(annotate));
+    anotherButton.hidden = !view.play || asking;
+    confirmBox.hidden = !view.play || !asking;
     for (const key of keys.children) key.disabled = here < 0 || given[here] !== "0";
     const said = won ? "Solved" : "";
     if (solved.textContent !== said) solved.textContent = said;
@@ -107,16 +189,30 @@
   });
 
   function put(digit) {
-    if (here < 0 || given[here] !== "0" || won || !view.play || digits[here] === digit) return;
-    digits = digits.slice(0, here) + digit + digits.slice(here + 1);
+    if (here < 0 || given[here] !== "0" || won || !view.play) return;
+    const before = digits[here] + "|" + notes[here];
+    if (annotate && digit !== "0") {
+      digits = digits.slice(0, here) + "0" + digits.slice(here + 1);
+      const marks = new Set(notes[here]);
+      if (marks.has(digit)) marks.delete(digit); else marks.add(digit);
+      notes[here] = [...marks].sort().join("");
+    } else if (digit === "0") {
+      digits = digits.slice(0, here) + "0" + digits.slice(here + 1);
+      notes[here] = "";
+    } else {
+      if (digits[here] === digit) return;
+      digits = digits.slice(0, here) + digit + digits.slice(here + 1);
+      notes[here] = "";
+    }
+    if (before === digits[here] + "|" + notes[here]) return;
     const held = document.activeElement !== document.body;
     draw();
-    glu.save({ digits });
+    glu.save({ digits, notes });
     if (won && held) solved.focus();
   }
 
   addEventListener("keydown", (event) => {
-    if (!view.play || won || event.ctrlKey || event.metaKey || event.altKey) return;
+    if (!view.play || won || asking || event.ctrlKey || event.metaKey || event.altKey) return;
     const i = squares.indexOf(document.activeElement);
     const to = i < 0 ? undefined : {
       ArrowLeft: column(i) ? i - 1 : i, ArrowRight: column(i) < 8 ? i + 1 : i,
@@ -125,6 +221,7 @@
     if (to !== undefined) goTo(to);
     else if (/^[0-9]$/.test(event.key)) put(event.key);
     else if (event.key === "Backspace" || event.key === "Delete") put("0");
+    else if (event.key === "a" || event.key === "A") { annotate = !annotate; draw(); }
     else return;
     event.preventDefault();
   });
@@ -132,15 +229,25 @@
   glu.on("context", (context) => {
     view = context;
     document.body.classList.toggle("large", view.displayMode === "fullscreen");
-    if (!view.play) here = -1;
+    if (!view.play) { here = -1; asking = false; }
     if (given) draw();
   });
   glu.on("state", ({ data, state }) => {
-    if (data.given !== given) here = -1;
+    if (data.given !== given) {
+      here = -1;
+      annotate = false;
+      asking = false;
+      confirmText.textContent = QUESTION;
+    }
     given = data.given;
     const kept = state?.digits ?? given;
     // The given ones stand whatever was kept.
-    digits = [...given].map((digit, i) => (digit === "0" ? kept[i] : digit)).join("");
+    digits = [...given].map((digit, i) => (digit === "0" ? kept[i] ?? "0" : digit)).join("");
+    const keptNotes = Array.isArray(state?.notes) && state.notes.length === 81 ? state.notes : [];
+    notes = all.map((i) => {
+      const raw = given[i] === "0" && digits[i] === "0" && typeof keptNotes[i] === "string" ? keptNotes[i] : "";
+      return [...new Set(raw.replace(/[^1-9]/g, ""))].sort().join("");
+    });
     draw();
   });
   glu.ready();

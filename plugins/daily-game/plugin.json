@@ -1,15 +1,16 @@
 {
   "id": "daily-game",
   "name": "Daily game",
-  "version": "0.2.0",
+  "version": "0.5.0",
   "requires": { "gluos": ">=1.2.0 <2.0.0" },
-  "description": "One game a day on Home: a nonogram that turns out to be a small drawing, or a sudoku, at the level you choose. Nothing is counted or timed, and it calls no service.",
+  "description": "A game on Home: a nonogram that turns out to be a small drawing, or a sudoku, at the level you choose. It stays until you solve it or start another. Nothing is counted or timed, and it calls no service.",
   "icon": "dice",
   "category": "home",
   "mode": "deterministic",
   "triggers": [
     { "type": "cron", "expr": "*/5 * * * *" },
-    { "type": "on_enabled" }
+    { "type": "on_enabled" },
+    { "type": "action", "id": "next", "command": false }
   ],
   "capabilities": ["surfaces:glance", "records:read", "records:write"],
   "collections": {
@@ -23,7 +24,15 @@
       "type": "object",
       "required": ["digits"],
       "additionalProperties": false,
-      "properties": { "digits": { "type": "string", "pattern": "^[0-9]{81}$" } }
+      "properties": {
+        "digits": { "type": "string", "pattern": "^[0-9]{81}$" },
+        "notes": {
+          "type": "array",
+          "minItems": 81,
+          "maxItems": 81,
+          "items": { "type": "string", "pattern": "^[1-9]{0,9}$" }
+        }
+      }
     },
     "shown": {
       "type": "object",
@@ -33,6 +42,8 @@
         "day": { "type": "string", "format": "date" },
         "game": { "enum": ["nonogram", "sudoku"] },
         "level": { "enum": ["easy", "medium", "hard"] },
+        "round": { "type": "integer", "minimum": 0 },
+        "skipped": { "type": "integer", "minimum": 0 },
         "ends": { "type": "string", "format": "date-time" }
       }
     }
