@@ -1,6 +1,6 @@
 {
   "schema": "gluos-plugins/index@1",
-  "generated_at": "2026-12-30T15:15:59Z",
+  "generated_at": "2026-12-30T19:42:24Z",
   "plugins": [
     {
       "id": "daily-game",
@@ -1133,6 +1133,27 @@
       "description": "Writes down what you said in each voice capture, phrase by phrase with its times, so search finds it by its words and a press on a phrase plays from there. Learns the words you correct. Runs on this server with faster-whisper (installed separately), or sends the audio to a speech-to-text service you choose.",
       "category": "notes",
       "versions": [
+        {
+          "version": "0.3.0",
+          "published_at": "2026-12-30T19:42:24Z",
+          "sha256": "efb4acc6f0c5f415cc93201b5bdca44a87f596ca1ed9d4f5a43586390ccf188d",
+          "size": 6481,
+          "url": "https://github.com/mc-mario/gluos-plugins/releases/download/transcribe-v0.3.0/transcribe-0.3.0.tar.gz",
+          "api_url": "https://api.github.com/repos/mc-mario/gluos-plugins/releases/assets/973699002",
+          "requires": {
+            "gluos": ">=1.3.0 <2.0.0",
+            "python": []
+          },
+          "capabilities": [
+            "objects:read",
+            "attachments:write_transcript"
+          ],
+          "hosts": [
+            "api.openai.com"
+          ],
+          "self_hosted": true,
+          "notes": []
+        },
         {
           "version": "0.2.0",
           "published_at": "2026-12-29T18:10:11Z",
