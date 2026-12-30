@@ -1,6 +1,7 @@
 """The security checks of scripts/security.py, run by scripts/check.py: one fixture plugin per check
 that does what it looks for and one that comes close without doing it (tests/fixtures/security).
-A fixture's line ending in ``# finds: <rule>`` is a line the check must report, and the only one."""
+A fixture's line ending in ``# finds: <rule>`` (``<!-- finds: mark -->`` in a mark.svg) is a line
+the check must report, and the only one."""
 
 import re
 import shutil
@@ -13,7 +14,7 @@ import security
 from tests.conftest import ROOT
 
 FIXTURES = Path(__file__).parent / "fixtures" / "security"
-MARK = re.compile(r"# finds: ([\w-]+)$")
+MARK = re.compile(r"(?:# |<!-- )finds: ([\w-]+)(?: -->)?$")
 
 
 def marked(handler: Path) -> set[tuple[int, str]]:
@@ -26,13 +27,47 @@ def found(plugin: str) -> list[security.Finding]:
     return security.check_plugin(folder, plugin, (folder / "plugin.json").read_text())
 
 
-@pytest.mark.parametrize("rule", sorted(security.REASONS))
+@pytest.mark.parametrize("rule", sorted(set(security.REASONS) - {"mark"}))
 def test_each_check_finds_what_it_looks_for_and_nothing_close(rule: str) -> None:
     bad = found(f"{rule}-bad")
     expected = marked(FIXTURES / "plugins" / f"{rule}-bad" / "handler.py")
     assert expected and {r for _, r in expected} == {rule}
     assert {(f.line, f.rule) for f in bad} == expected
     assert found(f"{rule}-ok") == []
+
+
+def test_a_mark_svg_that_scripts_loads_or_links_is_refused_and_a_plain_one_is_not() -> None:
+    bad = found("mark-svg-bad")
+    expected = marked(FIXTURES / "plugins" / "mark-svg-bad" / "mark.svg")
+    assert len(expected) == 13
+    assert {(f.line, f.rule) for f in bad} == expected
+    assert [f.text(FIXTURES) for f in bad if f.line in (3, 7)] == [
+        "plugins/mark-svg-bad/mark.svg:3: mark: has a <SCRIPT>",
+        "plugins/mark-svg-bad/mark.svg:7: mark: links outside the document (href='other.svg#icon')",
+    ]
+    assert found("mark-svg-ok") == []
+
+
+def test_a_mark_png_must_be_a_png() -> None:
+    assert [f.text(FIXTURES) for f in found("mark-png-bad")] == [
+        "plugins/mark-png-bad/mark.png: mark: is not a PNG (no PNG signature)"
+    ]
+    assert found("mark-png-ok") == []
+
+
+def test_a_mark_over_64_kb_is_refused_and_one_that_is_not_xml_too(tmp_path: Path) -> None:
+    png = (FIXTURES / "plugins" / "mark-png-ok" / "mark.png").read_bytes()
+    (tmp_path / "mark.png").write_bytes(png + b"\0" * (64 * 1024 - len(png) + 1))
+    svg = (FIXTURES / "plugins" / "mark-svg-ok" / "mark.svg").read_text()
+    (tmp_path / "mark.svg").write_text(svg.replace("</svg>", "<g/>" * 16384 + "</svg>"))
+    assert [f.text(tmp_path) for f in security.check_mark(tmp_path)] == [
+        f"mark.svg: mark: is {len(svg) + 4 * 16384} bytes, over 64 KB",
+        "mark.png: mark: is 65537 bytes, over 64 KB",
+    ]
+    (tmp_path / "mark.svg").write_text("<svg><unclosed></svg>")
+    assert [f.text(tmp_path) for f in security.check_mark(tmp_path)][0] == (
+        "mark.svg:1: mark: is not well-formed XML (mismatched tag)"
+    )
 
 
 def test_a_finding_names_the_plugin_file_line_and_why() -> None:
