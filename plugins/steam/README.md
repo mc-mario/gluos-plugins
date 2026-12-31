@@ -1,6 +1,6 @@
 # Steam
 
-Three blocks for Home, added one by one: **Steam** (who you are, and what you are playing now or when you
+Three blocks for Home, added one by one, and a game's card for your notes: **Steam** (who you are, and what you are playing now or when you
 were last seen), **Recently played** (the last two weeks, a row per game with its hours and the day you last
 played it) and **Steam activity** (the achievements you unlocked, newest first, and friends playing now with
 the achievements they unlocked in games you both played lately).
@@ -8,6 +8,8 @@ the achievements they unlocked in games you both played lately).
 It reads only [Valve's official Steam Web API](https://steamcommunity.com/dev/webapi) with your own key. It
 reads no web page (no store page, no community page), so it has **no reviews and no screenshots**, and it
 makes no model call.
+
+A game's card goes in a note from the `@` menu or from the assistant (*A game's card in a note*, below).
 
 Gluos uses Steam but is not endorsed or certified by Valve. Steam is a trademark of Valve Corporation.
 
@@ -53,6 +55,29 @@ the profile, its game details or its friends list are not public, or Steam is no
 keeps what it last read and says how old it is). A key Steam refuses also marks the plugin as failing in
 Settings. Nothing in a message holds the key.
 
+## A game's card in a note
+
+Type `@` and the first letters of a game in a note: **Steam** offers your library, the game you played last first,
+each with its square icon, its hours and when you last played it. Pick one and its card goes into the note, under your
+words. The card has the game's header picture, **hours played · last played**, an **Achievements** meter (how many you
+unlocked of how many the game has), a row of **your rarest achievements** that scrolls sideways (icon, name and the
+share of all players who have it) and **Open on Steam**, a link to the game's store page. Your review is what you write
+in the note: Steam's API has no reviews and no screenshots, and nothing here reads a page.
+
+- **Games with no achievements** (a lot of them have none) show the card without the meter and the row, and say so.
+  A game that is not in your library says that, and your private game details say how to make them public.
+- **The assistant** can add the card by itself: when a capture says you finished or played a game ("finished Big Walk
+  with Ana"), it calls this plugin's `game_card` tool, which matches the title against your library, as it is or
+  without case, accents and punctuation. A title that is not exactly one game is **never guessed**: the card is not
+  added and the assistant is told the closest few. The card appears at the end of the note, and Undo takes it out.
+  Steam has no write API, so nothing is recorded in Steam or anywhere outside the note.
+- **Kept up to date**: a card is drawn when it is placed and again **every four hours** from what Steam says now
+  (more hours, a new achievement). Steam being slow or refusing keeps the drawing it has.
+- **Calls**: the `@` menu reads your library once and keeps it (6 hours, or 5 minutes when Steam showed it as private),
+  so typing asks Steam nothing in between. A card costs one `GetPlayerAchievements` call, plus one of each of
+  `GetSchemaForGame` and `GetGlobalAchievementPercentagesForApp` the first time and then once a day for that game. The
+  four-hour cron asks for the library once and for each game once, however many cards show it, at most 40 games a run.
+
 ## What it calls
 
 Only `https://api.steampowered.com`, only `GET`, with your key in the request (as Steam's API asks); its
@@ -64,19 +89,19 @@ browser or app, not by Gluos.
 | `ISteamUser/ResolveVanityURL/v1` | a custom profile name to a SteamID64 | once |
 | `ISteamUser/GetPlayerSummaries/v2` | your profile and what you play; your friends (up to 100 a call) | every 5 min; friends every 15 min |
 | `IPlayerService/GetRecentlyPlayedGames/v1` | the last two weeks: hours | every 30 min |
-| `IPlayerService/GetOwnedGames/v1` | the day you last played each game (`rtime_last_played`) | every 3 h |
-| `ISteamUserStats/GetPlayerAchievements/v1` | what is unlocked and when, to compare | the game on now every 10 min; each recent game every 2 h |
-| `ISteamUserStats/GetSchemaForGame/v2`, `.../GetGlobalAchievementPercentagesForApp/v2` | an unlock's icon, and the share of players who have it (needs no key) | only when a game brings an unlock |
+| `IPlayerService/GetOwnedGames/v1` | the day you last played each game (`rtime_last_played`), and your library for the `@` menu and the cards | every 3 h; the `@` menu and a card when the kept library is old |
+| `ISteamUserStats/GetPlayerAchievements/v1` | what is unlocked and when, to compare; a card's meter and rarest | the game on now every 10 min; each recent game every 2 h; each card when drawn |
+| `ISteamUserStats/GetSchemaForGame/v2`, `.../GetGlobalAchievementPercentagesForApp/v2` | an achievement's icon, and the share of players who have it (needs no key) | when a game brings an unlock or a card of it is drawn, then kept a day |
 | `ISteamUser/GetFriendList/v1` | your friends | every 6 h |
 | `IPlayerService/GetRecentlyPlayedGames/v1`, `ISteamUserStats/GetPlayerAchievements/v1` (of a friend) | a friend's games and achievements | once an hour, at most 5 friends and 2 games each; a friend's last two weeks every 6 h |
 
 Valve's terms allow **100,000 calls a day per key**. This plugin makes about **650** on a busy day (a game
 always on, a handful of friends) and **no more than about 1,200** whatever the schedule does, about 1% of the
-limit. Friends are read from the first 300 of your list. If Steam answers *too many requests* (429), it stops
+limit; a note's cards add a few calls each every four hours (at most 40 games, about 250 a day). Friends are read from the first 300 of your list. If Steam answers *too many requests* (429), it stops
 asking for 30 minutes. Each of the three crons can be moved in Settings, Plugins, Steam, and **Refresh**
 (in the Command Bar) reads everything once now.
 
 ## Not here
 
-Reviews, screenshots, the store, wishlists, playtime of games older than two weeks, and a feed of what
+Reviews, screenshots, the store's pages (the card only links to one), wishlists, playtime of games older than two weeks, and a feed of what
 friends did: Steam's Web API does not give them, and reading Steam's pages is not what this plugin does.
