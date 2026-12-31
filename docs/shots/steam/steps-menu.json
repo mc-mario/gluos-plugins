@@ -1,0 +1,7 @@
+[
+  {"wait": 3000},
+  {"eval": "(() => { const e = [...document.querySelectorAll('[contenteditable=true]')].find(n => n.textContent.includes('Played a bit')); e.focus(); const r = document.createRange(); r.selectNodeContents(e.querySelector('p') || e); const s = getSelection(); s.removeAllRanges(); s.addRange(r); return e.tagName; })()"},
+  {"type": "Played a bit of the new one tonight and @big"},
+  {"wait": 2500},
+  {"shot": "open"}
+]
