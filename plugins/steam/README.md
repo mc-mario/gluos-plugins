@@ -32,8 +32,10 @@ Gluos uses Steam but is not endorsed or certified by Valve. Steam is a trademark
   seen yesterday 21:05* when Steam gives it (it does not always). Steam never says when a game started, so
   *since* is the moment a run first saw that game on, kept while it stays the same game: up to five minutes
   late.
-- **Recently played**: Steam's last two weeks, newest first: the game's cover, its hours in two weeks and the
-  day you last played it. The covers are the store's header pictures from Steam's image servers.
+- **Recently played**: Steam's last two weeks, newest first: the game's square icon, its hours in two weeks and the
+  day you last played it. The icon is the `img_icon_url` the API gives (a small square picture on Steam's image servers,
+  `cdn.cloudflare.steamstatic.com`); a game Steam names none for falls back to its wide store header. That header
+  (`/steam/apps/<appid>/header.jpg`) is kept for a card, which has the width for it.
 - **Steam activity**, tab **You**: achievements unlocked, newest first, each with its icon, its game, its age
   and the share of all players who have it. Steam has no activity feed: the plugin **finds** an unlock by
   comparing `GetPlayerAchievements` with what it kept of the game. **The first time it sees a game it only

@@ -33,7 +33,10 @@ import urllib.request
 from datetime import UTC, datetime, timedelta
 
 API = "https://api.steampowered.com"
-COVER = "https://cdn.cloudflare.steamstatic.com/steam/apps/{}/header.jpg"
+COVER = (
+    "https://cdn.cloudflare.steamstatic.com/steam/apps/{}/header.jpg"  # wide: for a card (PPL.7)
+)
+ICON = "https://cdn.cloudflare.steamstatic.com/steamcommunity/public/images/apps/{}/{}.jpg"
 USER_AGENT = "GlueOS-steam/0.1.0"
 TIMEOUT_SECONDS = 8
 MAX_BODY = 12 * 1024 * 1024  # a big library's GetOwnedGames is about 1 MB
@@ -200,6 +203,11 @@ def _picture(value):
         and any(host == h or host.endswith("." + h) for h in PICTURE_HOSTS)
     )
     return value if ok else None
+
+
+def _icon(value):
+    """A game icon's name in the API: 40 hex digits, never anything that could shape an address."""
+    return isinstance(value, str) and re.fullmatch(r"[0-9a-f]{40}", value) is not None
 
 
 def _percent(value):
@@ -428,7 +436,7 @@ class Run:
         listed = [g for g in answer.get("games") or [] if isinstance(g, dict)][: GAME_CAP * 2]
         before = {g["appid"]: g for g in held.get("games", [])}
         owned_at = held.get("owned_at", 0)
-        last = {}
+        last, icons = {}, {}
         wanted = [g for g in listed if _int(g.get("appid")) not in before]
         if listed and (self.force or self.now - owned_at >= OWNED_EVERY or wanted):
             owned = self.get(
@@ -436,8 +444,12 @@ class Run:
                 steamid=self.sid, include_appinfo=1, include_played_free_games=1,
             )  # fmt: skip
             for g in (owned.get("response") or {}).get("games") or []:
-                if isinstance(g, dict) and _int(g.get("rtime_last_played"), 0) > 0:
+                if not isinstance(g, dict):
+                    continue
+                if _int(g.get("rtime_last_played"), 0) > 0:
                     last[_int(g.get("appid"))] = _int(g["rtime_last_played"])
+                if _icon(g.get("img_icon_url")):
+                    icons[_int(g.get("appid"))] = g["img_icon_url"]
             owned_at = self.now
         me = self.store.get("profile", "profile") or {}
         rows = []
@@ -458,6 +470,16 @@ class Run:
                 "minutes_total": total,
                 "last_played": played,
             }
+            icon = next(
+                (
+                    h
+                    for h in (g.get("img_icon_url"), icons.get(appid), (kept or {}).get("icon"))
+                    if _icon(h)
+                ),
+                None,
+            )
+            if icon:
+                row["icon"] = icon
             rows.append(row)
         rows.sort(key=lambda r: -(r["last_played"] or 0))
         rows = rows[:GAME_CAP]
@@ -768,8 +790,15 @@ class Run:
         figures = [f"{_hours(g['minutes_2w'])} in two weeks"]
         if g.get("last_played"):
             figures.append(self.day(g["last_played"]))
-        cover = {"url": COVER.format(g["appid"]), "description": f"{g['name']} cover"}
-        return {"title": g["name"], "figures": figures, "image": cover}
+        picture = {"url": self.game_picture(g["appid"]), "description": g["name"]}
+        return {"title": g["name"], "figures": figures, "image": picture}
+
+    def game_picture(self, appid):
+        """The game's square icon; the wide header only when Steam named none."""
+        for g in (self.store.get("games", "games") or {}).get("games", []):
+            if g["appid"] == appid and g.get("icon"):
+                return ICON.format(appid, g["icon"])
+        return COVER.format(appid)
 
     def activity_block(self):
         history = (self.store.get("history", "history") or {"items": []})["items"]
@@ -829,7 +858,7 @@ class Run:
         ]
         if "pct" in e:
             figures.append(f"{_share(e['pct'])} have it")
-        picture = e.get("icon") or COVER.format(e["app"])
+        picture = e.get("icon") or self.game_picture(e["app"])
         return {"title": title, "figures": figures[:4],
                 "image": {"url": picture, "description": f"{e['game']}"}}  # fmt: skip
 
@@ -838,7 +867,7 @@ class Run:
         if f.get("avatar"):
             row["image"] = {"url": f["avatar"], "description": f"{f['name']}'s avatar"}
         elif f.get("appid"):
-            row["image"] = {"url": COVER.format(f["appid"])}
+            row["image"] = {"url": self.game_picture(f["appid"])}
         return row
 
     # -- the owner's time, in words --

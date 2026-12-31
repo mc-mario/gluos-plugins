@@ -11,8 +11,10 @@ docs/shots/steam/run.sh <core checkout> <out dir> [playing offline private key]
 `api.steampowered.com` with invented data, runs a throwaway Gluos on it (`GLUEOS_PLUGIN_FENCE=none`, so the handler runs
 in the server's process and reaches the stub on this machine), `seed.sh` turns the plugin on with a fake key and puts the
 three blocks on Home, and `steps-home.json` takes each state. The plugin on disk is never changed and no real Steam call
-is made. Covers are the real store header pictures by app id; an achievement's "icon" is its game's header picture, since
-a real icon needs a real key.
+is made. Game pictures are real games' square icons on Steam's image servers (the shape and size the API's `img_icon_url`
+gives). Real avatars and achievement icons are square as well but need a real key and are real people's, so the stub
+stands in other games' icons for them, one distinct picture each: an avatar or an achievement's picture does not belong to
+the person or the game next to it.
 
 | Scenario | What it shows |
 |---|---|
