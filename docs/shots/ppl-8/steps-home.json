@@ -1,0 +1,5 @@
+[{"waitFor": "iframe"}, {"wait": 2500},
+ {"eval": "(()=>{const f=document.querySelector('iframe');let b=f;for(let i=0;i<12&&b.parentElement;i++){b=b.parentElement;if(b.textContent.includes('The colour of your days'))break;}b.id='days-block';const r=f.getBoundingClientRect();const d=document.createElement('div');d.id='aim';d.style.cssText=`position:fixed;left:${r.left+r.width*(15.5/31)-2}px;top:${r.top+34}px;width:4px;height:4px;pointer-events:none`;document.body.append(d);return [Math.round(r.width),Math.round(r.height),b.tagName,b.className]})()"},
+ {"measure": "iframe", "as": "widget"},
+ {"clip": "#days-block"}, {"shot": "block"},
+ {"hover": "#aim"}, {"wait": 500}, {"shot": "hover"}]

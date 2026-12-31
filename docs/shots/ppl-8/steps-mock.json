@@ -1,0 +1,2 @@
+[{"wait": 600}, {"clip": ".vcards > .vbox:nth-child(3)"}, {"shot": "c"},
+ {"hover": ".vcards > .vbox:nth-child(3) [data-d='16']"}, {"wait": 300}, {"shot": "c-hover"}]

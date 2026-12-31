@@ -1,0 +1,5 @@
+[{"waitFor": "iframe"}, {"wait": 2500},
+ {"eval": "(()=>{const f=document.querySelector('iframe');f.style.height='82px';f.style.overflow='hidden';return f.getBoundingClientRect().height})()"},
+ {"click": "iframe"}, {"wait": 2000},
+ {"eval": "location.hash + ' | ' + (document.querySelector('h1')||{}).textContent"},
+ {"shot": "pressed"}]
