@@ -33,6 +33,17 @@ image ``media:content`` or ``enclosure`` (Hacker News and Lobsters give none). O
 address goes on the row; the browser loads it from the source's own servers, lazily and without a
 referrer. Nothing is downloaded, resized or stored here: the address is all that is kept.
 
+Large picture and two lines (PPL.3). A source of Reddit or of an RSS or Atom feed whose item in
+``sources`` says ``large_picture`` publishes the rows of its tab that have a picture as media
+rows (plugin API 1.5.0: ``layout`` ``media``, the row's ``image`` and a ``summary``): the item's
+description or text, cleaned to plain words by :func:`_summary` (no markup or entities, no leading
+repeat of the title, at most :data:`SUMMARY` characters, cut at a word). The switch is that
+source's own consent to its pictures, so it does not wait for ``card1_pictures``; with it off (the
+default) the rows are exactly what they were. A row whose item has no picture stays an ordinary
+row, and Hacker News and Lobsters, which give none, are never media rows whatever the setting
+says. The summary is kept in the ``source`` record beside the picture it goes with (an item with
+no picture keeps none), so Keep draws the card again without reading a source.
+
 Every 30 minutes and on ``refresh`` each source is read once (a source written twice is one tab)
 with a timeout and a size cap. The newest 15 items of a source are one ``source`` record, named by
 its place in the list (:data:`PLACES`), written only after the read worked, so a source that fails
@@ -65,6 +76,7 @@ A kept record whose row left every feed is forgotten after :data:`KEPT_DAYS`.
 
 import base64
 import hashlib
+import html.parser
 import json
 import re
 import urllib.error
@@ -78,6 +90,8 @@ TIMEOUT_SECONDS = 10
 MAX_BYTES = 1_000_000  # a feed or the front page is well under this; more is not one
 USER_AGENT = "GlueOS-feeds/0.1.0"
 SOURCES, ITEMS, SHOW_FIRST = 20, 15, 6
+SUMMARY = 280  # the most a media row's summary may say (plugin API 1.5.0)
+PICTURE_KINDS = ("feed", "reddit")  # the sources that give pictures, so may switch on the large row
 # The record of the source in each place of the list, named as when the places were settings.
 PLACES = [f"card{c}-source{m}" for c in (1, 2, 3) for m in range(1, 7)]
 PLACES += ["more-source1", "more-source2"]
@@ -191,7 +205,8 @@ def keep(ctx, payload):
     # its own record first; the others too, as a source moved in the settings is still in its old one
     places = [stored.get(source_id), *stored.values()]
     data, item = next(
-        ((d, i) for d in places if d for i in d["items"] if row_id(i["address"]) == row), (None, None)
+        ((d, i) for d in places if d for i in d["items"] if row_id(i["address"]) == row),
+        (None, None),
     )
     if not cards or data is None or item is None:
         raise KeepError("That row is no longer in its feed: refresh the card")
@@ -317,7 +332,7 @@ def _last(source, stored):
 
 
 def read_cards(config):
-    """``[{n, name, sources: [{id, kind, address, name}]}]``: the one card, or none with no source.
+    """``[{n, name, sources: [{id, kind, address, name, large}]}]``: the one card, or none.
     A source written twice (the same kind and address) is its first place only."""
     sources, seen = [], set()
     for place, row in zip(PLACES, config.get("sources") or [], strict=False):
@@ -326,6 +341,7 @@ def read_cards(config):
             source = {"id": place, **_source(text)}
             if name:
                 source["name"] = name[:80]
+            source["large"] = row.get("large_picture") is True and source["kind"] in PICTURE_KINDS
             if source["kind"] != "bad" and (source["kind"], source["address"]) in seen:
                 continue
             seen.add((source["kind"], source["address"]))
@@ -552,6 +568,8 @@ def _posts(body):
             item["comments_address"] = comments
         if picture := _https(post.get("thumbnail")):  # "self", "default", "nsfw"... are not one
             item["image"] = picture
+            if summary := _summary(_markdown(post.get("selftext")), item["title"]):
+                item["summary"] = summary
         for key, field in (("published", "created_utc"), ("points", "score"),
                            ("comments", "num_comments")):  # fmt: skip
             value = post.get(field)
@@ -640,6 +658,8 @@ def _feed(body, base):
             item["published"] = stamp
         if picture := _picture(node, base):
             item["image"] = picture
+            if summary := _summary(_describe(node), item["title"]):
+                item["summary"] = summary
         if "comments" in found and (
             comments := _web(urllib.parse.urljoin(base, _text(found["comments"].text)))
         ):
@@ -724,6 +744,90 @@ def _picture(node, base):
     return None
 
 
+def _describe(node):
+    """The words an item of a feed says about itself, still marked up: its ``description`` or
+    Atom ``summary``, else its ``content`` (or ``content:encoded``), else ``media:description``.
+    Atom's ``content`` is not ``media:content``, which is a picture with a ``url``."""
+    for names in (("description", "summary"), ("content", "encoded"), ("description",)):
+        for child in node:
+            name = _local(child)
+            if (
+                name in names
+                and not child.get("url")
+                and (text := "".join(child.itertext()).strip())
+            ):
+                return text
+    return ""
+
+
+class _Plain(html.parser.HTMLParser):
+    """Markup to words: its text, a space where a block or line ends, no script or style."""
+
+    BREAKS = {"p", "div", "br", "li", "ul", "ol", "tr", "h1", "h2", "h3", "h4", "h5", "h6",
+              "blockquote", "pre", "table", "figure", "figcaption", "hr"}  # fmt: skip
+    SKIP = {"script", "style", "head", "template"}
+
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.parts, self.skipping = [], 0
+
+    def handle_starttag(self, tag, attrs):
+        self.skipping += tag in self.SKIP
+        if tag in self.BREAKS:
+            self.parts.append(" ")
+
+    def handle_startendtag(self, tag, attrs):
+        if tag in self.BREAKS:
+            self.parts.append(" ")
+
+    def handle_endtag(self, tag):
+        self.skipping = max(self.skipping - (tag in self.SKIP), 0)
+        if tag in self.BREAKS:
+            self.parts.append(" ")
+
+    def handle_data(self, data):
+        if not self.skipping:
+            self.parts.append(data)
+
+
+def _plain(markup):
+    """``markup`` (HTML, or a feed's text with entities) as plain words on one line."""
+    parser = _Plain()
+    try:
+        parser.feed(markup)
+        parser.close()
+    except Exception:  # a page the parser can't follow is still words: take them as they are
+        return _text(re.sub(r"<[^>]*>", " ", markup))
+    return _text("".join(parser.parts))
+
+
+def _markdown(text):
+    """A Reddit post's markdown as plain words: links and pictures as their text, no markers."""
+    if not isinstance(text, str):
+        return ""
+    text = re.sub(r"!\[[^\]]*\]\([^)]*\)", " ", text)
+    text = re.sub(r"\[([^\]]*)\]\([^)]*\)", r"\1", text)
+    text = re.sub(r"```.*?```", " ", text, flags=re.DOTALL)
+    text = re.sub(r"(?m)^\s{0,3}(?:#{1,6}|>|[*+-]|\d+[.)])\s+", "", text)
+    text = re.sub(r"https?://\S+", " ", text)
+    return re.sub(r"[*_~`]+", "", text)
+
+
+def _summary(markup, title):
+    """The plain words of a row's second line from a description, or ``None`` when it has none:
+    markup and entities gone, one line, without a leading repeat of ``title``, and cut at
+    :data:`SUMMARY` characters on a word, with an ellipsis."""
+    words = _plain(markup)
+    head = re.sub(r"[\s\W]+$", "", title)
+    if head and words.lower().startswith(head.lower()) and not words[len(head) :][:1].isalnum():
+        words = words[len(head) :].lstrip(" :–—-.·|")
+    if len(words) > SUMMARY:
+        words = words[: SUMMARY - 1]
+        cut = words.rfind(" ")
+        words = (words[:cut] if cut > SUMMARY // 2 else words).rstrip(" ,;:–—-.") + "…"
+    return words or None
+
+
 def _host(address):
     return (urllib.parse.urlsplit(address).hostname or "").removeprefix("www.")
 
@@ -754,7 +858,15 @@ def surface(ctx, card, kept=None):
             children.append(badge)
         if data["items"]:
             title = None if len(card["sources"]) > 1 else data["name"]
-            children.append(_list(ctx, ids[1], data, title, (source["id"], to, kept, pictures)))
+            children.append(
+                _list(
+                    ctx,
+                    ids[1],
+                    data,
+                    title,
+                    (source["id"], to, kept, pictures, source.get("large") is True),
+                )
+            )
         elif not data["error"]:
             children.append({"id": ids[1], "component": "Text", "variant": "caption",
                              "text": "Nothing in this feed right now"})  # fmt: skip
@@ -772,7 +884,7 @@ def surface(ctx, card, kept=None):
 
 
 def _list(ctx, cid, data, title, keeping):
-    source_id, to, kept, pictures = keeping
+    source_id, to, kept, pictures, large = keeping
     rows = []
     for item in data["items"]:
         figures = [_age(ctx.at, item["published"])] if "published" in item else []
@@ -785,7 +897,11 @@ def _list(ctx, cid, data, title, keeping):
         row = {"title": item["title"], "address": item["address"]}
         if figures:
             row["figures"] = figures[:4]
-        if pictures and item.get("image"):
+        if large and item.get("image"):  # the switch is its own consent to this source's pictures
+            row.update(layout="media", image={"url": item["image"]})
+            if item.get("summary"):
+                row["summary"] = item["summary"]
+        elif pictures and item.get("image"):
             row["image"] = {"url": item["image"]}
         rows.append(_keepable(row, source_id, to, kept.get(row_id(item["address"]))))
     return {"id": cid, "component": "List", "items": rows, **({"title": title} if title else {}),

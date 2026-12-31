@@ -1,0 +1,15 @@
+[
+  {"wait": 800},
+  {"eval": "(() => { location.hash = '#/settings/plugins/feeds'; setTimeout(() => location.reload(), 50); return location.hash; })()"},
+  {"wait": 1000},
+  {"waitFor": "li[data-row]"},
+  {"wait": 1000},
+  {"eval": "`page sideways ${document.documentElement.scrollWidth - innerWidth}`"},
+  {"shot": "page"},
+  {"click": "li[data-row]:nth-child(1) button[aria-expanded]"},
+  {"click": "li[data-row]:nth-child(3) button[aria-expanded]"},
+  {"wait": 500},
+  {"clip": "[role=group]:has(> ul)"},
+  {"shot": "sources"},
+  {"clip": null}
+]
