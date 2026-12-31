@@ -1,6 +1,6 @@
 {
   "schema": "gluos-plugins/index@1",
-  "generated_at": "2026-12-31T12:01:26Z",
+  "generated_at": "2026-12-31T14:15:08Z",
   "plugins": [
     {
       "id": "bookorbit-hardcover",
@@ -976,6 +976,36 @@
           ],
           "hosts": [],
           "self_hosted": false,
+          "notes": []
+        }
+      ]
+    },
+    {
+      "id": "markets",
+      "name": "Markets",
+      "description": "Shows the values you follow on Home, each with its price, the day's change and where today stands in the last 52 weeks, never a sparkline. Reads Yahoo Finance's public chart service (query1.finance.yahoo.com); no account needed.",
+      "category": "home",
+      "versions": [
+        {
+          "version": "0.1.0",
+          "published_at": "2026-12-31T14:15:07Z",
+          "sha256": "abe2c1552fb1a7edc72755e25db5ac2e48c2edb89bd8c1472307fa2af730105d",
+          "size": 9069,
+          "url": "https://github.com/mc-mario/gluos-plugins/releases/download/markets-v0.1.0/markets-0.1.0.tar.gz",
+          "api_url": "https://api.github.com/repos/mc-mario/gluos-plugins/releases/assets/978430556",
+          "requires": {
+            "gluos": ">=1.0.0 <2.0.0",
+            "python": []
+          },
+          "capabilities": [
+            "surfaces:glance",
+            "records:read",
+            "records:write"
+          ],
+          "hosts": [
+            "query1.finance.yahoo.com"
+          ],
+          "self_hosted": true,
           "notes": []
         }
       ]
