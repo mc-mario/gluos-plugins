@@ -1,6 +1,6 @@
 {
   "schema": "gluos-plugins/index@1",
-  "generated_at": "2026-12-31T07:13:08Z",
+  "generated_at": "2026-12-31T12:01:26Z",
   "plugins": [
     {
       "id": "bookorbit-hardcover",
@@ -217,10 +217,31 @@
     {
       "id": "donetick",
       "name": "Donetick",
-      "description": "Conecta Gluos con tu Donetick: enseña en Home las tareas de hoy y las vencidas, con un botón para marcarlas hechas, y deja al asistente listar, completar y crear tareas. Necesita la dirección de tu Donetick y un token de larga duración; cómo se consiguen está en el README.md del plugin.",
+      "description": "Conecta Gluos con tu Donetick: enseña en Home las tareas de hoy y las vencidas, con un círculo para marcarlas hechas, y deja al asistente listar, completar y crear tareas. Necesita la dirección de tu Donetick y un token de larga duración; cómo se consiguen está en el README.md del plugin.",
       "category": "apps",
       "icon": "check-circle",
       "versions": [
+        {
+          "version": "0.3.0",
+          "published_at": "2026-12-31T12:01:26Z",
+          "sha256": "1ccc7b6f5d07c3442c93f0a2f4e68514e0171db2047fe646fbf20ab7b2e26bf8",
+          "size": 10675,
+          "url": "https://github.com/mc-mario/gluos-plugins/releases/download/donetick-v0.3.0/donetick-0.3.0.tar.gz",
+          "api_url": "https://api.github.com/repos/mc-mario/gluos-plugins/releases/assets/977811314",
+          "requires": {
+            "gluos": ">=1.4.0 <2.0.0",
+            "python": []
+          },
+          "capabilities": [
+            "external:donetick_chore",
+            "records:read",
+            "records:write",
+            "surfaces:glance"
+          ],
+          "hosts": [],
+          "self_hosted": true,
+          "notes": []
+        },
         {
           "version": "0.2.0",
           "published_at": "2026-12-30T22:24:13Z",
