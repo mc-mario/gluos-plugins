@@ -2,7 +2,7 @@
   "id": "days",
   "name": "The colour of your days",
   "version": "0.1.0",
-  "requires": { "gluos": ">=1.2.0 <2.0.0" },
+  "requires": { "gluos": ">=1.5.0 <2.0.0" },
   "description": "Your month as one band of its days on Home, each the colour of what you wrote that day (the colours of its tags), with the page of the day and what is left to write marked, and the year under it, a month each. Nothing is counted. It calls no service.",
   "icon": "calendar",
   "category": "home",
