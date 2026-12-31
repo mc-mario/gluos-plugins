@@ -115,16 +115,13 @@ def test_a_tag_takes_the_colour_its_name_gives_in_both_apps() -> None:
 
 
 def test_a_day_takes_the_colour_that_weighs_most_stronger_the_more_was_written() -> None:
-    colour = RULE["day_colour"]
-    assert colour([]) is None  # nothing: the track
-    assert colour([{"words": 3, "tags": []}]) == {"c": "grey", "k": 38}  # words with no tag
-    assert colour([{"words": 1, "tags": ["cine"]}]) == {"c": CINE, "k": 38}  # only a tag
-    # the long note's tag outweighs two short ones; strength from all the words of the day
-    day = [{"words": 10, "tags": ["cine"]}, {"words": 10, "tags": ["cine"]},
-           {"words": 80, "tags": ["casa"]}]  # fmt: skip
-    assert colour(day) == {"c": CASA, "k": 52}
-    assert colour([{"words": 320, "tags": ["viaje", "ideas"]}]) == {"c": VIAJE, "k": 70}  # a tie
-    assert [RULE["strength"](w) for w in (0, 49, 50, 299, 300)] == [38, 38, 52, 52, 70]
+    """The cases are shared with weekly-review (PPL.9): its copy of the rule runs the same table."""
+    shared = json.loads((Path(__file__).parent / "fixtures/day-colours.json").read_text())
+    assert shared["days"] and shared["strength"]
+    for case in shared["days"]:
+        assert RULE["day_colour"](case["notes"]) == case["expected"], case["name"]
+    for case in shared["strength"]:
+        assert RULE["strength"](case["words"]) == case["expected"], case
 
 
 # --- the card -------------------------------------------------------------------------------------

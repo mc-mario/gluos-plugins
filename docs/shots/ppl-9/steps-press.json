@@ -1,0 +1,4 @@
+[{"waitFor": "iframe"}, {"wait": 2500},
+ {"click": "iframe"}, {"wait": 2500},
+ {"eval": "location.hash + ' | ' + (document.querySelector('h1')||{}).textContent + ' | ' + document.body.innerText.slice(0,160).replace(/\\n/g,' / ')"},
+ {"shot": "pressed"}]
