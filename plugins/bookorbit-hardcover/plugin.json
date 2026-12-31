@@ -1,7 +1,7 @@
 {
   "id": "bookorbit-hardcover",
   "name": "BookOrbit + Hardcover",
-  "version": "0.3.1",
+  "version": "0.3.4",
   "requires": {"gluos": ">=1.0.0 <2.0.0"},
   "description": "Conecta Gluos con tu BookOrbit y tu Hardcover: busca libros, une la ficha de Hardcover con tu progreso, subrayados, notas, marcadores y palabras de BookOrbit, muestra una tarjeta al mencionar un libro, lo añade a tus listas de Hardcover y actualiza estado, progreso y diario de lectura. Necesita la dirección y la clave de API de BookOrbit y un token de API de Hardcover; cómo se consiguen está en el README.md del plugin.",
   "icon": "book",
@@ -209,8 +209,8 @@
       "title": "Leyendo ahora",
       "sizes": ["medium", "large", "wide"],
       "default_size": "medium",
-      "chromes": ["card"],
-      "default_chrome": "card",
+      "chromes": ["bare"],
+      "default_chrome": "bare",
       "show": "relevant"
     }
   ],

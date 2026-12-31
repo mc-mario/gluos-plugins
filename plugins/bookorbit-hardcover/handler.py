@@ -1852,12 +1852,12 @@ def mentions(ctx, payload):
     list_name = _clean(ctx.config.get("default_list")) or "Por leer"
     shelf_target = _is_want_to_read_shelf(list_name)
     entry_detail = (
-        "Se marca como «Quiero leer» en Hardcover"
+        "Se marca como «Quiero leer»"
         if shelf_target
-        else f"Se guarda en «{_trim(list_name, 24)}» de Hardcover"
+        else f"En «{_trim(list_name, 12)}» de Hardcover"
     )
     entry_says = (
-        "y lo marca como «Quiero leer» en Hardcover"
+        "y lo marca como «Quiero leer»"
         if shelf_target
         else "y lo añade a tu lista de Hardcover"
     )
@@ -2278,26 +2278,14 @@ def _refresh_home_quietly(ctx):
 
 def sync_home(ctx):
     limit = 5
-    bo_items, hc_items = [], []
-    bo_error = hc_error = None
-    with ThreadPoolExecutor(max_workers=2) as pool:
-        future_bo = pool.submit(lambda: _bo_current_reading(ctx, limit=limit))
-        future_hc = pool.submit(lambda: _hc_current_reading(ctx, limit=limit) if _has_hc(ctx) else [])
-        try:
-            bo_items = future_bo.result()
-        except ReadingError as error:
-            bo_error = error
-        try:
-            hc_items = future_hc.result()
-        except ReadingError as error:
-            hc_error = error
-    if not bo_items and not hc_items:
+    try:
+        bo_items = _bo_current_reading(ctx, limit=limit)
+    except ReadingError:
+        bo_items = []
         ctx.remove_surface(SURFACE_HOME)
-        if bo_error is not None and hc_error is not None:
-            raise bo_error
-        return {"books": 0}
+        raise
     hidden = _hidden_terms(ctx)
-    items = [item for item in _merge_progress(bo_items, hc_items, ctx) if not _is_hidden_item(item, hidden)][:limit]
+    items = [item for item in bo_items if not _is_hidden_item(item, hidden)][:limit]
     if not items:
         ctx.remove_surface(SURFACE_HOME)
         return {"books": 0}
