@@ -1,0 +1,94 @@
+{
+  "id": "markets",
+  "name": "Markets",
+  "version": "0.1.0",
+  "requires": {"gluos": ">=1.0.0 <2.0.0"},
+  "description": "Shows the values you follow on Home, each with its price, the day's change and where today stands in the last 52 weeks, never a sparkline. Reads Yahoo Finance's public chart service (query1.finance.yahoo.com); no account needed.",
+  "category": "home",
+  "mode": "deterministic",
+  "triggers": [
+    { "type": "cron", "expr": "30 7 * * *" },
+    { "type": "cron", "expr": "30 18,23 * * 1-5" },
+    { "type": "cron", "expr": "0 */6 * * *" },
+    { "type": "action", "id": "refresh" }
+  ],
+  "capabilities": ["surfaces:glance", "records:read", "records:write"],
+  "collections": {
+    "quotes": {
+      "type": "object",
+      "required": ["symbol", "price", "change", "low", "high", "as_of", "currency", "closes", "read_at"],
+      "additionalProperties": false,
+      "properties": {
+        "symbol": { "type": "string", "maxLength": 24 },
+        "name": { "type": "string", "maxLength": 120 },
+        "price": { "type": "number" },
+        "change": { "type": "number" },
+        "low": { "type": "number" },
+        "high": { "type": "number" },
+        "as_of": { "type": "string", "format": "date" },
+        "currency": { "type": "string", "maxLength": 8 },
+        "closes": { "type": "boolean" },
+        "read_at": { "type": "string", "maxLength": 40 }
+      }
+    }
+  },
+  "home_blocks": [
+    {
+      "surface_id": "plugin:markets:card",
+      "title": "Markets",
+      "sizes": ["small", "medium"],
+      "default_size": "small",
+      "chromes": ["card", "bare"],
+      "default_chrome": "card",
+      "show": "relevant",
+      "column": "side"
+    }
+  ],
+  "config_schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "values": {
+        "title": "Values you follow",
+        "type": "array",
+        "maxItems": 20,
+        "description": "A symbol of Yahoo Finance and the name to show: 0P0001CLDK.F as Fidelity MSCI World, ^GSPC, SAN.MC, BTC-EUR. The README says how to find one.",
+        "items": {
+          "title": "Value",
+          "type": "object",
+          "required": ["symbol"],
+          "additionalProperties": false,
+          "properties": {
+            "symbol": {
+              "title": "Symbol",
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 24,
+              "pattern": "^[A-Za-z0-9.^=_-]+$"
+            },
+            "name": { "title": "Name to show", "type": "string", "maxLength": 40 }
+          }
+        }
+      },
+      "number_format": {
+        "title": "Numbers are written",
+        "type": "string",
+        "enum": ["1,234.56", "1.234,56", "1 234,56"],
+        "default": "1,234.56"
+      },
+      "currency_position": {
+        "title": "The currency sign goes",
+        "type": "string",
+        "enum": ["before the price", "after the price"],
+        "default": "before the price"
+      },
+      "source_url": {
+        "title": "Address of the quote service (change it only if Yahoo Finance moves it)",
+        "type": "string",
+        "maxLength": 200,
+        "default": "https://query1.finance.yahoo.com"
+      }
+    }
+  },
+  "entry": { "handler": "handler.py" }
+}
