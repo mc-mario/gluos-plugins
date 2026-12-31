@@ -25,13 +25,23 @@ The Week screen (PLG.47) is filled here too, section by section, on every run: t
 fills the screen, so it never reaches the model). Opening the screen runs nothing. Its rows, and
 the card's, open their note through ``open-note``, another ``handler_only`` action; a question
 about no note opens Now on Home with that question in view, where it is answered.
+
+**The week in colour** (PPL.9, mc-mario/gluos#3138): the screen's first section draws the week as
+seven cells, each the colour of its day, in an HTML widget (``week.html``). The colour is PPL.8's
+rule, the one the ``days`` plugin draws its month with: :func:`day_colour`, a copy of that plugin's
+(plugins cannot import each other), kept the same by ``tests/fixtures/day-colours.json``, a table
+of cases both plugins' tests run. A dot marks a day that has its page, an amber edge a day with
+something left to write, and the days to come are outlined. Pressing a day runs ``open-day``: its
+page when it has one, else Notes on that day. Nothing is counted: no number of notes, no tick.
 """
 
+import re
 from datetime import UTC, date, datetime, time, timedelta
 
 ID = "weekly-review"
 WRITE = "write-this-week"
 SKIP, ASK, OPEN = "skip-questions", "ask-again", "open-note"
+OPEN_DAY = "open-day"
 REFRESH = "0 8,12,16,20 * * *"  # the cron that only fills the screen (manifest's expression)
 SETTINGS = f"{ID}:settings"
 NOTES_MAX = 30  # first lines of the week's notes the prompt reads
@@ -44,11 +54,21 @@ PAST_MAX = 8  # past weeks on the screen
 PAGE = 200
 DAY_NAMES = ("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
 KINDS = (("written", "Written"), ("voice", "Voice"), ("photo", "Photos"))
+MONTHS = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
+SIX = ("red", "orange", "yellow", "green", "cyan", "purple")  # a tag's colour code 1..6, in order
+# How strong a day's colour is (the share of the colour's ink in its pale wash), by the words
+# written that day: a few lines, a note's worth, a lot. The same steps as the days plugin.
+STRENGTHS = ((50, 38), (300, 52), (None, 70))
+WORD = re.compile(r"\w+")
+DAY = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+TAGGED = re.compile(r"(?<!\S)#[^\s#]+")  # a tag in a line: the tooltip leaves them out
 
 
 def handle(ctx, trigger, payload):
     if trigger["type"] == "action" and trigger["id"] == OPEN:
         return open_note(ctx, payload)
+    if trigger["type"] == "action" and trigger["id"] == OPEN_DAY:
+        return open_day(ctx, payload)
     if trigger["type"] == "action" and trigger["id"] in (SKIP, ASK):
         done = set_asking(ctx, ask=trigger["id"] == ASK)
         publish_screen(ctx, this_week(ctx))
@@ -76,9 +96,13 @@ def this_week(ctx):
     days = [monday + timedelta(days=n) for n in range((today - monday).days + 1)]
     counts = {kind: [0] * len(days) for kind, _ in KINDS}
     notes = []
+    written = {}  # what each day holds, for its colour: {iso day: [{words, tags, title}]}
     previous = 0  # captured the week before: the figure's comparison with itself
     for row in _week_notes(ctx, start - timedelta(days=7)):
         day = datetime.fromisoformat(row["created_at"]).astimezone(tz).date()
+        lived = _lived_on(row, day)
+        if monday <= lived <= monday + timedelta(days=6):
+            written.setdefault(lived.isoformat(), []).append(_what_it_holds(row))
         if monday - timedelta(days=7) <= day < monday:
             previous += 1
             continue
@@ -93,7 +117,7 @@ def this_week(ctx):
     waiting = [q for q in asked if q["status"] == "pending" and q["asked_by"] != f"plugin:{ID}"]
     return {"key": key, "monday": monday, "today": today, "days": days, "counts": counts,
             "notes": notes, "due": due, "asked": asked, "waiting": waiting,
-            "previous": previous}  # fmt: skip
+            "previous": previous, "written": written}  # fmt: skip
 
 
 def gather(ctx, asked_by_owner=False, week=None):
@@ -254,9 +278,20 @@ def section_id(section):
 
 
 def publish_screen(ctx, week):
-    """Fill the Week screen's four sections from ``week`` (:func:`this_week`)."""
+    """Fill the Week screen's sections from ``week`` (:func:`this_week`)."""
     for section, components in screen_sections(ctx, week).items():
         ctx.publish_surface("screen", components, surface_id=section_id(section))
+    label = f"The week in colour: {_span(week['monday'])}"
+    ctx.publish_surface(
+        "screen",
+        [
+            {"id": "root", "component": "Column", "children": ["week"]},
+            {"id": "week", "component": "Html", "widget": "week", "label": label,
+             "data": {"@path": "/week"}},
+        ],
+        surface_id=section_id("colours"),
+        data_model={"week": week_in_colour(ctx, week)},
+    )  # fmt: skip
 
 
 def screen_sections(ctx, week):
@@ -405,3 +440,114 @@ def open_note(ctx, payload):
     if found is None or found.get("archived_at"):
         return {"done": "That note is no longer here"}
     return {"open": found["id"]}
+
+
+# --- the week in colour (PPL.9) ---
+
+
+def tag_colour(name):
+    """The colour a tag takes from its name, as the apps draw it (the Web's ``tagColours.ts``):
+    FNV-1a 32 of its UTF-8 bytes, mod 6, as an index into :data:`SIX`."""
+    hashed = 0x811C9DC5
+    for byte in name.encode("utf-8"):
+        hashed = ((hashed ^ byte) * 0x01000193) % 2**32
+    return SIX[hashed % 6]
+
+
+def strength(words):
+    """How strong a day's colour is for the ``words`` written that day (:data:`STRENGTHS`)."""
+    return next(k for most, k in STRENGTHS if most is None or words < most)
+
+
+def day_colour(notes):
+    """A day's colour from its notes (each ``{"words": int, "tags": [str]}``): ``None`` when it has
+    none (the track), else ``{"c": <one of SIX, or "grey" when no note has a tag>, "k": <strength
+    in percent>}``. The colour that weighs most among the notes' tags wins, each tag weighing the
+    words of the note it is in (one at least); of two that weigh the same, the one that came first.
+    The rule of the ``days`` plugin, copied: ``tests/fixtures/day-colours.json`` holds its cases."""
+    if not notes:
+        return None
+    found = {}
+    for note in notes:
+        for tag in note["tags"]:
+            colour = tag_colour(tag)
+            found[colour] = found.get(colour, 0) + max(note["words"], 1)
+    colour = max(found, key=found.get) if found else "grey"  # max keeps the first of a tie
+    return {"c": colour, "k": strength(sum(note["words"] for note in notes))}
+
+
+def _lived_on(row, created):
+    """The day a note belongs to: its page's day for a page of the day, else the day it was made."""
+    day = (row.get("props") or {}).get("day_page")
+    if isinstance(day, str) and DAY.match(day):
+        try:
+            return date.fromisoformat(day)
+        except ValueError:
+            pass
+    return created
+
+
+def _what_it_holds(row):
+    texts = [row.get("title") or ""]
+    texts += [b["text"] for b in _blocks(row) if isinstance(b.get("text"), str)]
+    tags = [t[:200] for t in (row.get("props") or {}).get("tags") or [] if isinstance(t, str)]
+    return {"words": sum(len(WORD.findall(text)) for text in texts), "tags": tags[:50],
+            "title": _named(row)}  # fmt: skip
+
+
+def _named(row):
+    """The line that names a note in a tooltip: :func:`_first_line` without its tags."""
+    line = _first_line(row)
+    return " ".join(TAGGED.sub(" ", line).split()) or line
+
+
+def _span(monday):
+    """``7 – 13 Dec``, or ``28 Dec – 3 Jan`` for a week across two months."""
+    sunday = monday + timedelta(days=6)
+    if monday.month == sunday.month:
+        return f"{monday.day} – {sunday.day} {MONTHS[sunday.month - 1]}"
+    return f"{monday.day} {MONTHS[monday.month - 1]} – {sunday.day} {MONTHS[sunday.month - 1]}"
+
+
+def week_in_colour(ctx, week):
+    """The widget's data: the whole week as seven cells, Monday to Sunday. A day to come has no
+    colour and is drawn ahead; a day gone has its colour, a ``page`` when it has its page of the
+    day, ``due`` when something is left to write on it, and ``says`` what its tooltip says."""
+    monday, today = week["monday"], week["today"]
+    due = {}
+    for item, day in week["due"]:
+        due.setdefault(day.isoformat(), (item["title"] or "").strip()[:LINE_MAX])
+    cells = []
+    for n in range(7):
+        day = monday + timedelta(days=n)
+        iso, name = day.isoformat(), f"{DAY_NAMES[n]} {day.day}"
+        said = f"{DAY_NAMES[n]} {day.day} {MONTHS[day.month - 1]}"
+        if day > today:
+            cells.append({"day": iso, "name": name, "ahead": True, "says": said})
+            continue
+        notes = week["written"].get(iso, [])
+        page = ctx.day_page(iso)
+        named = _named(page) if page and (page.get("title") or _blocks(page)) else None
+        named = named or (notes[0]["title"] if notes else None) or due.get(iso) or None
+        bits = [named] if named else []
+        bits += [*(["Page of the day"] if page else []), *(["To write"] if iso in due else [])]
+        cells.append({
+            "day": iso, "name": name, "colour": day_colour(notes), "page": bool(page),
+            "due": iso in due, "today": day == today,
+            "says": " · ".join([said, *(bits or ["Nothing written"])]),
+        })  # fmt: skip
+    return {"name": "This week", "aside": _span(monday), "days": cells}
+
+
+def open_day(ctx, payload):
+    """A pressed day: ``{"open": <its page>}``, or Notes on that day; a day to come, nothing."""
+    day = payload.get("day") if isinstance(payload, dict) else None
+    if not isinstance(day, str) or not DAY.match(day):
+        return {"done": "That day is not one"}
+    try:
+        if date.fromisoformat(day) > ctx.at.astimezone(ctx.policy.timezone).date():
+            return {"done": "That day has not come yet"}
+    except ValueError:
+        return {"done": "That day is not one"}
+    page = ctx.day_page(day)
+    return {"open": page["id"]} if page else {"open": "day", "day": day}
