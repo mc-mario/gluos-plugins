@@ -14,7 +14,7 @@ La API usa la cabecera ``secretkey: <token>`` (no ``Authorization: Bearer``). Lo
 de Donetick vienen en UTC; se comparan siempre en la zona horaria del dueño.
 
 El plugin se instala apagado: el dueño rellena la dirección y el token, y lo enciende. El cron
-cada 30 minutos vuelve a dibujar la tarjeta de Home; el botón «Hecha» de cada fila y la orden
+cada 30 minutos vuelve a dibujar la tarjeta de Home; el círculo de cada fila y la orden
 «Nueva tarea» actúan al momento. Completar y crear cambian algo fuera de GlueOS y pasan por el
 permiso ``donetick_chore`` (con aprobación si el dueño lo pidió así).
 """
@@ -720,11 +720,13 @@ def publish_today(ctx, config):
         rows.append({
             "title": chore["name"],
             "caption": due_caption(due_local, now_local),
-            "action": {
-                "label": "Hecha",
-                "icon": "check",
-                "action": {"event": {"name": f"{PLUGIN}.do", "context": {"id": chore["id"], "name": chore["name"]}}},
+            "check": {
+                "label": "Marcar como hecha",
+                "action": {"event": {
+                    "name": f"{PLUGIN}.do", "context": {"id": chore["id"], "name": chore["name"]},
+                }},
             },
+            "doneLabel": "Hecha",
         })
     head = {"id": "head", "component": "Text", "variant": "title", "text": "Tareas de hoy"}
     children = ["head"]

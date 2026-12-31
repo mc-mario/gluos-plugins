@@ -1,9 +1,9 @@
 {
   "id": "donetick",
   "name": "Donetick",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "requires": {"gluos": ">=1.4.0 <2.0.0"},
-  "description": "Conecta Gluos con tu Donetick: enseña en Home las tareas de hoy y las vencidas, con un botón para marcarlas hechas, y deja al asistente listar, completar y crear tareas. Necesita la dirección de tu Donetick y un token de larga duración; cómo se consiguen está en el README.md del plugin.",
+  "description": "Conecta Gluos con tu Donetick: enseña en Home las tareas de hoy y las vencidas, con un círculo para marcarlas hechas, y deja al asistente listar, completar y crear tareas. Necesita la dirección de tu Donetick y un token de larga duración; cómo se consiguen está en el README.md del plugin.",
   "category": "apps",
   "local_network": true,
   "icon": "check-circle",
