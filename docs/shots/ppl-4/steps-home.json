@@ -1,0 +1,7 @@
+[
+  {"wait": 9000},
+  {"shot": "home"},
+  {"click": ".now-calm-press", "optional": true},
+  {"wait": 1000},
+  {"shot": "question"}
+]

@@ -1,0 +1,8 @@
+[
+  {"wait": 800},
+  {"eval": "(async()=>{const n=(await (await fetch('/api/v1/objects?kind=note&limit=20')).json()).find(o=>JSON.stringify(o.blocks||'').includes('solidcraft'));location.hash='#/o/'+n.id;setTimeout(()=>location.reload(),50);return n.id})()"},
+  {"wait": 7000},
+  {"eval": "(()=>{const b=[...document.querySelectorAll('button.note-details')][0];if(b){b.click();return 'phone: opened the details'}return 'wide: the details are beside the note'})()"},
+  {"wait": 2500},
+  {"shot": "note"}
+]

@@ -1,0 +1,109 @@
+{
+  "id": "github-releases",
+  "name": "GitHub releases",
+  "version": "0.1.0",
+  "mark": "selfhst:github",
+  "requires": {"gluos": ">=1.4.0 <2.0.0"},
+  "description": "Shows on Home the latest release of each GitHub repository you follow: its version, the first line of its notes in plain words and how long ago it came out, newest first. Reads api.github.com about once an hour (no account needed: GitHub allows 60 reads an hour without one, and a read that says nothing changed costs none of them; a read-only token is optional). When a note links a repository you do not follow, it asks once in Now whether to follow its releases; Follow releases puts a card with a Stop button at the top of that note, No is remembered, and Stop or removing the repository from Settings stops it. No assistant run.",
+  "icon": "sparkles",
+  "category": "home",
+  "mode": "deterministic",
+  "triggers": [
+    {"type": "cron", "expr": "7 * * * *"},
+    {"type": "action", "id": "refresh"},
+    {"type": "action", "id": "stop", "command": false},
+    {"type": "on_ingest", "kinds": ["note"], "media": ["text"]},
+    {"type": "on_object_saved", "kinds": ["note"]},
+    {"type": "on_answered"}
+  ],
+  "capabilities": ["objects:read", "nodes:propose", "records:read", "records:write",
+                   "surfaces:glance", "surfaces:object.head"],
+  "collections": {
+    "release": {
+      "type": "object",
+      "required": ["repo", "checked_at", "has_release", "error"],
+      "additionalProperties": false,
+      "properties": {
+        "repo": {"type": "string", "maxLength": 200},
+        "checked_at": {"type": "string", "maxLength": 40},
+        "has_release": {"type": "boolean"},
+        "error": {"type": ["string", "null"], "maxLength": 200},
+        "etag": {"type": "string", "maxLength": 200},
+        "tag": {"type": "string", "maxLength": 200},
+        "line": {"type": "string", "maxLength": 300},
+        "url": {"type": "string", "maxLength": 2048},
+        "published_at": {"type": "string", "maxLength": 40}
+      }
+    },
+    "asked": {
+      "type": "object",
+      "required": ["repo", "node_id", "note_id", "status", "at"],
+      "additionalProperties": false,
+      "properties": {
+        "repo": {"type": "string", "maxLength": 200},
+        "node_id": {"type": "string", "maxLength": 100},
+        "note_id": {"type": "string", "maxLength": 100},
+        "status": {"enum": ["pending", "followed", "no"]},
+        "at": {"type": "string", "maxLength": 40}
+      }
+    },
+    "heads": {
+      "type": "object",
+      "required": ["repo", "note_id"],
+      "additionalProperties": false,
+      "properties": {
+        "repo": {"type": "string", "maxLength": 200},
+        "note_id": {"type": "string", "maxLength": 100}
+      }
+    },
+    "budget": {
+      "type": "object",
+      "required": ["hour", "used"],
+      "additionalProperties": false,
+      "properties": {
+        "hour": {"type": "string", "maxLength": 20},
+        "used": {"type": "integer", "minimum": 0}
+      }
+    }
+  },
+  "home_blocks": [
+    {
+      "surface_id": "plugin:github-releases:releases",
+      "title": "Releases",
+      "sizes": ["medium", "large", "wide"],
+      "default_size": "large",
+      "show": "relevant",
+      "column": "list"
+    }
+  ],
+  "config_schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "repositories": {
+        "title": "Repositories",
+        "type": "array",
+        "maxItems": 30,
+        "default": [],
+        "description": "The repositories whose releases you follow, each as owner/name (n8n-io/n8n). A repository you say Follow releases to in Now is added here.",
+        "items": {"title": "Repository", "type": "string", "minLength": 1, "maxLength": 140}
+      },
+      "token": {
+        "title": "Read-only token (optional; github.com/settings/tokens)",
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 300,
+        "writeOnly": true,
+        "description": "Without one GitHub allows 60 reads an hour, which is plenty for 30 repositories. A token with no permissions at all is enough to read public repositories; it raises the limit to 5,000."
+      },
+      "api_address": {
+        "title": "GitHub address of the API (leave as it is unless yours is a GitHub Enterprise Server)",
+        "type": "string",
+        "pattern": "^https?://",
+        "maxLength": 300,
+        "default": "https://api.github.com"
+      }
+    }
+  },
+  "entry": {"handler": "handler.py"}
+}
