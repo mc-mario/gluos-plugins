@@ -1,7 +1,8 @@
 [
   {"wait": 1500},
-  {"waitFor": "[data-block=\"plugin:markets:card\"]"},
-  {"wait": 600},
+  {"waitFor": "[data-surface=\"plugin:markets:card\"]"},
+  {"eval": "new Promise((ok, no) => { const t0 = Date.now(); const look = () => document.querySelector('[data-surface=\"plugin:markets:card\"]')?.textContent.includes('Bitcoin') ? ok('block drawn') : Date.now() - t0 > 10000 ? no('block not drawn') : setTimeout(look, 200); look(); })"},
+  {"wait": 800},
   {"shot": "home"},
   {"clip": "[data-block=\"plugin:markets:card\"]"},
   {"shot": "block"}

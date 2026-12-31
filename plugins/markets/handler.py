@@ -39,6 +39,10 @@ MINUS = "−"
 WEEKDAYS = ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday")
 
 
+class UnknownSymbol(ValueError):
+    """The service answered that it has no such symbol."""
+
+
 class QuoteFailed(Exception):
     """Some value did not answer; its message is for the owner (no address, no key)."""
 
@@ -55,26 +59,29 @@ def handle(ctx, trigger, payload):
     for stale in set(kept) - ids:  # a value taken out of the settings goes with its row
         ctx.delete_record(COLLECTION, stale)
     frequent = trigger.get("expr") == FREQUENT
-    fresh, failed = set(), []
+    fresh, skipped, failed = set(), 0, {}
     for value in config["values"]:
         rid = record_id(value["symbol"])
         if frequent and rid in kept and kept[rid]["closes"]:
+            skipped += 1
             continue  # the round every few hours is for what never closes
         try:
             quote = parse(fetch(config["source"], value["symbol"]), value["symbol"], ctx.at)
-        except (ValueError, RuntimeError):
-            failed.append(value)
+        except (ValueError, RuntimeError) as error:
+            failed[rid] = error
             continue
         ctx.put_record(COLLECTION, quote, record_id=rid)
         kept[rid] = quote
         fresh.add(rid)
     if frequent and not fresh and not failed:
         return None  # nothing here ever closes: nothing to do
-    rows = [row(value, kept.get(record_id(value["symbol"])), record_id(value["symbol"]) in fresh)
-            for value in config["values"]]  # fmt: skip
+    rows = [row(value, kept.get(record_id(value["symbol"])), record_id(value["symbol"]) in fresh,
+                failed.get(record_id(value["symbol"]))) for value in config["values"]]  # fmt: skip
     ctx.publish_surface("glance", card(rows, config, ctx.at.date()), surface_id=SURFACE_ID)
-    if failed:
-        names = ", ".join(value.get("name") or value["symbol"] for value in failed)
+    if failed and not fresh and not skipped:
+        # Only when nothing answered (the service is down, or every symbol is wrong) is the run a
+        # failure Home says so for; a value that stumbles alone shows on its own row, marked old.
+        names = ", ".join(value["name"] or value["symbol"] for value in config["values"])
         raise QuoteFailed(f"Couldn't read {names} from Yahoo Finance; its last figures stay.")
     return {"read": len(fresh)}
 
@@ -128,6 +135,8 @@ def fetch(source, symbol):
                 body = response.read(MAX_BODY + 1)
             break
         except urllib.error.HTTPError as error:
+            if error.code == 404:
+                raise UnknownSymbol(f"no such symbol: {symbol}") from None
             if error.code not in RETRY_STATUSES or last:
                 raise RuntimeError(f"the quote service answered HTTP {error.code}") from None
         except (urllib.error.URLError, OSError) as error:  # timeouts, DNS, refused connections
@@ -153,6 +162,9 @@ def parse(data, symbol, now):
     that holds no usable prices."""
     chart = data.get("chart")
     results = chart.get("result") if isinstance(chart, dict) else None
+    problem = chart.get("error") if isinstance(chart, dict) else None
+    if isinstance(problem, dict) and problem.get("code") == "Not Found":
+        raise UnknownSymbol(f"no such symbol: {symbol}")
     if not isinstance(results, list) or not results or not isinstance(results[0], dict):
         raise ValueError(f"no prices for {symbol}")
     found = results[0]
@@ -280,13 +292,14 @@ def money(value, currency, config):
 
 
 def figure(value, style):
-    """A bound of the range, short enough for two to share a narrow bar: ``12,10``, ``6,3k``,
-    ``61k``; no currency sign (the price has it)."""
-    if abs(value) >= 10000:
+    """A bound of the range at three significant digits, short enough for two to share a narrow
+    bar: ``12,1``, ``8,94``, ``6,3k``, ``61k``; no currency sign (the price has it)."""
+    size = abs(value)
+    if size >= 10000:
         return f"{round(value / 1000)}k"
-    if abs(value) >= 1000:
+    if size >= 1000:
         return f"{number(value / 1000, 1, style)}k"
-    return number(value, 2, style)
+    return number(value, 4 if size < 1 else 2 if size < 10 else 1 if size < 100 else 0, style)
 
 
 def percent(change, style):
@@ -322,10 +335,13 @@ def closed(shown, today):
     return f"Close of {day_words(shown)}"
 
 
-def row(value, quote, fresh):
+def row(value, quote, fresh, error=None):
+    """A value's row: its quote, old when this run did not refresh it, and for one never read,
+    what to say of it (the service not knowing the symbol, or no answer yet)."""
+    said = "Yahoo doesn't know this symbol" if isinstance(error, UnknownSymbol) else "No answer yet"
     return {"name": value["name"] or (quote or {}).get("name") or value["symbol"],
             "symbol": value["symbol"], "quote": quote, "old": quote is not None and not fresh,
-            "failed": quote is None}  # fmt: skip
+            "said": said}  # fmt: skip
 
 
 # --- the card ---
@@ -375,10 +391,10 @@ def line(key, item, config):
     if quote is None:
         return [
             {"id": key, "component": "Row", "align": "center", "children": [f"{key}_who"],
-             "@accessibility": {"label": f"{item['name']}: not read yet"}},
+             "@accessibility": {"label": f"{item['name']}: {item['said']}"}},
             {"id": f"{key}_who", "component": "Column", "gap": "tight",
              "children": [name["id"], f"{key}_about"]},
-            name, words(f"{key}_about", "Not read yet", tone="muted"),
+            name, words(f"{key}_about", item["said"], tone="muted"),
         ]  # fmt: skip
     change, sits = quote["change"], where(quote)
     tone = "done" if change > 0 else "failed" if change < 0 else "muted"
