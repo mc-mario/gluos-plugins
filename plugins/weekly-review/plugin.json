@@ -1,8 +1,8 @@
 {
   "id": "weekly-review",
   "name": "Weekly review",
-  "version": "0.2.2",
-  "requires": {"gluos": ">=1.0.0 <2.0.0"},
+  "version": "0.3.0",
+  "requires": {"gluos": ">=1.5.0 <2.0.0"},
   "description": "Every Sunday evening, and when you ask, writes a note on your week (what you captured each day, what is still open) and asks you one or two questions about how the week felt, whose answers join that note.",
   "category": "notes",
   "preinstalled": true,
@@ -13,11 +13,12 @@
     { "type": "action", "id": "write-this-week" },
     { "type": "action", "id": "skip-questions", "command": false, "handler_only": true },
     { "type": "action", "id": "ask-again", "command": false, "handler_only": true },
-    { "type": "action", "id": "open-note", "command": false, "handler_only": true }
+    { "type": "action", "id": "open-note", "command": false, "handler_only": true },
+    { "type": "action", "id": "open-day", "command": false, "handler_only": true }
   ],
   "capabilities": [
     "objects:read", "objects:create", "objects:write_blocks", "records:read", "records:write",
-    "nodes:propose", "surfaces:screen"
+    "nodes:propose", "surfaces:screen", "day:page"
   ],
   "screens": [
     {
@@ -26,6 +27,7 @@
       "label": "Week",
       "icon": "calendar",
       "sections": [
+        { "id": "colours", "column": "main" },
         { "id": "days", "column": "main" },
         { "id": "open", "column": "main" },
         { "id": "numbers", "column": "side" },
@@ -52,6 +54,7 @@
       "properties": { "ask": { "type": "boolean" } }
     }
   },
+  "widgets": [{ "id": "week", "title": "The week in colour", "file": "week.html" }],
   "max_tool_calls": 15,
   "output_schema": {
     "type": "object",

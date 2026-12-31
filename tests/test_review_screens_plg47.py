@@ -106,7 +106,8 @@ def test_it_declares_a_screen_behind_its_capability() -> None:
         ("week", "Week", "calendar")
     ]
     assert [(x["id"], x["column"]) for x in week["screens"][0]["sections"]] == [
-        ("days", "main"), ("open", "main"), ("numbers", "side"), ("past", "side"),
+        ("colours", "main"), ("days", "main"), ("open", "main"), ("numbers", "side"),
+        ("past", "side"),
     ]  # fmt: skip
 
 
@@ -155,7 +156,7 @@ def test_the_week_screen_counts_the_week_and_opens_what_is_open(
     result, _ = handle(conn, WEEK, refresh(WEEK))
     assert result is None  # the refresh cron only fills the screen: no model run
     screen = sections(conn, WEEK)
-    assert set(screen) == {"days", "open", "numbers", "past"}
+    assert set(screen) == {"colours", "days", "open", "numbers", "past"}
 
     days = parts(screen["days"])
     chart = days["chart"]
@@ -270,7 +271,8 @@ async def test_opening_runs_nothing_and_the_menu_offers_it(
         assert ran.status_code == 200 and ran.json()["run"]["status"] == "ok", ran.text
         shown = (await app.get("/api/v1/surfaces", params={"slot": "screen"})).json()
         assert sorted(s["surface_id"] for s in shown) == [
-            f"plugin:{WEEK}:screen:week:days", f"plugin:{WEEK}:screen:week:numbers",
+            f"plugin:{WEEK}:screen:week:colours", f"plugin:{WEEK}:screen:week:days",
+                f"plugin:{WEEK}:screen:week:numbers",
             f"plugin:{WEEK}:screen:week:open", f"plugin:{WEEK}:screen:week:past",
         ]  # fmt: skip
         before = runs()

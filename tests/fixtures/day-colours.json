@@ -1,0 +1,36 @@
+{
+  "rule": "day-colours",
+  "about": "PPL.8's rule of a day's colour, one table run by both plugins that carry a copy of it (days and weekly-review): changing the rule means changing these cases. A note is {words, tags}; a tag's colour comes from its name (schemas/vectors/rules/tag-colours.json in the core), which is why the cases name the tags: cine is red, casa orange, viaje yellow, ideas green, job cyan, reading purple.",
+  "strength": [
+    {"words": 0, "expected": 38},
+    {"words": 49, "expected": 38},
+    {"words": 50, "expected": 52},
+    {"words": 299, "expected": 52},
+    {"words": 300, "expected": 70},
+    {"words": 5000, "expected": 70}
+  ],
+  "days": [
+    {"name": "nothing written leaves the track", "notes": [], "expected": null},
+    {"name": "words with no tag are grey", "notes": [{"words": 3, "tags": []}],
+     "expected": {"c": "grey", "k": 38}},
+    {"name": "only a tag takes its colour at the lightest", "notes": [{"words": 1, "tags": ["cine"]}],
+     "expected": {"c": "red", "k": 38}},
+    {"name": "a note with no words and a tag still weighs one", "notes": [{"words": 0, "tags": ["casa"]}],
+     "expected": {"c": "orange", "k": 38}},
+    {"name": "the long note's tag outweighs two short ones, strength from all the words",
+     "notes": [{"words": 10, "tags": ["cine"]}, {"words": 10, "tags": ["cine"]}, {"words": 80, "tags": ["casa"]}],
+     "expected": {"c": "orange", "k": 52}},
+    {"name": "two tags that weigh the same: the first to come wins",
+     "notes": [{"words": 320, "tags": ["viaje", "ideas"]}],
+     "expected": {"c": "yellow", "k": 70}},
+    {"name": "the first to come wins whichever note it is in",
+     "notes": [{"words": 40, "tags": ["ideas"]}, {"words": 40, "tags": ["viaje"]}],
+     "expected": {"c": "green", "k": 52}},
+    {"name": "a tag outweighs the untagged notes, and their words count for the strength",
+     "notes": [{"words": 400, "tags": []}, {"words": 2, "tags": ["reading"]}],
+     "expected": {"c": "purple", "k": 70}},
+    {"name": "a tag's weight adds up over the day's notes",
+     "notes": [{"words": 30, "tags": ["job"]}, {"words": 30, "tags": ["job"]}, {"words": 50, "tags": ["cine"]}],
+     "expected": {"c": "cyan", "k": 52}}
+  ]
+}
