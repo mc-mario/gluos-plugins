@@ -391,8 +391,16 @@ def cut(text):
     return text[: LINE_MAX - 1].rsplit(" ", 1)[0].rstrip(",.;:") + "…"
 
 
-def version_of(tag):
-    return re.sub(r"^[vV](?=\d)", "", tag)[:40]
+def version_of(tag, repo=""):
+    """The version a tag names, as people write it: ``v1.2.3``, ``n8n@3.7.9`` and
+    ``solidcraft-0.78.0`` are 1.2.3, 3.7.9 and 0.78.0; a tag that is not one (``nightly``,
+    ``release-2026-12``) is shown as it is."""
+    shown = tag
+    name = repo.rpartition("/")[2]
+    if name:
+        shown = re.sub(rf"^{re.escape(name)}[@-]", "", shown, flags=re.IGNORECASE)
+    shown = re.sub(r"^[vV](?=\d)", "", shown)
+    return (shown if shown[:1].isdigit() else tag)[:40]
 
 
 # --- time ---
@@ -460,7 +468,7 @@ def row_of(ctx, repo, data):
     then = moment(data.get("published_at"))
     row = {"title": repo}
     if data["has_release"]:
-        row["title"] = f"{repo} · {version_of(data['tag'])}"
+        row["title"] = f"{repo} · {version_of(data['tag'], repo)}"
         row["address"] = data["url"]
         said = [age(ctx.at, then)] if then is not None else []
         said += [data["line"]] if data["line"] else []
@@ -483,7 +491,9 @@ def head_card(repo, data):
     """The card: the repository, ``Following`` and its latest version with how long ago, and Stop
     on a line of its own (the card must fit the 288 points of a note's side column)."""
     news = data["has_release"] if data else False
-    said = f"Following · {version_of(data['tag'])} ·" if news else "Following · no releases yet"
+    said = (
+        f"Following · {version_of(data['tag'], repo)} ·" if news else "Following · no releases yet"
+    )
     meta = [{"id": "said", "component": "Text", "variant": "caption", "text": said}]
     if news and moment(data.get("published_at")) is not None:
         meta.append(
@@ -576,7 +586,9 @@ def noticed(ctx, note_id):
         if not data["has_release"]:  # nothing to follow yet, or GitHub said nothing: next save
             continue
         then = moment(data.get("published_at"))
-        detail = f"Latest: {version_of(data['tag'])}" + (f", {ago(ctx.at, then)}" if then else "")
+        detail = f"Latest: {version_of(data['tag'], repo)}" + (
+            f", {ago(ctx.at, then)}" if then else ""
+        )
         question = ctx.ask_human(
             f"Follow releases of {repo}?\n{detail}",
             {
