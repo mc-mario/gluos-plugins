@@ -1,6 +1,6 @@
 {
   "schema": "gluos-plugins/index@1",
-  "generated_at": "2026-12-31T14:42:03Z",
+  "generated_at": "2026-12-31T14:58:26Z",
   "plugins": [
     {
       "id": "bookorbit-hardcover",
@@ -1674,6 +1674,31 @@
       "description": "Every Sunday evening, and when you ask, writes a note on your week (what you captured each day, what is still open) and asks you one or two questions about how the week felt, whose answers join that note.",
       "category": "notes",
       "versions": [
+        {
+          "version": "0.3.0",
+          "published_at": "2026-12-31T14:58:25Z",
+          "sha256": "8fcd2d9b4a6a407fa6567ea7d97ec6b61c246013f92e9df98ede02d3b854807e",
+          "size": 13207,
+          "url": "https://github.com/mc-mario/gluos-plugins/releases/download/weekly-review-v0.3.0/weekly-review-0.3.0.tar.gz",
+          "api_url": "https://api.github.com/repos/mc-mario/gluos-plugins/releases/assets/978633540",
+          "requires": {
+            "gluos": ">=1.5.0 <2.0.0",
+            "python": []
+          },
+          "capabilities": [
+            "objects:read",
+            "objects:create",
+            "objects:write_blocks",
+            "records:read",
+            "records:write",
+            "nodes:propose",
+            "surfaces:screen",
+            "day:page"
+          ],
+          "hosts": [],
+          "self_hosted": false,
+          "notes": []
+        },
         {
           "version": "0.2.2",
           "published_at": "2026-12-26T00:25:09Z",
