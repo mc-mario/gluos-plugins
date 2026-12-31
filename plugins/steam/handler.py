@@ -16,36 +16,56 @@ with what an earlier run kept. A game seen for the first time is only recorded a
 achievements never arrive as news (the "You" tab starts with those of the last two weeks, nothing
 older).
 
-How it is laid out, so a ``game`` view (PPL.7) can join it: the Steam client (``_fetch``) knows
-the wire, ``Store`` keeps records, ``Run`` holds one run's state and flows (``presence``, ``games``,
-``friends``) and the ``*_block`` functions draw. A flow that fails records *why* in ``status``; the
-blocks say it in plain words, so a private profile or a bad key never shows as a stack or a code.
+A game's card (PPL.7), in a note, from the same official API and the same key:
+
+* **The card** (view ``game``, the ``block`` trigger): the game's wide header, ``hours played ·
+  last played``, an **Achievements** meter (unlocked of total), a row of **your rarest unlocked
+  achievements** that scrolls sideways (icon, name, the share of players who have it) and *Open on
+  Steam*. A game with no achievements has the card without the meter and the row, and says so.
+  Steam gives no reviews and no screenshots, and none is read: the review is what the owner writes.
+* **The ``@`` menu** (``mentions``): the owner's library, the game most recently played first, each
+  with its square icon and the card to place. The library is read once and kept
+  (``LIBRARY_MENU_AGE``), so typing asks Steam nothing in the meantime.
+* **The assistant** (tool ``game_card``): when a capture says the owner finished or played a game
+  it names it, the plugin matches the title against the library (never guessing) and answers the
+  card. Steam has no write API, so nothing is recorded outside the note.
+* **The cron** (every four hours) draws every placed card again from what Steam says now.
+
+How it is laid out: the Steam client (``_fetch``) knows the wire, ``Store`` keeps records, ``Run``
+holds one run's state and flows (``presence``, ``games``, ``friends``, the library and a game's
+card data) and the ``*_block`` and ``_game_components`` functions draw. A flow that fails records
+*why* in ``status``; the blocks say it in plain words, so a private profile or a bad key never
+shows as a stack or a code.
 
 Calls stay far inside Steam's 100,000 a day per key: README.md counts them.
 """
 
+import difflib
 import hashlib
 import json
 import re
+import unicodedata
 import urllib.error
 import urllib.parse
 import urllib.request
 from datetime import UTC, datetime, timedelta
 
 API = "https://api.steampowered.com"
-COVER = (
-    "https://cdn.cloudflare.steamstatic.com/steam/apps/{}/header.jpg"  # wide: for a card (PPL.7)
-)
+COVER = "https://cdn.cloudflare.steamstatic.com/steam/apps/{}/header.jpg"  # wide: a card's head
+STORE = "https://store.steampowered.com/app/{}"  # a link out, which needs no grant
 ICON = "https://cdn.cloudflare.steamstatic.com/steamcommunity/public/images/apps/{}/{}.jpg"
-USER_AGENT = "GlueOS-steam/0.1.0"
+USER_AGENT = "GlueOS-steam/0.2.0"
 TIMEOUT_SECONDS = 8
 MAX_BODY = 12 * 1024 * 1024  # a big library's GetOwnedGames is about 1 MB
 PICTURE_HOSTS = ("steamstatic.com", "akamaihd.net", "steamcommunity.com", "steampowered.com")
 
 PROFILE, RECENT, ACTIVITY = ("plugin:steam:profile", "plugin:steam:recent", "plugin:steam:activity")
 CRON_PRESENCE, CRON_GAMES, CRON_FRIENDS = ("*/5 * * * *", "7,37 * * * *", "3,18,33,48 * * * *")
+CRON_CARDS = "17 */4 * * *"  # the cards placed in notes, drawn again
+ID, VIEW = "steam", "game"
 SOURCES = ("profile", "games", "friends")
-KEPT = ("profile", "games", "achieved", "history", "friends", "friend", "feed", "status", "shown")
+KEPT = ("profile", "games", "achieved", "history", "friends", "friend", "feed", "status", "shown",
+        "library", "apps")  # fmt: skip
 
 # --- the plugin's pace; every figure is a number of seconds unless it says otherwise ---
 OWNED_EVERY = 3 * 3600  # GetOwnedGames (the day last played) at most this often
@@ -72,6 +92,19 @@ YOU_ROWS = 8
 FRIEND_ROWS = 10
 STAY = timedelta(days=3)  # a card the plugin stops refreshing leaves Home after this
 SHORT = 32  # the longest a List row's figure may be
+
+# --- a game's card, the ``@`` menu and the assistant's tool (PPL.7) ---
+LIBRARY_MENU_AGE = 6 * 3600  # the ``@`` menu reads the kept library unless it is older than this
+LIBRARY_CARD_AGE = 15 * 60  # a card is drawn from a library no older than this, a cron run's too
+LIBRARY_PRIVATE_AGE = 5 * 60  # a library Steam showed as private is asked again soon
+LIBRARY_CAP = 3000  # games kept of a library: those played last come first
+APP_EVERY = 24 * 3600  # a game's icons and shares of players are read again after this
+MENTION_SECONDS = 1.5  # inside GLUEOS_MENTIONS_TIMEOUT_SEC (2 s), which drops a slow plugin
+MENU_ROWS = 5  # the most a mentions answer may hold
+RARE_ROWS = 8  # your rarest achievements on a card
+CARDS_PER_RUN = 40  # games whose cards one cron run draws again
+CANDIDATES = 5
+ACH_CAP = 1000  # achievements of one game kept in a game's cache
 
 WORDS = {
     "key": "Steam didn't accept the key. Check it in this plugin's settings.",
@@ -127,7 +160,7 @@ class Down(Problem):
 # --- the wire: only api.steampowered.com, only GET, the key only in the query ---
 
 
-def _fetch(path, params, key=None):
+def _fetch(path, params, key=None, timeout=TIMEOUT_SECONDS):
     """One GET of ``API/<path>/`` as parsed JSON. A refused call raises a :class:`Problem` saying
     why in a word; nothing raised carries the address, which holds the key."""
     query = {**params, "format": "json"}
@@ -138,7 +171,7 @@ def _fetch(path, params, key=None):
         headers={"User-Agent": USER_AGENT, "Accept": "application/json"},
     )
     try:
-        with urllib.request.urlopen(request, timeout=TIMEOUT_SECONDS) as response:
+        with urllib.request.urlopen(request, timeout=timeout) as response:
             body = response.read(MAX_BODY + 1)
     except urllib.error.HTTPError as error:
         raise _refusal(error.code, _read(error)) from None
@@ -252,8 +285,17 @@ class Store:
 
 
 def handle(ctx, trigger, payload):
-    if trigger["type"] == "action":
+    kind = trigger["type"]
+    if kind == "mentions":
+        return mentions(ctx, payload)
+    if kind == "block":
+        return draw_block(ctx, payload)
+    if kind == "tool":
+        return game_card(ctx, payload)
+    if kind == "action":
         return Run(ctx, force=True).go(("presence", "games", "friends"))
+    if trigger.get("expr") == CRON_CARDS:
+        return keep_cards(ctx)
     jobs = {CRON_PRESENCE: ("presence",), CRON_GAMES: ("games",), CRON_FRIENDS: ("friends",)}
     return Run(ctx, force=False).go(jobs.get(trigger.get("expr"), ()))
 
@@ -273,6 +315,8 @@ class Run:
         self.calls = 0
         self.fatal = None
         self.downs = 0
+        self.timeout = TIMEOUT_SECONDS
+        self.cards = {}  # appid -> what its card is drawn from, for this run
 
     def go(self, jobs):
         asked = 0
@@ -334,7 +378,8 @@ class Run:
         if self.pause_until > self.now:
             raise Down()
         self.calls += 1
-        return _fetch(path, params, None if path.endswith("PercentagesForApp/v2") else self.key)
+        key = None if path.endswith("PercentagesForApp/v2") else self.key
+        return _fetch(path, params, key, self.timeout)
 
     # -- who --
 
@@ -443,6 +488,7 @@ class Run:
                 "IPlayerService/GetOwnedGames/v1",
                 steamid=self.sid, include_appinfo=1, include_played_free_games=1,
             )  # fmt: skip
+            self.keep_library(owned.get("response") or {})  # one call, two readers
             for g in (owned.get("response") or {}).get("games") or []:
                 if not isinstance(g, dict):
                     continue
@@ -564,15 +610,29 @@ class Run:
     def decorate(self, events):
         """Each unlock's icon (the game's schema) and the share of players who have it."""
         for appid in {e["app"] for e in events}:
-            icons, shares = self.about(appid)
-            for event in (e for e in events if e["app"] == appid):
+            events_of = [e for e in events if e["app"] == appid]
+            icons, shares = self.about(appid, need=[e["api"] for e in events_of])
+            for event in events_of:
                 if event["api"] in icons:
                     event["icon"] = icons[event["api"]]
                 if event["api"] in shares:
                     event["pct"] = shares[event["api"]]
 
-    def about(self, appid):
-        icons, shares = {}, {}
+    def about(self, appid, strict=False, need=()):
+        """``(icons, shares)`` of a game's achievements, by apiname: the icon of each (the game's
+        schema) and the share of players who have it. Kept ``APP_EVERY``, so a card and an unlock
+        ask Steam once a day between them. ``strict``: Steam not answering raises :class:`Down`
+        instead of drawing what is missing as nothing (and nothing is kept then either). ``need``:
+        achievements that must be in what is kept (a game's update brings new ones), else it is
+        read again."""
+        kept = self.store.get("apps", f"app-{appid}")
+        if (
+            kept
+            and self.now - kept["read_at"] < APP_EVERY
+            and all(a in kept["icons"] or a in kept["shares"] for a in need)
+        ):
+            return kept["icons"], kept["shares"]
+        icons, shares, whole = {}, {}, True
         try:
             data = self.get("ISteamUserStats/GetSchemaForGame/v2", appid=appid, l="english")
             game = data.get("game")
@@ -580,9 +640,13 @@ class Run:
             for a in (stats.get("achievements") if isinstance(stats, dict) else None) or []:
                 icon = _picture(a.get("icon")) if isinstance(a, dict) else None
                 if icon and isinstance(a.get("name"), str):
-                    icons[a["name"]] = icon
-        except (NoStats, Private, Down):
+                    icons[a["name"][:200]] = icon
+        except (NoStats, Private):
             pass  # the row then has the game's cover and no icon of its own
+        except Down:
+            if strict:
+                raise
+            whole = False
         try:
             data = self.get(
                 "ISteamUserStats/GetGlobalAchievementPercentagesForApp/v2", gameid=appid
@@ -591,9 +655,20 @@ class Run:
             for a in (found.get("achievements") if isinstance(found, dict) else None) or []:
                 share = _percent(a.get("percent")) if isinstance(a, dict) else None
                 if share is not None and isinstance(a.get("name"), str):
-                    shares[a["name"]] = share
-        except (NoStats, Private, Down):
+                    shares[a["name"][:200]] = share
+        except (NoStats, Private):
             pass
+        except Down:
+            if strict:
+                raise
+            whole = False
+        if whole:
+            self.store.put(
+                "apps",
+                f"app-{appid}",
+                {"read_at": self.now, "icons": dict(list(icons.items())[:ACH_CAP]),
+                 "shares": dict(list(shares.items())[:ACH_CAP])},
+            )  # fmt: skip
         return icons, shares
 
     # -- friends: the list, who is playing, and now and then their achievements --
@@ -870,6 +945,123 @@ class Run:
             row["image"] = {"url": self.game_picture(f["appid"])}
         return row
 
+    # -- the library and what a game's card is drawn from (PPL.7) --
+
+    def ready(self):
+        """The key and the owner's SteamID64, for a run that is not one of the home's flows."""
+        self.key = _valid_key(self.ctx.config.get("api_key"))
+        self.sid = self.steam_id()
+
+    def slowed(self, down):
+        """Steam said 429: no call for a while, and the next run knows it."""
+        if down.slow:
+            self.pause_until = self.now + PAUSE_AFTER_LIMIT
+            self.store.put("status", "status", self.saved_status())
+
+    def keep_library(self, answer):
+        """What ``GetOwnedGames`` said, kept: every game with its name, minutes, the day last played
+        and its square icon, the one played last first. Steam sends nothing at all, not even a
+        count, when the game details are private: that is kept as ``private``."""
+        answer = answer if isinstance(answer, dict) else {}
+        if "game_count" not in answer and "games" not in answer:
+            held = {"read_at": self.now, "games": [], "private": True}
+        else:
+            rows = []
+            for g in answer.get("games") or []:
+                appid = _int(g.get("appid")) if isinstance(g, dict) else None
+                if not appid or not 0 < appid < 2**31:
+                    continue
+                row = {
+                    "appid": appid,
+                    "name": _text(g.get("name"), 200) or f"App {appid}",
+                    "minutes": max(_int(g.get("playtime_forever"), 0), 0),
+                }
+                if _int(g.get("rtime_last_played"), 0) > 0:
+                    row["last"] = _int(g["rtime_last_played"])
+                if _icon(g.get("img_icon_url")):
+                    row["icon"] = g["img_icon_url"]
+                rows.append(row)
+            rows.sort(key=lambda r: (-r.get("last", 0), r["name"].lower()))
+            held = {"read_at": self.now, "games": rows[:LIBRARY_CAP]}
+        self.store.put("library", "library", held)
+        return held
+
+    def library(self, age):
+        """The owner's library as kept, unless it is older than ``age`` seconds: then Steam is
+        asked once more (``Down`` when it does not answer and nothing is kept)."""
+        held = self.store.get("library", "library")
+        if held:
+            limit = min(age, LIBRARY_PRIVATE_AGE) if held.get("private") else age
+            if self.now - held["read_at"] < limit:
+                return held
+        try:
+            data = self.get(
+                "IPlayerService/GetOwnedGames/v1",
+                steamid=self.sid, include_appinfo=1, include_played_free_games=1,
+            )  # fmt: skip
+        except Down as down:
+            self.slowed(down)
+            if held:
+                return held  # stale beats nothing: names and hours move slowly
+            raise
+        except Private:
+            data = {}
+        return self.keep_library(data.get("response"))
+
+    def card(self, appid):
+        """What the card of a game is drawn from: its entry of the library, and its achievements
+        (unlocked of total, your rarest with icon and share). Once per run for each game."""
+        if appid in self.cards:
+            return self.cards[appid]
+        library = self.library(LIBRARY_CARD_AGE)
+        game = next((g for g in library["games"] if g["appid"] == appid), None)
+        data = {"appid": appid, "game": game, "note": "games" if library.get("private") else None}
+        if game is not None:
+            try:
+                self.achievements(data)
+            except Private:
+                data["note"] = "games"
+            except Down as down:
+                self.slowed(down)
+                raise
+        self.cards[appid] = data
+        return data
+
+    def achievements(self, data):
+        appid = data["appid"]
+        try:
+            answer = self.get(
+                "ISteamUserStats/GetPlayerAchievements/v1",
+                steamid=self.sid,
+                appid=appid,
+                l="english",
+            )
+            stats = answer.get("playerstats")
+            rows = stats.get("achievements") if isinstance(stats, dict) else None
+        except NoStats:
+            rows = None  # a game with no stats at all
+        have, total = {}, 0
+        for row in rows if isinstance(rows, list) else []:
+            api = row.get("apiname") if isinstance(row, dict) else None
+            if isinstance(api, str) and api:
+                total += 1
+                if row.get("achieved") == 1:
+                    have[api[:200]] = _text(row.get("name"), 200) or api[:200]
+        data["total"], data["unlocked"] = total, len(have)
+        if not have:
+            return
+        icons, shares = self.about(appid, strict=True)
+        rarest = sorted((shares[a], a) for a in have if a in shares)[:RARE_ROWS]
+        data["rare"] = [
+            {"name": have[a], "share": share, **({"icon": icons[a]} if a in icons else {})}
+            for share, a in rarest
+        ]
+
+    def played(self, stamp):
+        """A day as *last played* says it: *today*, *yesterday*, *on 28 Dec*."""
+        day = self.day(stamp)
+        return day.lower() if day in ("Today", "Yesterday") else f"on {day}"
+
     # -- the owner's time, in words --
 
     def local(self, stamp):
@@ -928,3 +1120,274 @@ def _card(title, status, children, extra=()):
         parts.append({"id": "status", "component": "Text", "variant": "caption", "text": status})
     order = [p["id"] for p in parts] + [c["id"] for c in children]
     return [{"id": "root", "component": "Column", "children": order}, *parts, *children, *extra]
+
+
+# --- a game's card, the ``@`` menu and the assistant's tool (PPL.7) ---
+
+
+def _owner(problem):
+    """The owner's words for a :class:`Problem` a card, the menu or the tool met."""
+    return SteamError(WORDS["games" if isinstance(problem, Private) else problem.kind])
+
+
+def _ready(ctx):
+    """A run of the library's side, set up with the key and the account, or the owner's words."""
+    run = Run(ctx, force=False)
+    try:
+        run.ready()
+    except Problem as problem:
+        raise _owner(problem) from None
+    return run
+
+
+def _plain(text):
+    """A title the way it is compared: no case, accents, marks or punctuation (*Marvel's
+    Spider-Man™* is *marvels spider man*)."""
+    text = unicodedata.normalize("NFKD", text.replace("™", "").replace("®", "").replace("©", ""))
+    kept = (" " if not (c.isalnum() or c.isspace() or c in "'’`") else c for c in text.casefold())
+    return " ".join(
+        "".join(c for c in kept if c not in "'’`" and not unicodedata.combining(c)).split()
+    )
+
+
+def _facts(run, game):
+    """*9.5 h played · last played on 28 Dec*, or what is true of a game never played."""
+    if not game["minutes"]:
+        return "Not played yet"
+    hours = _hours(game["minutes"])
+    if game.get("last"):
+        return f"{hours} played · last played {run.played(game['last'])}"
+    return f"{hours} played"
+
+
+def mentions(ctx, payload):
+    """``{entries}`` for the words the owner is typing in a note's ``@`` menu: up to five games of
+    their library, the one starting with the words first and then the one played most recently,
+    each with its square icon and the card to place. The library is read from the records unless
+    it is old (``LIBRARY_MENU_AGE``), so a keystroke asks Steam nothing. Nothing is written but
+    that cache."""
+    plain = _plain(payload["q"])
+    if not plain or not ctx.config.get("api_key"):
+        return {"entries": []}
+    run = _ready(ctx)
+    run.timeout = MENTION_SECONDS
+    try:
+        library = run.library(LIBRARY_MENU_AGE)
+    except Down:
+        return {"entries": []}  # the menu stays quiet while Steam does not answer
+    except Problem as problem:
+        raise _owner(problem) from None
+    if library.get("private"):
+        raise SteamError(WORDS["games"])
+    found = [g for g in library["games"] if all(t in _plain(g["name"]) for t in plain.split())]
+    found.sort(key=lambda g: (_plain(g["name"]) != plain, not _plain(g["name"]).startswith(plain)))
+    entries = []
+    for g in found[
+        :MENU_ROWS
+    ]:  # the library is kept most recently played first, and sort is stable
+        if g.get("last"):
+            said = f"{_hours(g['minutes'])} · played {run.played(g['last'])}"
+        else:
+            said = f"{_hours(g['minutes'])} · in your library" if g["minutes"] else "Not played yet"
+        entry = {
+            "id": f"game:{g['appid']}",
+            "title": g["name"],
+            "subtitle": said,
+            "place": {"label": "Place its card", "view": VIEW, "params": {"appid": g["appid"]}},
+        }
+        if g.get("icon"):
+            entry["image"] = ICON.format(g["appid"], g["icon"])
+        entries.append(entry)
+    return {"entries": entries}
+
+
+def game_card(ctx, payload):
+    """The assistant's tool: the card of a game the owner says they finished or played. The title
+    is matched against the owner's library (the name as it is, then without case, accents and
+    punctuation) and a game that is not exactly one of them is never guessed: the answer names the
+    closest few and puts no card in the note. Steam has no write API: nothing is recorded outside
+    the note."""
+    run = _ready(ctx)
+    try:
+        library = run.library(LIBRARY_CARD_AGE)
+    except Problem as problem:
+        raise _owner(problem) from None
+    if library.get("private"):
+        raise SteamError(WORDS["games"])
+    games, title = library["games"], payload["title"]
+    found = [g for g in games if g["appid"] == payload.get("appid")] or _exact(games, title)
+    if len(found) != 1:
+        return _closest(games, title, found, payload)
+    (game,) = found
+    return {
+        "done": f"Put the Steam card of {game['name']} in the note",
+        "added": True,
+        "card": {"view": VIEW, "label": game["name"][:200], "params": {"appid": game["appid"]}},
+    }
+
+
+def _exact(games, title):
+    """The games called exactly that, else those that only differ in case, accents or marks."""
+    same = [g for g in games if g["name"] == title.strip()]
+    plain = _plain(title)
+    return same or [g for g in games if plain and _plain(g["name"]) == plain]
+
+
+def _closest(games, title, found, payload):
+    """``{done, candidates}``: no single game is called that, so none is chosen. A few that are
+    near it, the closest first, for the assistant to name in another call when it is sure."""
+    plain, near = _plain(title), []
+    for g in games:
+        name = _plain(g["name"])
+        score = difflib.SequenceMatcher(None, plain, name).ratio()
+        if plain and (plain in name or name in plain):
+            score = max(score, 0.75)
+        if score >= 0.5:
+            near.append((-score, -g.get("last", 0), g))
+    near = [g for _, _, g in sorted(near, key=lambda n: n[:2])][:CANDIDATES]
+    if len(found) > 1:
+        near = found[:CANDIDATES]  # several games carry that very name: a year or the appid tells
+    if near:
+        how = "several games are called that" if len(found) > 1 else "the closest are"
+        said = ", ".join(g["name"] for g in near[:3])
+        done = f"Nothing in your Steam library is called {title}: {how} {said}"
+        if len(near) == 1 and len(found) <= 1:
+            done = done.replace("the closest are", "the closest is")
+    else:
+        done = f"Nothing in your Steam library is called {title}, and nothing is close to it"
+    return {
+        "done": done,
+        "added": False,
+        "candidates": [{"title": g["name"], "appid": g["appid"]} for g in near],
+        "not_done": [k for k in ("title", "appid") if k in payload],
+    }
+
+
+def draw_block(ctx, payload):
+    """The ``block`` trigger: the card of a block just placed in a note, or asked to draw again.
+    Raises the owner's words when Steam cannot answer, so the block says so and offers Retry."""
+    run = _ready(ctx)
+    block = {key: payload[key] for key in ("object_id", "block_id", "params")}
+    try:
+        data = _draw(ctx, run, block)
+    except Problem as problem:
+        raise _owner(problem) from None
+    named = (data["game"] or {}).get("name", "a game")
+    return {"done": f"Drew the Steam card of {named}"}
+
+
+def keep_cards(ctx):
+    """The cron, every four hours: each card placed in a note drawn again from what Steam says
+    now. One game's data serves all of its cards, at most ``CARDS_PER_RUN`` games a run, and a
+    card Steam cannot answer for keeps the drawing it has."""
+    placed = ctx.blocks(VIEW)
+    run = _ready(ctx) if placed else None
+    if run is None:
+        return None
+    drew = kept = 0
+    for block in placed:
+        if block["params"]["appid"] not in run.cards and len(run.cards) >= CARDS_PER_RUN:
+            kept += 1
+            continue
+        try:
+            _draw(ctx, run, block)
+            drew += 1
+        except Down:
+            kept += 1
+        except Problem as problem:
+            raise _owner(problem) from None
+    for record_id, data in list(run.store.all("apps").items()):
+        if data["read_at"] < run.now - KEEP_GAMES:
+            run.store.drop("apps", record_id)
+    said = "one Steam card" if drew == 1 else f"{drew} Steam cards"
+    return {"done": f"Drew {said} again", "drew": drew, "kept": kept, "calls": run.calls}
+
+
+def _draw(ctx, run, block):
+    """One placed block, filled with the card of the game as Steam says it now."""
+    data = run.card(block["params"]["appid"])
+    ctx.publish_surface(
+        "object.block",
+        _game_components(run, data),
+        surface_id=f"plugin:{ID}:object.block:{block['block_id']}",
+        target_object_id=block["object_id"],
+    )
+    return data
+
+
+def _game_components(run, data):
+    """The card, from ``schemas/catalog.json`` alone as the mock's *Juego en una nota* draws it:
+    the game's wide header, its name and ``hours played · last played``, the Achievements meter,
+    a row of your rarest unlocked ones that scrolls sideways, and *Open on Steam*. A game with no
+    achievements, one that is not in the library and one whose details are private each say so in
+    place of what they cannot show."""
+    appid, game, note = data["appid"], data["game"], data["note"]
+    name = game["name"] if game else None
+    parts = [{"id": "cover", "component": "Image", "url": COVER.format(appid),
+              "description": name or "The game's header on Steam"}]  # fmt: skip
+    head = [{"id": "name", "component": "Text", "variant": "title", "text": name}] if name else []
+    body = []
+    if note:
+        body.append(_quiet("note", WORDS[note], "failed"))
+    elif game is None:
+        body.append(_quiet("note", "This game isn't in your Steam library."))
+    else:
+        head.append(_quiet("facts", _facts(run, game)))
+        body += _achievements_parts(data)
+    if head:
+        parts.append({"id": "head", "component": "Column", "children": [h["id"] for h in head],
+                      "gap": "tight"})  # fmt: skip
+        parts += head
+    parts += body
+    parts += [
+        {"id": "open", "component": "Button", "variant": "borderless", "child": "open_label",
+         "address": STORE.format(appid)},
+        {"id": "open_label", "component": "Text", "text": "Open on Steam"},
+    ]  # fmt: skip
+    top = [p["id"] for p in parts if p["id"] in ("cover", "head", "meter", "rare", "note", "none")]
+    return [
+        {"id": "root", "component": "Column", "children": [*top, "open"], "gap": "medium"},
+        *parts,
+    ]  # fmt: skip
+
+
+def _achievements_parts(data):
+    """The meter and the row of the rarest, or the plain words for a game that has none."""
+    total, unlocked = data["total"], data["unlocked"]
+    if not total:
+        return [_quiet("none", "This game has no achievements.")]
+    parts = [{"id": "meter", "component": "Meter", "label": "Achievements", "value": unlocked,
+              "max": total}]  # fmt: skip
+    if not unlocked:
+        return [*parts, _quiet("none", "You haven't unlocked any yet.")]
+    rare = data.get("rare") or []
+    if not rare:
+        return [*parts, _quiet("none", "Steam shares no rarity for this game's achievements.")]
+    kids, cells = [], []
+    for i, r in enumerate(rare):
+        cell = [f"r{i}_name", f"r{i}_share"]
+        if r.get("icon"):
+            cells.append({"id": f"r{i}_icon", "component": "Image", "url": r["icon"],
+                          "variant": "smallFeature", "description": r["name"]})  # fmt: skip
+            cell.insert(0, f"r{i}_icon")
+        cells += [
+            {"id": f"r{i}_name", "component": "Text", "variant": "caption", "text": r["name"]},
+            {"id": f"r{i}_share", "component": "Text", "variant": "caption", "tone": "muted",
+             "text": _share(r["share"])},
+        ]  # fmt: skip
+        cells.append({"id": f"r{i}", "component": "Column", "children": cell, "gap": "tight"})
+        kids.append(f"r{i}")
+    return [
+        *parts,
+        {"id": "rare", "component": "Column", "gap": "small",
+         "children": ["rare_title", "rare_row"]},
+        _quiet("rare_title", "Your rarest achievements"),
+        {"id": "rare_row", "component": "Row", "children": kids, "gap": "medium",
+         "overflow": "scroll", "align": "start"},
+        *cells,
+    ]  # fmt: skip
+
+
+def _quiet(identifier, text, tone=None):
+    return {"id": identifier, "component": "Text", "variant": "caption", "text": text,
+            **({"tone": tone} if tone else {})}  # fmt: skip

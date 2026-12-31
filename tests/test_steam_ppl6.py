@@ -313,7 +313,12 @@ def test_it_declares_three_home_blocks_and_asks_for_no_more_than_it_uses() -> No
         "Recently played",
         "Steam activity",
     ]
-    assert sorted(manifest["capabilities"]) == ["records:read", "records:write", "surfaces:glance"]
+    assert sorted(manifest["capabilities"]) == [
+        "records:read",
+        "records:write",
+        "surfaces:glance",
+        "surfaces:object.block",  # the game card of PPL.7 (tests/test_steam_game_ppl7.py)
+    ]
     assert manifest["config_schema"]["properties"]["api_key"]["writeOnly"] is True
     assert manifest["mode"] == "deterministic"
     assert "api.steampowered.com" in manifest["description"]
