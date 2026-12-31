@@ -1,7 +1,40 @@
 {
   "schema": "gluos-plugins/index@1",
-  "generated_at": "2026-12-30T22:24:39Z",
+  "generated_at": "2026-12-31T07:13:08Z",
   "plugins": [
+    {
+      "id": "bookorbit-hardcover",
+      "name": "BookOrbit + Hardcover",
+      "description": "Conecta Gluos con tu BookOrbit y tu Hardcover: busca libros, une la ficha de Hardcover con tu progreso, subrayados, notas, marcadores y palabras de BookOrbit, muestra una tarjeta al mencionar un libro, lo añade a tus listas de Hardcover y actualiza estado, progreso y diario de lectura. Necesita la dirección y la clave de API de BookOrbit y un token de API de Hardcover; cómo se consiguen está en el README.md del plugin.",
+      "category": "apps",
+      "icon": "book",
+      "versions": [
+        {
+          "version": "0.3.1",
+          "published_at": "2026-12-31T07:13:00Z",
+          "sha256": "1a13a273e64099054f0a45c8c48a862bb106da79649a3c5e9f81dec8ad03b832",
+          "size": 24890,
+          "url": "https://github.com/mc-mario/gluos-plugins/releases/download/bookorbit-hardcover-v0.3.1/bookorbit-hardcover-0.3.1.tar.gz",
+          "api_url": "https://api.github.com/repos/mc-mario/gluos-plugins/releases/assets/976574808",
+          "requires": {
+            "gluos": ">=1.0.0 <2.0.0",
+            "python": []
+          },
+          "capabilities": [
+            "external:hardcover_write",
+            "files:write",
+            "surfaces:glance",
+            "surfaces:object.block"
+          ],
+          "hosts": [
+            "api.hardcover.app",
+            "hardcover.app"
+          ],
+          "self_hosted": true,
+          "notes": []
+        }
+      ]
+    },
     {
       "id": "daily-game",
       "name": "Daily game",
