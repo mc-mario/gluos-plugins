@@ -11,10 +11,11 @@ Near its high                                      −0,0 %
 ```
 
 Each row is the value's name over where it sits (*Near its high*, *Near its low* or *In its range*: the top
-and the bottom tenth of the year's range are the first two), the year's range, and the price over the day's
+and the bottom tenth of the year's range are the first two), the year's range (its two ends at three
+significant digits, `12,1` and `15,0`, `6,3k`, `61k`), and the price over the day's
 change, green for a rise and red for a fall. The block's caption says which close it shows: *Today's close*,
 *Yesterday's close*, *Friday's close* or *Close of 25 Dec*. A value that does not answer keeps its last row,
-marked *Old · 29 Dec*, and its page in Settings says which one could not be read.
+marked *Old · 29 Dec*, and Home says nothing more: the run only counts as failed, with the line *Markets isn't updating*, when no value answered at all (Yahoo is down or every symbol is wrong). A value that never answered has its row too, saying *Yahoo doesn't know this symbol* or *No answer yet*.
 
 ## Where the figures come from
 

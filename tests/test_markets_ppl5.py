@@ -213,7 +213,7 @@ def test_a_value_up_is_done_toned_with_where_it_sits_its_year_and_its_price(
     assert fund["change"]["text"] == "+1.2%" and fund["change"]["tone"] == "done"
     assert fund["under"]["text"] == "Near its high"  # 14.77 of 12.10..15.02 is 92%
     assert fund["price"]["text"] == "€14.77"
-    assert (fund["lo"]["text"], fund["hi"]["text"]) == ("12.10", "15.02")
+    assert (fund["lo"]["text"], fund["hi"]["text"]) == ("12.1", "15.0")
     bar = found["v0_range"]
     assert bar["component"] == "Range"
     assert (bar["low"], bar["high"], bar["mark"]) == (12.10, 15.02, 14.77)
@@ -258,7 +258,7 @@ def test_a_value_at_its_high_is_near_its_high_with_its_mark_at_the_end_of_the_tr
     assert (found["v2_range"]["low"], found["v2_range"]["mark"]) == (8.5, 8.5)
 
 
-def test_a_value_that_does_not_answer_keeps_its_last_row_marked_old_with_its_date(
+def test_a_value_that_does_not_answer_keeps_its_last_row_old_and_the_run_still_succeeds(
     installed: sqlite3.Connection, yahoo: FakeYahoo
 ) -> None:
     answers(yahoo)
@@ -266,29 +266,48 @@ def test_a_value_that_does_not_answer_keeps_its_last_row_marked_old_with_its_dat
     run(installed, EVENING, at=datetime(2026, 12, 30, 23, 30, tzinfo=UTC))
     yahoo.replies["^GSPC"] = urllib.error.URLError("no route")
     yahoo.replies[FUND] = chart(FUND, [14.5, 14.6, 14.77], low=12.10, high=15.02)
-    with pytest.raises(Exception, match="Couldn't read S&P 500") as failed:
-        run(installed)
-    assert getattr(failed.value, "for_owner", False)
-    found = components(installed)  # the card was published before the run failed
+    assert run(installed) == {"read": 3}  # no failed run, so no "isn't updating" on Home
+    found = components(installed)
     index = texts(found, "v1")
     assert index["under"]["text"] == "Old · 30 Dec" and "change" not in index
     assert index["price"]["text"] == "$7,331"
     assert "old figures from 30 Dec" in found["v1"]["@accessibility"]["label"]
     assert texts(found, "v0")["change"]["text"] == "+1.2%"  # the others are as fresh as ever
     assert found["status"]["text"] == "Yesterday's close"
+    health = installed.execute(
+        "SELECT degraded_since, last_error FROM source_health WHERE plugin_id = ?", (ID,)
+    ).fetchone()
+    assert health["degraded_since"] is None and health["last_error"] is None
 
 
-def test_a_value_never_read_says_so_and_the_card_still_draws(
+def test_a_value_never_answered_still_has_its_row_in_plain_words(
     installed: sqlite3.Connection, yahoo: FakeYahoo
 ) -> None:
     answers(yahoo)
     yahoo.replies["SAN.MC"] = {"chart": {"result": None, "error": {"code": "Not Found"}}}
-    follow(installed)
-    with pytest.raises(Exception, match="Santander"):
-        run(installed)
+    yahoo.replies["ITX.MC"] = urllib.error.URLError("no route")
+    follow(installed, values=[*VALUES, {"symbol": "ITX.MC", "name": "Inditex"}])
+    assert run(installed) == {"read": 3}  # the others answered: the run succeeds
     found = components(installed)
-    assert found["v2_about"]["text"] == "Not read yet"
-    assert "v2_range" not in found and texts(found, "v0")["name"]["text"] == "Fidelity MSCI World"
+    assert found["v2_about"]["text"] == "Yahoo doesn't know this symbol"
+    assert found["v4_about"]["text"] == "No answer yet"
+    assert found["v2_name"]["text"] == "Santander" and "v2_range" not in found
+    assert len(rows(found)) == 5 and texts(found, "v0")["name"]["text"] == "Fidelity MSCI World"
+
+
+def test_when_no_value_answers_the_run_fails_after_publishing_what_it_has(
+    installed: sqlite3.Connection, yahoo: FakeYahoo
+) -> None:
+    answers(yahoo)
+    follow(installed)
+    run(installed)
+    for symbol in yahoo.replies:
+        yahoo.replies[symbol] = urllib.error.URLError("no route")
+    with pytest.raises(Exception, match="Couldn't read") as failed:
+        run(installed, EVENING)
+    assert getattr(failed.value, "for_owner", False)
+    found = components(installed)  # every row is as it was, marked old
+    assert all(texts(found, f"v{i}")["under"]["text"].startswith("Old") for i in range(2))
 
 
 def test_the_currencys_format_follows_the_settings(
@@ -300,7 +319,7 @@ def test_the_currencys_format_follows_the_settings(
     found = components(installed)
     assert texts(found, "v0")["price"]["text"] == "14,77 €"
     assert texts(found, "v0")["change"]["text"] == "+1,2 %"
-    assert texts(found, "v0")["lo"]["text"] == "12,10"
+    assert texts(found, "v0")["lo"]["text"] == "12,1"
     assert texts(found, "v3")["price"]["text"] == "88.410 €"
     assert (texts(found, "v3")["lo"]["text"], texts(found, "v3")["hi"]["text"]) == ("61k", "109k")
     follow(installed, number_format="1 234,56", currency_position="before the price")
