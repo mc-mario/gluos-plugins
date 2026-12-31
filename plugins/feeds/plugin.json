@@ -250,7 +250,7 @@
               "description": "One of: hn; lobsters; lobsters:rust (a tag); r/python (hot), r/python new, r/python top day, r/python top week; or the web address of an RSS or Atom feed."
             },
             "large_picture": {
-              "title": "Large picture and two lines (feeds with pictures, subreddits)",
+              "title": "Large picture and two lines",
               "type": "boolean",
               "default": false,
               "description": "Feeds with pictures and subreddits only: this source's rows that have a picture show it large, with two lines of what the item says. Your browser loads each picture from the source's own servers. Hacker News and Lobsters give none and ignore it."
