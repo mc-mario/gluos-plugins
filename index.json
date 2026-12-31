@@ -1,6 +1,6 @@
 {
   "schema": "gluos-plugins/index@1",
-  "generated_at": "2026-12-31T14:34:10Z",
+  "generated_at": "2026-12-31T14:36:50Z",
   "plugins": [
     {
       "id": "bookorbit-hardcover",
@@ -1215,6 +1215,37 @@
           ],
           "hosts": [],
           "self_hosted": true,
+          "notes": []
+        }
+      ]
+    },
+    {
+      "id": "steam",
+      "name": "Steam",
+      "description": "Shows your Steam profile, what you played in the last two weeks and your achievements on Home, as three blocks you add one by one: Steam (who you are, and what you are playing now or when you were last seen), Recently played (a row per game with its hours and the day you last played it) and Steam activity (the achievements you unlocked, newest first, and friends playing now with the achievements they unlocked in games you both played lately). It reads only Valve's official Steam Web API (https://api.steampowered.com) with your own key, and shows game icons and avatars from Steam's image servers (https://cdn.cloudflare.steamstatic.com); it reads no web page and makes no model call. Your profile's game details must be public. Setup, the calls it makes and its limits are in README.md in this plugin's folder. Gluos uses Steam but is not endorsed or certified by Valve.",
+      "category": "home",
+      "versions": [
+        {
+          "version": "0.1.0",
+          "published_at": "2026-12-31T14:36:49Z",
+          "sha256": "086eabc0d694e66196b748ced6f3daf5751bc441030917d86327591faf613f2b",
+          "size": 15705,
+          "url": "https://github.com/mc-mario/gluos-plugins/releases/download/steam-v0.1.0/steam-0.1.0.tar.gz",
+          "api_url": "https://api.github.com/repos/mc-mario/gluos-plugins/releases/assets/978534357",
+          "requires": {
+            "gluos": ">=1.0.0 <2.0.0",
+            "python": []
+          },
+          "capabilities": [
+            "records:read",
+            "records:write",
+            "surfaces:glance"
+          ],
+          "hosts": [
+            "api.steampowered.com",
+            "cdn.cloudflare.steamstatic.com"
+          ],
+          "self_hosted": false,
           "notes": []
         }
       ]
