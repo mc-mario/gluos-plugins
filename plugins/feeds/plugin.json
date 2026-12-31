@@ -1,9 +1,9 @@
 {
   "id": "feeds",
   "name": "Feeds",
-  "version": "0.2.3",
-  "requires": {"gluos": ">=1.0.0 <2.0.0"},
-  "description": "Shows news on Home in one card, with a tab for each source you add, up to 20: Hacker News, Lobsters, a subreddit, or any RSS or Atom address. Each source is read every 30 minutes, and when you refresh the card, and shows its newest 15 items. Keep on a row saves it in your Karakeep when that plugin is on, or makes a note with its link and source. Reddit needs an app you register once at reddit.com/prefs/apps (see Settings). A source that can't be read keeps its last items and says so on its tab. No assistant run.",
+  "version": "0.3.0",
+  "requires": {"gluos": ">=1.5.0 <2.0.0"},
+  "description": "Shows news on Home in one card, with a tab for each source you add, up to 20: Hacker News, Lobsters, a subreddit, or any RSS or Atom address. Each source is read every 30 minutes, and when you refresh the card, and shows its newest 15 items. Keep on a row saves it in your Karakeep when that plugin is on, or makes a note with its link and source. Reddit needs an app you register once at reddit.com/prefs/apps (see Settings). A feed with pictures or a subreddit can show its rows with a large picture and two lines (a switch on its source). A source that can't be read keeps its last items and says so on its tab. No assistant run.",
   "category": "home",
   "mode": "deterministic",
   "triggers": [
@@ -114,6 +114,10 @@
               "image": {
                 "type": "string",
                 "maxLength": 2048
+              },
+              "summary": {
+                "type": "string",
+                "maxLength": 280
               }
             }
           }
@@ -244,6 +248,12 @@
               "minLength": 1,
               "maxLength": 300,
               "description": "One of: hn; lobsters; lobsters:rust (a tag); r/python (hot), r/python new, r/python top day, r/python top week; or the web address of an RSS or Atom feed."
+            },
+            "large_picture": {
+              "title": "Large picture and two lines (feeds with pictures, subreddits)",
+              "type": "boolean",
+              "default": false,
+              "description": "Feeds with pictures and subreddits only: this source's rows that have a picture show it large, with two lines of what the item says. Your browser loads each picture from the source's own servers. Hacker News and Lobsters give none and ignore it."
             }
           }
         }
