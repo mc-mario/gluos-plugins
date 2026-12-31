@@ -4,7 +4,7 @@ Conecta Gluos con tu Donetick (la aplicación de tareas del hogar en tu propio s
 
 ## Qué hace
 
-- **Tareas de hoy en Home**: una tarjeta con las tareas que vencen hoy y las que ya están vencidas, ordenadas por fecha. Cada fila tiene el botón **Hecha**, que la marca como completada en Donetick al momento. La tarjeta se vuelve a dibujar cada 30 minutos y después de cada cambio.
+- **Tareas de hoy en Home**: una tarjeta con las tareas que vencen hoy y las que ya están vencidas, ordenadas por fecha. Cada fila empieza por un círculo que, al pulsarlo, la marca como completada en Donetick al momento. La tarjeta se vuelve a dibujar cada 30 minutos y después de cada cambio.
 - **Herramientas para el asistente**: `list_chores` (leer las de hoy y las vencidas), `complete_chore` (marcar una hecha) y `create_chore` (crear una tarea de una vez o recurrente).
 - **Orden «Nueva tarea»**: desde la barra de órdenes se crea una tarea escribiendo su nombre; entiende fechas sencillas en hora local, por ejemplo «Regar las plantas mañana 18:00» o «Pasar la aspiradora cada semana».
 - `GET /api/v1/chores/history` da lo completado hoy para el resumen de la tarjeta, sin una llamada por tarea.
