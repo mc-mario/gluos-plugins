@@ -1,19 +1,50 @@
 {
   "id": "steam",
   "name": "Steam",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "mark": "selfhst:steam",
-  "requires": {"gluos": ">=1.0.0 <2.0.0"},
-  "description": "Shows your Steam profile, what you played in the last two weeks and your achievements on Home, as three blocks you add one by one: Steam (who you are, and what you are playing now or when you were last seen), Recently played (a row per game with its hours and the day you last played it) and Steam activity (the achievements you unlocked, newest first, and friends playing now with the achievements they unlocked in games you both played lately). It reads only Valve's official Steam Web API (https://api.steampowered.com) with your own key, and shows game icons and avatars from Steam's image servers (https://cdn.cloudflare.steamstatic.com); it reads no web page and makes no model call. Your profile's game details must be public. Setup, the calls it makes and its limits are in README.md in this plugin's folder. Gluos uses Steam but is not endorsed or certified by Valve.",
+  "requires": {"gluos": ">=1.4.0 <2.0.0"},
+  "description": "Shows your Steam profile, what you played in the last two weeks and your achievements on Home, as three blocks you add one by one: Steam (who you are, and what you are playing now or when you were last seen), Recently played (a row per game with its hours and the day you last played it) and Steam activity (the achievements you unlocked, newest first, and friends playing now with the achievements they unlocked in games you both played lately). It also puts a game's card in a note: type @ and pick a game of your library (the one you played last first) or let the assistant add it when a note says you finished or played one; the card has the game's header picture, your hours and when you last played, an Achievements meter and a row of your rarest achievements, kept up to date every few hours. It records nothing in Steam. It reads only Valve's official Steam Web API (https://api.steampowered.com) with your own key, and shows game icons, headers and avatars from Steam's image servers (https://cdn.cloudflare.steamstatic.com) and links the card to the game's store page (https://store.steampowered.com); it reads no web page and makes no model call. Your profile's game details must be public. Setup, the calls it makes and its limits are in README.md in this plugin's folder. Gluos uses Steam but is not endorsed or certified by Valve.",
   "category": "home",
   "mode": "deterministic",
   "triggers": [
     { "type": "cron", "expr": "*/5 * * * *" },
     { "type": "cron", "expr": "7,37 * * * *" },
     { "type": "cron", "expr": "3,18,33,48 * * * *" },
+    { "type": "cron", "expr": "17 */4 * * *" },
+    { "type": "mentions", "min_chars": 2 },
+    { "type": "block" },
+    {
+      "type": "tool",
+      "name": "game_card",
+      "description": "Put the Steam card of a game in the note when the capture says the owner finished, beat or played it (for example 'terminé Big Walk con Ana', 'finished Hades last night'). Only for a game on the owner's Steam. Matches the title against the owner's Steam library and adds the card only when exactly one game is called that (a title may differ in case, accents or punctuation); it never guesses. Records nothing in Steam (Steam has no write API) and changes nothing outside the note; the card shows the game's header, the hours played, the achievements unlocked and the rarest ones, from Steam. When no game is called that, nothing is added and candidates lists the closest games in the library (title, appid): if one is plainly the game the owner means, call again with the same title and its appid; otherwise leave it, say so and do not ask the owner. Returns {done, added}, and candidates when nothing was added.",
+      "doing": "Looking the game up on Steam",
+      "did": "Looked the game up on Steam",
+      "input_schema": {
+        "type": "object",
+        "required": ["title"],
+        "additionalProperties": false,
+        "properties": {
+          "title": { "type": "string", "minLength": 1, "maxLength": 200, "description": "The game's title as the owner wrote it" },
+          "appid": { "type": "integer", "minimum": 1, "maximum": 2147483647, "description": "Steam's appid, copied from candidates of an earlier call. Leave it out in the first call" }
+        }
+      }
+    },
     { "type": "action", "id": "refresh" }
   ],
-  "capabilities": ["records:read", "records:write", "surfaces:glance"],
+  "views": [
+    {
+      "id": "game",
+      "title": "Steam game",
+      "params_schema": {
+        "type": "object",
+        "required": ["appid"],
+        "additionalProperties": false,
+        "properties": { "appid": { "type": "integer", "minimum": 1, "maximum": 2147483647 } }
+      }
+    }
+  ],
+  "capabilities": ["records:read", "records:write", "surfaces:glance", "surfaces:object.block"],
   "home_blocks": [
     {
       "surface_id": "plugin:steam:profile",
@@ -257,6 +288,41 @@
     "shown": {
       "type": "object",
       "additionalProperties": { "type": "string", "maxLength": 64 }
+    },
+    "library": {
+      "type": "object",
+      "required": ["read_at", "games"],
+      "additionalProperties": false,
+      "properties": {
+        "read_at": { "type": "integer" },
+        "private": { "type": "boolean" },
+        "games": {
+          "type": "array",
+          "maxItems": 3000,
+          "items": {
+            "type": "object",
+            "required": ["appid", "name", "minutes"],
+            "additionalProperties": false,
+            "properties": {
+              "appid": { "type": "integer" },
+              "name": { "type": "string", "maxLength": 200 },
+              "minutes": { "type": "integer" },
+              "last": { "type": "integer" },
+              "icon": { "type": "string", "maxLength": 40 }
+            }
+          }
+        }
+      }
+    },
+    "apps": {
+      "type": "object",
+      "required": ["read_at", "icons", "shares"],
+      "additionalProperties": false,
+      "properties": {
+        "read_at": { "type": "integer" },
+        "icons": { "type": "object", "additionalProperties": { "type": "string", "maxLength": 300 } },
+        "shares": { "type": "object", "additionalProperties": { "type": "number" } }
+      }
     }
   },
   "entry": { "handler": "handler.py" }
