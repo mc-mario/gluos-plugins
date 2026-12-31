@@ -4,7 +4,7 @@
   "version": "0.1.0",
   "mark": "selfhst:steam",
   "requires": {"gluos": ">=1.0.0 <2.0.0"},
-  "description": "Shows your Steam profile, what you played in the last two weeks and your achievements on Home, as three blocks you add one by one: Steam (who you are, and what you are playing now or when you were last seen), Recently played (a row per game with its hours and the day you last played it) and Steam activity (the achievements you unlocked, newest first, and friends playing now with the achievements they unlocked in games you both played lately). It reads only Valve's official Steam Web API (https://api.steampowered.com) with your own key, and shows covers and icons from Steam's image servers (https://cdn.cloudflare.steamstatic.com); it reads no web page and makes no model call. Your profile's game details must be public. Setup, the calls it makes and its limits are in README.md in this plugin's folder. Gluos uses Steam but is not endorsed or certified by Valve.",
+  "description": "Shows your Steam profile, what you played in the last two weeks and your achievements on Home, as three blocks you add one by one: Steam (who you are, and what you are playing now or when you were last seen), Recently played (a row per game with its hours and the day you last played it) and Steam activity (the achievements you unlocked, newest first, and friends playing now with the achievements they unlocked in games you both played lately). It reads only Valve's official Steam Web API (https://api.steampowered.com) with your own key, and shows game icons and avatars from Steam's image servers (https://cdn.cloudflare.steamstatic.com); it reads no web page and makes no model call. Your profile's game details must be public. Setup, the calls it makes and its limits are in README.md in this plugin's folder. Gluos uses Steam but is not endorsed or certified by Valve.",
   "category": "home",
   "mode": "deterministic",
   "triggers": [
@@ -108,7 +108,8 @@
               "name": { "type": "string", "maxLength": 200 },
               "minutes_2w": { "type": "integer" },
               "minutes_total": { "type": "integer" },
-              "last_played": { "type": ["integer", "null"] }
+              "last_played": { "type": ["integer", "null"] },
+              "icon": { "type": "string", "maxLength": 40 }
             }
           }
         }

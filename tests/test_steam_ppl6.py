@@ -37,6 +37,11 @@ FRIENDS: dict[str, JsonValue] = {"type": "cron", "expr": "3,18,33,48 * * * *"}
 REFRESH: dict[str, JsonValue] = {"type": "action", "id": "refresh"}
 PROFILE, RECENT, ACTIVITY = (f"plugin:{ID}:{n}" for n in ("profile", "recent", "activity"))
 POE, WALK, SPYRO, DRG = 2694490, 1900050, 996580, 548430
+ICONS = {
+    POE: "fa8ff2005f65d0cbc7403a5b18ca77c0bbc9d05a",
+    SPYRO: "58d9d5bb243382cdb00259733d71e7621f502a2d",
+}
+APPS = "https://cdn.cloudflare.steamstatic.com/steamcommunity/public/images/apps"
 SUMMARIES = "ISteamUser/GetPlayerSummaries/v2"
 VANITY = "ISteamUser/ResolveVanityURL/v1"
 FRIEND_LIST = "ISteamUser/GetFriendList/v1"
@@ -87,11 +92,11 @@ class World:
             "total_count": 3,
             "games": [
                 {"appid": POE, "name": "Path of Exile 2", "playtime_2weeks": 648,
-                 "playtime_forever": 7000},
+                 "playtime_forever": 7000, "img_icon_url": ICONS[POE]},
                 {"appid": WALK, "name": "Big Walk", "playtime_2weeks": 570,
                  "playtime_forever": 570},
                 {"appid": SPYRO, "name": "Spyro Reignited Trilogy", "playtime_2weeks": 408,
-                 "playtime_forever": 900},
+                 "playtime_forever": 900, "img_icon_url": "not-a-hash"},
             ],
         }  # fmt: skip
         self.last_played = {POE: stamp(days=1), WALK: stamp(days=3), SPYRO: stamp(days=5)}
@@ -159,7 +164,14 @@ class World:
 
     def on_IPlayerService_GetOwnedGames_v1(self, q: dict[str, str]) -> Any:
         assert q["include_appinfo"] == "1" and q["include_played_free_games"] == "1"
-        games = [{"appid": a, "rtime_last_played": t} for a, t in self.last_played.items()]
+        games = [
+            {
+                "appid": a,
+                "rtime_last_played": t,
+                **({"img_icon_url": ICONS[a]} if a in ICONS else {}),
+            }
+            for a, t in self.last_played.items()
+        ]
         return {"response": {"game_count": len(games), "games": games}}
 
     def on_ISteamUserStats_GetPlayerAchievements_v1(self, q: dict[str, str]) -> Any:
@@ -385,15 +397,18 @@ def test_recently_played_is_a_row_per_game_with_cover_hours_and_the_day_last_pla
         "Last two weeks",
     )
 
-    def row(name: str, appid: int, hours: str, day: str) -> dict[str, Any]:
-        url = f"https://cdn.cloudflare.steamstatic.com/steam/apps/{appid}/header.jpg"
+    def row(name: str, url: str, hours: str, day: str) -> dict[str, Any]:
         return {"title": name, "figures": [f"{hours} h in two weeks", day],
-                "image": {"url": url, "description": f"{name} cover"}}  # fmt: skip
+                "image": {"url": url, "description": name}}  # fmt: skip
 
+    wide = "https://cdn.cloudflare.steamstatic.com/steam/apps/{}/header.jpg"
+    # a square icon where Steam names one (the library list does when the recent list is
+    # not a hash), the wide header only for a game with none
+    spyro_icon = f"{APPS}/{SPYRO}/{ICONS[SPYRO]}.jpg"
     assert parts["games"]["items"] == [
-        row("Path of Exile 2", POE, "10.8", "Yesterday"),
-        row("Big Walk", WALK, "9.5", "28 Dec"),
-        row("Spyro Reignited Trilogy", SPYRO, "6.8", "26 Dec"),
+        row("Path of Exile 2", f"{APPS}/{POE}/{ICONS[POE]}.jpg", "10.8", "Yesterday"),
+        row("Big Walk", wide.format(WALK), "9.5", "28 Dec"),
+        row("Spyro Reignited Trilogy", spyro_icon, "6.8", "26 Dec"),
     ]
 
 
