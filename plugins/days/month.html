@@ -1,0 +1,177 @@
+<title>The colour of your days</title>
+<style>
+  body {
+    margin: 0;
+    color: var(--mu-text);
+    font: 13px/1.35 var(--mu-font-sans, system-ui);
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-touch-callout: none;
+  }
+  section { position: relative; }
+  section + section { margin-top: 14px; }
+  .hd { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; min-height: 20px; }
+  .hd .q { color: var(--mu-text-secondary); min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .tip {
+    position: absolute; inset: 0 0 auto; display: none; box-sizing: border-box; min-height: 22px;
+    margin-top: -1px; padding: 3px 9px; border-radius: 7px; background: var(--mu-text); color: var(--mu-canvas);
+    font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: none;
+  }
+  .tip.on { display: block; }
+  .band { display: flex; margin-top: 6px; }
+  .band button {
+    flex: 1 1 0; min-width: 0; height: 30px; margin: 0; padding: 0; border: 0; background: none; color: inherit;
+    display: flex; flex-direction: column; align-items: center; cursor: pointer; touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .band button:disabled { cursor: default; }
+  .cell { align-self: stretch; height: 20px; background: var(--mu-well); }
+  .band button:first-child .cell { border-radius: 6px 0 0 6px; }
+  .band button:last-child .cell { border-radius: 0 6px 6px 0; }
+  .band .ahead .cell { background: color-mix(in srgb, var(--mu-well) 45%, transparent); }
+  .band button { position: relative; }
+  .band .today { z-index: 1; }
+  .band .today .cell { box-shadow: inset 0 0 0 2px var(--mu-accent); border-radius: 3px; }
+  .band button:focus-visible { outline: none; }
+  .band button:focus-visible .cell { box-shadow: inset 0 0 0 2px var(--mu-text); border-radius: 3px; }
+  .dot { width: 4px; height: 4px; margin-top: 4px; border-radius: 50%; background: var(--mu-text); opacity: 0.6; }
+  .dot.due { width: 6px; height: 6px; margin-top: 3px; background: var(--role-time); opacity: 1; }
+  .months { display: flex; height: 16px; margin-top: 8px; border-radius: 5px; overflow: hidden; }
+  .months span { flex: 1 1 0; background: var(--mu-well); }
+  .months span.ahead { background: color-mix(in srgb, var(--mu-well) 45%, transparent); }
+  .axis { display: flex; justify-content: space-between; margin-top: 2px; font-size: 11px; color: var(--mu-text-secondary); }
+  .band + .axis { margin-top: -4px; }
+</style>
+<section aria-labelledby="m-name">
+  <div class="hd"><span id="m-name"></span><span class="q" id="m-aside"></span></div>
+  <div class="tip" id="m-tip" role="status"></div>
+  <div class="band" id="days" role="group"></div>
+  <div class="axis"><span>1</span><span>15</span><span id="m-last"></span></div>
+</section>
+<section aria-labelledby="y-name">
+  <div class="hd"><span id="y-name"></span><span class="q" id="y-aside"></span></div>
+  <div class="tip" id="y-tip" role="status"></div>
+  <div class="months" id="months"></div>
+  <div class="axis"><span>Jan</span><span>Jun</span><span>Dec</span></div>
+</section>
+<script>
+  const SIX = ["red", "orange", "yellow", "green", "cyan", "purple"]; // --cv-1 … --cv-6
+  const $ = (id) => document.getElementById(id);
+  const days = $("days"), months = $("months");
+  let live = true, held = false, holding = 0, quiet = 0;
+
+  // The mock's tint: the colour's ink mixed into its pale wash, more of it the more was written.
+  // Notes with no tag are grey: the quiet text colour into the track.
+  const fill = (colour) => {
+    if (!colour) return "";
+    const n = SIX.indexOf(colour.c) + 1;
+    if (!n) return `color-mix(in srgb, var(--mu-text-secondary) ${colour.k - 12}%, var(--mu-well))`;
+    return `color-mix(in srgb, var(--cv-${n}-ink) ${colour.k}%, var(--cv-${n}-wash))`;
+  };
+
+  function say(tip, words) {
+    clearTimeout(quiet);
+    tip.textContent = words || "";
+    tip.classList.toggle("on", !!words);
+  }
+
+  function draw(data) {
+    const { month, year } = data;
+    $("m-name").textContent = month.name;
+    $("m-aside").textContent = month.aside;
+    $("m-last").textContent = String(month.days.length);
+    $("y-name").textContent = year.name;
+    $("y-aside").textContent = year.aside;
+    days.setAttribute("aria-label", month.name);
+    days.replaceChildren(...month.days.map((d, i) => {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.dataset.day = d.day;
+      b.dataset.says = d.says;
+      b.setAttribute("aria-label", d.says);
+      b.className = [d.ahead && "ahead", d.today && "today"].filter(Boolean).join(" ");
+      b.disabled = !live || !!d.ahead;
+      b.tabIndex = d.today || (i === 0 && !month.days.some((x) => x.today)) ? 0 : -1;
+      if (d.today) b.setAttribute("aria-current", "date");
+      const cell = document.createElement("span");
+      cell.className = "cell";
+      if (d.colour) cell.style.background = fill(d.colour);
+      b.append(cell);
+      if (d.page || d.due) {
+        const dot = document.createElement("span");
+        dot.className = d.due ? "dot due" : "dot";
+        b.append(dot);
+      }
+      return b;
+    }));
+    months.setAttribute("aria-label", year.name);
+    months.replaceChildren(...year.months.map((m) => {
+      const s = document.createElement("span");
+      s.dataset.says = m.says;
+      if (m.ahead) s.className = "ahead";
+      if (m.colour) s.style.background = fill(m.colour);
+      return s;
+    }));
+  }
+
+  const tipOf = (el) => (el.closest("section").querySelector(".tip"));
+  const hovered = (e) => e.target.closest?.("[data-says]");
+
+  document.addEventListener("pointerover", (e) => {
+    const el = hovered(e);
+    if (el && e.pointerType === "mouse") say(tipOf(el), el.dataset.says);
+  });
+  for (const strip of [days, months])
+    strip.addEventListener("pointerleave", (e) => { if (e.pointerType === "mouse") say(tipOf(strip), ""); });
+  days.addEventListener("focusin", (e) => { const el = hovered(e); if (el) say(tipOf(el), el.dataset.says); });
+  days.addEventListener("focusout", () => say($("m-tip"), ""));
+
+  // Holding a day (or a month) says it and opens nothing; letting go leaves it said a moment.
+  document.addEventListener("pointerdown", (e) => {
+    const el = hovered(e);
+    held = false;
+    clearTimeout(holding);
+    if (!el || e.pointerType === "mouse") return;
+    holding = setTimeout(() => { held = true; say(tipOf(el), el.dataset.says); }, 450);
+  });
+  const letGo = () => {
+    clearTimeout(holding);
+    if (held) quiet = setTimeout(() => { say($("m-tip"), ""); say($("y-tip"), ""); }, 2500);
+  };
+  document.addEventListener("pointerup", letGo);
+  document.addEventListener("pointercancel", () => { clearTimeout(holding); held = false; });
+  document.addEventListener("contextmenu", (e) => e.preventDefault());
+
+  // A press opens the day: its page, or Notes on that day (the handler's `open-day`).
+  days.addEventListener("click", async (e) => {
+    const b = e.target.closest("button");
+    if (!b || b.disabled) return;
+    if (held) { held = false; return; }
+    try {
+      const done = (await glu.act("open-day", { day: b.dataset.day }))?.done;
+      if (done) say($("m-tip"), done);
+    } catch (failed) {
+      say($("m-tip"), failed.message);
+    }
+  });
+
+  // The arrows move between the days, as one control.
+  days.addEventListener("keydown", (e) => {
+    const all = [...days.querySelectorAll("button:not(:disabled)")];
+    const at = all.indexOf(document.activeElement);
+    const to = { ArrowLeft: at - 1, ArrowRight: at + 1, Home: 0, End: all.length - 1 }[e.key];
+    if (at < 0 || to === undefined || !all[to]) return;
+    e.preventDefault();
+    for (const b of all) b.tabIndex = -1;
+    all[to].tabIndex = 0;
+    all[to].focus();
+  });
+
+  let last = null;
+  glu.on("context", ({ play }) => {
+    live = play !== false;
+    if (last) draw(last);
+  });
+  glu.on("state", ({ data }) => { last = data; draw(data); });
+  glu.ready();
+</script>
