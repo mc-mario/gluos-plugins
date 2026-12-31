@@ -1,0 +1,4 @@
+[{"waitFor": "iframe"}, {"wait": 2500},
+ {"measure": "iframe", "as": "widget"},
+ {"shot": "week"},
+ {"hover": "iframe"}, {"wait": 300}]

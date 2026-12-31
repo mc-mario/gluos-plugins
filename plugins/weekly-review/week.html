@@ -1,0 +1,166 @@
+<title>The week in colour</title>
+<style>
+  body {
+    margin: 0;
+    color: var(--mu-text);
+    font: 13px/1.35 var(--mu-font-sans, system-ui);
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-touch-callout: none;
+  }
+  section { position: relative; }
+  .hd { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; min-height: 20px; }
+  .hd .q { color: var(--mu-text-secondary); min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .tip {
+    position: absolute; inset: 0 0 auto; display: none; box-sizing: border-box; min-height: 22px;
+    margin-top: -1px; padding: 3px 9px; border-radius: 7px; background: var(--mu-text); color: var(--mu-canvas);
+    font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: none;
+  }
+  .tip.on { display: block; }
+  .week { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; margin-top: 8px; }
+  .week button {
+    min-width: 0; margin: 0; padding: 0; border: 0; background: none; color: var(--mu-text-secondary);
+    font: inherit; font-size: 12px; text-align: center; cursor: pointer; touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .week button:disabled { cursor: default; }
+  .cell {
+    position: relative; display: block; height: 34px; margin-bottom: 4px; border-radius: 8px;
+    background: var(--mu-well);
+  }
+  /* the days to come: outlined, empty */
+  .week .ahead .cell { background: none; box-shadow: inset 0 0 0 1px var(--mu-line); }
+  /* a day with something left to write: an amber edge */
+  .week .due .cell { box-shadow: inset 0 0 0 1.5px var(--role-time); }
+  .week .today { color: var(--mu-text); font-weight: 600; }
+  .week button:focus-visible { outline: none; }
+  .week button:focus-visible .cell { outline: 2px solid var(--mu-text); outline-offset: 1px; }
+  /* the page of the day: a dot */
+  .dot {
+    position: absolute; left: 50%; bottom: 5px; width: 4px; height: 4px; margin-left: -2px; border-radius: 50%;
+    background: var(--mu-text); opacity: 0.6;
+  }
+  .name { display: block; white-space: nowrap; }
+  /* a phone's column is too narrow for "Mon 28": the weekday over its number */
+  @media (max-width: 420px) { .name span { display: block; } }
+</style>
+<section aria-labelledby="w-name">
+  <div class="hd"><span id="w-name"></span><span class="q" id="w-aside"></span></div>
+  <div class="tip" id="w-tip" role="status"></div>
+  <div class="week" id="days" role="group"></div>
+</section>
+<script>
+  const SIX = ["red", "orange", "yellow", "green", "cyan", "purple"]; // --cv-1 … --cv-6
+  const $ = (id) => document.getElementById(id);
+  const days = $("days"), tip = $("w-tip");
+  let live = true, held = false, holding = 0, quiet = 0;
+
+  // The days plugin's tint: the colour's ink mixed into its pale wash, more of it the more was
+  // written. Notes with no tag are grey: the quiet text colour into the track.
+  const fill = (colour) => {
+    if (!colour) return "";
+    const n = SIX.indexOf(colour.c) + 1;
+    if (!n) return `color-mix(in srgb, var(--mu-text-secondary) ${colour.k - 12}%, var(--mu-well))`;
+    return `color-mix(in srgb, var(--cv-${n}-ink) ${colour.k}%, var(--cv-${n}-wash))`;
+  };
+
+  function say(words) {
+    clearTimeout(quiet);
+    tip.textContent = words || "";
+    tip.classList.toggle("on", !!words);
+  }
+
+  function draw(data) {
+    $("w-name").textContent = data.name;
+    $("w-aside").textContent = data.aside;
+    days.setAttribute("aria-label", `${data.name}, ${data.aside}`);
+    days.replaceChildren(...data.days.map((d, i) => {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.dataset.day = d.day;
+      b.dataset.says = d.says;
+      b.setAttribute("aria-label", d.says);
+      b.className = [d.ahead && "ahead", d.due && "due", d.today && "today"].filter(Boolean).join(" ");
+      b.disabled = !live || !!d.ahead;
+      b.tabIndex = d.today || (i === 0 && !data.days.some((x) => x.today)) ? 0 : -1;
+      if (d.today) b.setAttribute("aria-current", "date");
+      const cell = document.createElement("span");
+      cell.className = "cell";
+      if (d.colour) cell.style.background = fill(d.colour);
+      if (d.page) {
+        const dot = document.createElement("span");
+        dot.className = "dot";
+        cell.append(dot);
+      }
+      const name = document.createElement("span");
+      name.className = "name";
+      const [weekday, number] = d.name.split(" ");
+      for (const [i, text] of [weekday, number].entries()) {
+        if (i) name.append(" ");
+        const part = document.createElement("span");
+        part.textContent = text;
+        name.append(part);
+      }
+      b.append(cell, name);
+      return b;
+    }));
+  }
+
+  const hovered = (e) => e.target.closest?.("[data-says]");
+  days.addEventListener("pointerover", (e) => {
+    const el = hovered(e);
+    if (el && e.pointerType === "mouse") say(el.dataset.says);
+  });
+  days.addEventListener("pointerleave", (e) => { if (e.pointerType === "mouse") say(""); });
+  days.addEventListener("focusin", (e) => { const el = hovered(e); if (el) say(el.dataset.says); });
+  days.addEventListener("focusout", () => say(""));
+
+  // Holding a day says it and opens nothing; letting go leaves it said a moment.
+  days.addEventListener("pointerdown", (e) => {
+    const el = hovered(e);
+    held = false;
+    clearTimeout(holding);
+    if (!el || e.pointerType === "mouse") return;
+    holding = setTimeout(() => { held = true; say(el.dataset.says); }, 450);
+  });
+  const letGo = () => {
+    clearTimeout(holding);
+    if (held) quiet = setTimeout(() => say(""), 2500);
+  };
+  document.addEventListener("pointerup", letGo);
+  document.addEventListener("pointercancel", () => { clearTimeout(holding); held = false; });
+  document.addEventListener("contextmenu", (e) => e.preventDefault());
+
+  // A press opens the day: its page, or Notes on that day (the handler's `open-day`).
+  days.addEventListener("click", async (e) => {
+    const b = e.target.closest("button");
+    if (!b || b.disabled) return;
+    if (held) { held = false; return; }
+    try {
+      const done = (await glu.act("open-day", { day: b.dataset.day }))?.done;
+      if (done) say(done);
+    } catch (failed) {
+      say(failed.message);
+    }
+  });
+
+  // The arrows move between the days, as one control.
+  days.addEventListener("keydown", (e) => {
+    const all = [...days.querySelectorAll("button:not(:disabled)")];
+    const at = all.indexOf(document.activeElement);
+    const to = { ArrowLeft: at - 1, ArrowRight: at + 1, Home: 0, End: all.length - 1 }[e.key];
+    if (at < 0 || to === undefined || !all[to]) return;
+    e.preventDefault();
+    for (const b of all) b.tabIndex = -1;
+    all[to].tabIndex = 0;
+    all[to].focus();
+  });
+
+  let last = null;
+  glu.on("context", ({ play }) => {
+    live = play !== false;
+    if (last) draw(last);
+  });
+  glu.on("state", ({ data }) => { last = data; draw(data); });
+  glu.ready();
+</script>
