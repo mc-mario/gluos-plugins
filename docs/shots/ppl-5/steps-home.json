@@ -1,0 +1,8 @@
+[
+  {"wait": 1500},
+  {"waitFor": "[data-block=\"plugin:markets:card\"]"},
+  {"wait": 600},
+  {"shot": "home"},
+  {"clip": "[data-block=\"plugin:markets:card\"]"},
+  {"shot": "block"}
+]
