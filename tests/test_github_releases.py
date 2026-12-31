@@ -269,6 +269,24 @@ def test_the_first_line_is_plain_words(body: str, said: str) -> None:
     assert handler.plain(body, "v1.0.0", "v1.0.0", "2026-12-30T10:00:00Z") == said
 
 
+@pytest.mark.parametrize(
+    ("tag", "repo", "shown"),
+    [
+        ("v1.2.3", "a/b", "1.2.3"),
+        ("V2.0", "a/b", "2.0"),
+        ("n8n@3.7.9", "n8n-io/n8n", "3.7.9"),
+        ("solidcraft-0.78.0", "tangency-labs/solidcraft", "0.78.0"),
+        ("Solidcraft-v0.78.0", "tangency-labs/solidcraft", "0.78.0"),
+        ("release-2026-12", "a/b", "release-2026-12"),
+        ("nightly", "a/b", "nightly"),
+        ("n8n@nightly", "n8n-io/n8n", "n8n@nightly"),
+        ("vNext", "a/b", "vNext"),
+    ],
+)
+def test_the_version_is_shown_as_people_write_it(tag: str, repo: str, shown: str) -> None:
+    assert handler.version_of(tag, repo) == shown
+
+
 def test_a_date_that_is_not_the_releases_own_stays_and_an_empty_body_falls_back_to_the_name() -> (
     None
 ):
@@ -292,7 +310,7 @@ async def test_the_block_lists_each_repository_newest_first_with_a_failing_one_m
     assert run(conn) == {"done": "Read the releases of 5 repositories, 1 could not be read"}
     shown = rows(conn)
     assert [r["title"] for r in shown] == [
-        f"{N8N} · n8n@3.7.9", f"{SOLID} · 0.78.0", f"{OPENCODE} · 2.7.0", BARE, BROKEN
+        f"{N8N} · 3.7.9", f"{SOLID} · 0.78.0", f"{OPENCODE} · 2.7.0", BARE, BROKEN
     ]  # newest first, then the repository with no release, then the one that failed  # fmt: skip
     by = {r["title"].split(" · ")[0]: r for r in shown}
     assert by[SOLID]["caption"] == "21 h ago · Parametric 3D CAD in Rust"
@@ -399,7 +417,7 @@ async def test_an_entry_that_is_not_a_repository_says_so_on_its_row(
     await enable(client, [SOLID, "https://github.com/n8n-io/n8n.git", "not a repository"])
     run(conn)
     shown = rows(conn)
-    assert [r["title"] for r in shown][:2] == [f"{N8N} · n8n@3.7.9", f"{SOLID} · 0.78.0"]
+    assert [r["title"] for r in shown][:2] == [f"{N8N} · 3.7.9", f"{SOLID} · 0.78.0"]
     assert shown[-1] == {
         "title": "not a repository",
         "caption": "Write it as owner/name",
@@ -522,7 +540,7 @@ async def test_follow_adds_the_repository_heads_the_note_and_shows_its_row(
     assert card["when"]["component"] == "Time" and card["when"]["style"] == "relative"
     stop = card["stop"]["action"]["event"]
     assert stop == {"name": f"{ID}.stop", "context": {"repo": SOLID}}
-    assert [r["title"] for r in rows(conn)] == [f"{N8N} · n8n@3.7.9", f"{SOLID} · 0.78.0"]
+    assert [r["title"] for r in rows(conn)] == [f"{N8N} · 3.7.9", f"{SOLID} · 0.78.0"]
     got = (await client.get(f"{OBJECTS}/{note}")).json()
     assert "github.com/" in json.dumps(got["blocks"]) and ID not in json.dumps(
         got["blocks"]
@@ -555,7 +573,7 @@ async def test_stop_on_the_head_unfollows_and_takes_the_head_away(
     assert reply.status_code == 200, reply.text
     assert setting(conn) == [N8N]
     assert head(conn, note) is None and records(conn, "heads") == []
-    assert [r["title"] for r in rows(conn)] == [f"{N8N} · n8n@3.7.9"]
+    assert [r["title"] for r in rows(conn)] == [f"{N8N} · 3.7.9"]
     await edit(client, note, f"github.com/{SOLID} once more")
     assert len(questions(conn)) == 1  # it was answered about: stopping is not a reason to ask
 
@@ -570,7 +588,7 @@ async def test_stop_from_the_settings_takes_the_head_away_at_the_next_run(
     assert head(conn, note) is not None  # nothing runs on saving a setting
     run(conn)
     assert head(conn, note) is None and records(conn, "heads") == []
-    assert [r["title"] for r in rows(conn)] == [f"{N8N} · n8n@3.7.9"]
+    assert [r["title"] for r in rows(conn)] == [f"{N8N} · 3.7.9"]
 
 
 async def test_the_head_follows_the_latest_release_at_each_run(
