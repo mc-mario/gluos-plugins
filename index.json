@@ -1,6 +1,6 @@
 {
   "schema": "gluos-plugins/index@1",
-  "generated_at": "2026-12-31T14:15:08Z",
+  "generated_at": "2026-12-31T14:34:10Z",
   "plugins": [
     {
       "id": "bookorbit-hardcover",
@@ -289,9 +289,37 @@
     {
       "id": "feeds",
       "name": "Feeds",
-      "description": "Shows news on Home in one card, with a tab for each source you add, up to 20: Hacker News, Lobsters, a subreddit, or any RSS or Atom address. Each source is read every 30 minutes, and when you refresh the card, and shows its newest 15 items. Keep on a row saves it in your Karakeep when that plugin is on, or makes a note with its link and source. Reddit needs an app you register once at reddit.com/prefs/apps (see Settings). A source that can't be read keeps its last items and says so on its tab. No assistant run.",
+      "description": "Shows news on Home in one card, with a tab for each source you add, up to 20: Hacker News, Lobsters, a subreddit, or any RSS or Atom address. Each source is read every 30 minutes, and when you refresh the card, and shows its newest 15 items. Keep on a row saves it in your Karakeep when that plugin is on, or makes a note with its link and source. Reddit needs an app you register once at reddit.com/prefs/apps (see Settings). A feed with pictures or a subreddit can show its rows with a large picture and two lines (a switch on its source). A source that can't be read keeps its last items and says so on its tab. No assistant run.",
       "category": "home",
       "versions": [
+        {
+          "version": "0.3.0",
+          "published_at": "2026-12-31T14:34:05Z",
+          "sha256": "9ab36dac858f2c748e41dd982b02b0d369cb334456475fc2cea2a1ba6685d1b4",
+          "size": 16167,
+          "url": "https://github.com/mc-mario/gluos-plugins/releases/download/feeds-v0.3.0/feeds-0.3.0.tar.gz",
+          "api_url": "https://api.github.com/repos/mc-mario/gluos-plugins/releases/assets/978521229",
+          "requires": {
+            "gluos": ">=1.5.0 <2.0.0",
+            "python": []
+          },
+          "capabilities": [
+            "objects:create",
+            "records:read",
+            "records:write",
+            "surfaces:glance",
+            "tools:karakeep.save_link"
+          ],
+          "hosts": [
+            "hn.algolia.com",
+            "lobste.rs",
+            "news.ycombinator.com",
+            "oauth.reddit.com",
+            "www.reddit.com"
+          ],
+          "self_hosted": false,
+          "notes": []
+        },
         {
           "version": "0.2.3",
           "published_at": "2026-12-30T15:15:30Z",
@@ -564,6 +592,41 @@
             "external:gemini_live"
           ],
           "hosts": [],
+          "self_hosted": false,
+          "notes": []
+        }
+      ]
+    },
+    {
+      "id": "github-releases",
+      "name": "GitHub releases",
+      "description": "Shows on Home the latest release of each GitHub repository you follow: its version, the first line of its notes in plain words and how long ago it came out, newest first. Reads api.github.com about once an hour (no account needed: GitHub allows 60 reads an hour without one, and a read that says nothing changed costs none of them; a read-only token is optional). When a note links a repository you do not follow, it asks once in Now whether to follow its releases; Follow releases puts a card with a Stop button at the top of that note, No is remembered, and Stop or removing the repository from Settings stops it. No assistant run.",
+      "category": "home",
+      "icon": "sparkles",
+      "versions": [
+        {
+          "version": "0.1.0",
+          "published_at": "2026-12-31T14:34:09Z",
+          "sha256": "8933dfbc5abede151a1b19630bc57535eb5a495eafe84e6c01fbd79040602dc5",
+          "size": 11605,
+          "url": "https://github.com/mc-mario/gluos-plugins/releases/download/github-releases-v0.1.0/github-releases-0.1.0.tar.gz",
+          "api_url": "https://api.github.com/repos/mc-mario/gluos-plugins/releases/assets/978521651",
+          "requires": {
+            "gluos": ">=1.4.0 <2.0.0",
+            "python": []
+          },
+          "capabilities": [
+            "objects:read",
+            "nodes:propose",
+            "records:read",
+            "records:write",
+            "surfaces:glance",
+            "surfaces:object.head"
+          ],
+          "hosts": [
+            "api.github.com",
+            "github.com"
+          ],
           "self_hosted": false,
           "notes": []
         }
