@@ -1,0 +1,109 @@
+{
+  "id": "vocabulary-review",
+  "name": "Vocabulario",
+  "version": "0.4.0",
+  "requires": { "gluos": ">=1.0.0 <2.0.0" },
+  "description": "Repasa como tarjetas de repetición espaciada el vocabulario de tu nota «Vocabulario»: lee cada línea «anverso || reverso» y sus fechas de repetición, te muestra el anverso, esconde el reverso y programa el siguiente repaso según lo que recuerdes.",
+  "icon": "book",
+  "category": "notes",
+  "mode": "deterministic",
+  "config_schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "note": {
+        "title": "Nota de vocabulario",
+        "description": "Título de la nota con tus tarjetas, una por línea como «anverso || reverso».",
+        "type": "string",
+        "default": "Vocabulario",
+        "maxLength": 120
+      }
+    }
+  },
+  "triggers": [
+    { "type": "cron", "expr": "0 6,18 * * *" },
+    { "type": "on_enabled" },
+    { "type": "action", "id": "sync" },
+    { "type": "action", "id": "reveal", "command": false },
+    { "type": "action", "id": "grade", "command": false },
+    { "type": "action", "id": "skip", "command": false },
+    {
+      "type": "tool",
+      "name": "due",
+      "read_only": true,
+      "description": "Devuelve las tarjetas de tu nota de vocabulario que toca repasar hoy: cuántas son, sus tarjetas (front, back, due, category, reps) y la fecha del próximo repaso. Changes nothing.",
+      "doing": "Mirando tu vocabulario por repasar",
+      "did": "Miré tu vocabulario por repasar",
+      "input_schema": { "type": "object", "additionalProperties": false, "properties": {} }
+    }
+  ],
+  "capabilities": [
+    "objects:read",
+    "records:read",
+    "records:write",
+    "surfaces:screen",
+    "surfaces:glance"
+  ],
+  "collections": {
+    "cards": {
+      "type": "object",
+      "required": ["front", "back", "due", "interval", "ease", "reps"],
+      "additionalProperties": false,
+      "properties": {
+        "front": { "type": "string", "minLength": 1, "maxLength": 600 },
+        "back": { "type": "string", "minLength": 1, "maxLength": 600 },
+        "category": { "type": "string", "maxLength": 200 },
+        "due": { "type": "string", "format": "date" },
+        "interval": { "type": "integer", "minimum": 0, "maximum": 3650 },
+        "ease": { "type": "number", "minimum": 1.3, "maximum": 5.0 },
+        "reps": { "type": "integer", "minimum": 0 },
+        "lapses": { "type": "integer", "minimum": 0 },
+        "last_review": { "type": "string", "format": "date" },
+        "last_grade": { "enum": ["again", "hard", "good", "easy"] },
+        "sr": { "type": "string", "maxLength": 200 }
+      }
+    },
+    "session": {
+      "type": "object",
+      "required": ["card_id", "revealed"],
+      "additionalProperties": false,
+      "properties": {
+        "card_id": { "type": "string", "maxLength": 80 },
+        "revealed": { "type": "boolean" }
+      }
+    },
+    "meta": {
+      "type": "object",
+      "required": ["last_sync", "count"],
+      "additionalProperties": false,
+      "properties": {
+        "last_sync": { "type": "string", "maxLength": 40 },
+        "count": { "type": "integer", "minimum": 0 },
+        "error": { "type": "string", "maxLength": 200 }
+      }
+    }
+  },
+  "screens": [
+    {
+      "id": "words",
+      "title": "Vocabulario",
+      "label": "Vocabulario",
+      "icon": "book",
+      "sections": [
+        { "id": "today", "column": "main" },
+        { "id": "numbers", "column": "side" }
+      ]
+    }
+  ],
+  "home_blocks": [
+    {
+      "surface_id": "plugin:vocabulary-review:glance",
+      "title": "Vocabulario",
+      "sizes": ["medium", "large"],
+      "default_size": "medium",
+      "show": "relevant",
+      "column": "side"
+    }
+  ],
+  "entry": { "handler": "handler.py" }
+}
