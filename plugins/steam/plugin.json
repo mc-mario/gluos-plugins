@@ -1,0 +1,262 @@
+{
+  "id": "steam",
+  "name": "Steam",
+  "version": "0.1.0",
+  "mark": "selfhst:steam",
+  "requires": {"gluos": ">=1.0.0 <2.0.0"},
+  "description": "Shows your Steam profile, what you played in the last two weeks and your achievements on Home, as three blocks you add one by one: Steam (who you are, and what you are playing now or when you were last seen), Recently played (a row per game with its hours and the day you last played it) and Steam activity (the achievements you unlocked, newest first, and friends playing now with the achievements they unlocked in games you both played lately). It reads only Valve's official Steam Web API (https://api.steampowered.com) with your own key, and shows covers and icons from Steam's image servers (https://cdn.cloudflare.steamstatic.com); it reads no web page and makes no model call. Your profile's game details must be public. Setup, the calls it makes and its limits are in README.md in this plugin's folder. Gluos uses Steam but is not endorsed or certified by Valve.",
+  "category": "home",
+  "mode": "deterministic",
+  "triggers": [
+    { "type": "cron", "expr": "*/5 * * * *" },
+    { "type": "cron", "expr": "7,37 * * * *" },
+    { "type": "cron", "expr": "3,18,33,48 * * * *" },
+    { "type": "action", "id": "refresh" }
+  ],
+  "capabilities": ["records:read", "records:write", "surfaces:glance"],
+  "home_blocks": [
+    {
+      "surface_id": "plugin:steam:profile",
+      "title": "Steam",
+      "sizes": ["small", "medium"],
+      "default_size": "small",
+      "chromes": ["card"],
+      "default_chrome": "card",
+      "show": "always"
+    },
+    {
+      "surface_id": "plugin:steam:recent",
+      "title": "Recently played",
+      "sizes": ["small", "medium", "large"],
+      "default_size": "medium",
+      "chromes": ["card"],
+      "default_chrome": "card",
+      "show": "always"
+    },
+    {
+      "surface_id": "plugin:steam:activity",
+      "title": "Steam activity",
+      "sizes": ["medium", "large"],
+      "default_size": "medium",
+      "chromes": ["card"],
+      "default_chrome": "card",
+      "show": "always"
+    }
+  ],
+  "config_schema": {
+    "type": "object",
+    "required": ["api_key", "profile"],
+    "additionalProperties": false,
+    "properties": {
+      "api_key": {
+        "title": "Steam Web API key (steamcommunity.com/dev/apikey)",
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 100,
+        "writeOnly": true
+      },
+      "profile": {
+        "title": "Your SteamID64 or custom profile name",
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 200
+      }
+    }
+  },
+  "collections": {
+    "identity": {
+      "type": "object",
+      "required": ["profile", "steamid"],
+      "additionalProperties": false,
+      "properties": {
+        "profile": { "type": "string", "maxLength": 200 },
+        "steamid": { "type": "string", "maxLength": 20 }
+      }
+    },
+    "profile": {
+      "type": "object",
+      "required": ["read_at", "state", "visible"],
+      "additionalProperties": false,
+      "properties": {
+        "read_at": { "type": "integer" },
+        "name": { "type": "string", "maxLength": 100 },
+        "avatar": { "type": "string", "maxLength": 300 },
+        "state": { "type": "integer" },
+        "visible": { "type": "integer" },
+        "appid": { "type": ["integer", "null"] },
+        "game": { "type": ["string", "null"], "maxLength": 200 },
+        "since": { "type": ["integer", "null"] },
+        "lastlogoff": { "type": ["integer", "null"] }
+      }
+    },
+    "games": {
+      "type": "object",
+      "required": ["read_at", "games"],
+      "additionalProperties": false,
+      "properties": {
+        "read_at": { "type": "integer" },
+        "owned_at": { "type": "integer" },
+        "games": {
+          "type": "array",
+          "maxItems": 100,
+          "items": {
+            "type": "object",
+            "required": ["appid", "name", "minutes_2w", "minutes_total"],
+            "additionalProperties": false,
+            "properties": {
+              "appid": { "type": "integer" },
+              "name": { "type": "string", "maxLength": 200 },
+              "minutes_2w": { "type": "integer" },
+              "minutes_total": { "type": "integer" },
+              "last_played": { "type": ["integer", "null"] }
+            }
+          }
+        }
+      }
+    },
+    "achieved": {
+      "type": "object",
+      "required": ["appid", "checked", "seen"],
+      "additionalProperties": false,
+      "properties": {
+        "appid": { "type": "integer" },
+        "checked": { "type": "integer" },
+        "skip_until": { "type": "integer" },
+        "seen": { "type": "object", "additionalProperties": { "type": "integer" } }
+      }
+    },
+    "history": {
+      "type": "object",
+      "required": ["items"],
+      "additionalProperties": false,
+      "properties": {
+        "items": { "type": "array", "maxItems": 20, "items": { "$ref": "#/$defs/unlock" } }
+      },
+      "$defs": {
+        "unlock": {
+          "type": "object",
+          "required": ["app", "game", "api", "name", "time"],
+          "additionalProperties": false,
+          "properties": {
+            "app": { "type": "integer" },
+            "game": { "type": "string", "maxLength": 200 },
+            "api": { "type": "string", "maxLength": 200 },
+            "name": { "type": "string", "maxLength": 200 },
+            "time": { "type": "integer" },
+            "icon": { "type": "string", "maxLength": 300 },
+            "pct": { "type": "number" }
+          }
+        }
+      }
+    },
+    "friends": {
+      "type": "object",
+      "required": ["read_at", "ids"],
+      "additionalProperties": false,
+      "properties": {
+        "read_at": { "type": "integer" },
+        "private": { "type": "boolean" },
+        "ids": { "type": "array", "maxItems": 2000, "items": { "type": "string", "maxLength": 20 } },
+        "summaries_at": { "type": "integer" },
+        "checked_at": { "type": "integer" },
+        "playing": {
+          "type": "array",
+          "maxItems": 50,
+          "items": {
+            "type": "object",
+            "required": ["id", "name", "game"],
+            "additionalProperties": false,
+            "properties": {
+              "id": { "type": "string", "maxLength": 20 },
+              "name": { "type": "string", "maxLength": 100 },
+              "avatar": { "type": "string", "maxLength": 300 },
+              "appid": { "type": ["integer", "null"] },
+              "game": { "type": "string", "maxLength": 200 }
+            }
+          }
+        },
+        "active": {
+          "type": "array",
+          "maxItems": 50,
+          "items": {
+            "type": "object",
+            "required": ["id", "name"],
+            "additionalProperties": false,
+            "properties": {
+              "id": { "type": "string", "maxLength": 20 },
+              "name": { "type": "string", "maxLength": 100 },
+              "avatar": { "type": "string", "maxLength": 300 }
+            }
+          }
+        }
+      }
+    },
+    "friend": {
+      "type": "object",
+      "required": ["id", "checked", "apps"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "type": "string", "maxLength": 20 },
+        "checked": { "type": "integer" },
+        "recent_at": { "type": "integer" },
+        "recent": { "type": "array", "maxItems": 100, "items": { "type": "integer" } },
+        "private_until": { "type": "integer" },
+        "apps": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "required": ["checked", "seen"],
+            "additionalProperties": false,
+            "properties": {
+              "checked": { "type": "integer" },
+              "skip_until": { "type": "integer" },
+              "seen": { "type": "object", "additionalProperties": { "type": "integer" } }
+            }
+          }
+        }
+      }
+    },
+    "feed": {
+      "type": "object",
+      "required": ["items"],
+      "additionalProperties": false,
+      "properties": {
+        "items": {
+          "type": "array",
+          "maxItems": 20,
+          "items": {
+            "type": "object",
+            "required": ["who", "who_name", "app", "game", "api", "name", "time"],
+            "additionalProperties": false,
+            "properties": {
+              "who": { "type": "string", "maxLength": 20 },
+              "who_name": { "type": "string", "maxLength": 100 },
+              "app": { "type": "integer" },
+              "game": { "type": "string", "maxLength": 200 },
+              "api": { "type": "string", "maxLength": 200 },
+              "name": { "type": "string", "maxLength": 200 },
+              "time": { "type": "integer" },
+              "icon": { "type": "string", "maxLength": 300 },
+              "pct": { "type": "number" }
+            }
+          }
+        }
+      }
+    },
+    "status": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "profile": { "type": ["string", "null"] },
+        "games": { "type": ["string", "null"] },
+        "friends": { "type": ["string", "null"] },
+        "pause_until": { "type": "integer" }
+      }
+    },
+    "shown": {
+      "type": "object",
+      "additionalProperties": { "type": "string", "maxLength": 64 }
+    }
+  },
+  "entry": { "handler": "handler.py" }
+}
