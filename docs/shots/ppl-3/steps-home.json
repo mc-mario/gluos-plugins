@@ -1,0 +1,68 @@
+[
+ {
+  "waitFor": "[data-block=\"plugin:feeds:card-1\"] [role=\"tab\"]"
+ },
+ {
+  "eval": "(() => {\n  const gradient = (src) => {\n    const name = src.split('/').pop().replace('.svg', '');\n    const hue = ({p1: 24, p2: 262, p3: 150, r1: 200, r2: 340, s1: 190, s2: 100})[name] ?? 0;\n    const svg = `<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 160 90' preserveAspectRatio='none'><defs><linearGradient id='g' x1='0' y1='0' x2='1' y2='1'><stop offset='0' stop-color='hsl(${hue},60%,62%)'/><stop offset='1' stop-color='hsl(${(hue + 50) % 360},55%,38%)'/></linearGradient></defs><rect width='160' height='90' fill='url(#g)'/></svg>`;\n    return 'data:image/svg+xml,' + encodeURIComponent(svg);\n  };\n  const fix = () => document.querySelectorAll('img[src^=\"https://pics.stub.test/\"]').forEach((i) => { i.src = gradient(i.getAttribute('src')); });\n  new MutationObserver(fix).observe(document.documentElement, {subtree: true, childList: true, attributes: true, attributeFilter: ['src']});\n  fix();\n  return 'swapping stub pictures';\n})()"
+ },
+ {
+  "wait": 1500
+ },
+ {
+  "eval": "(() => { const t = document.querySelectorAll('[data-block=\"plugin:feeds:card-1\"] [role=\"tab\"]')[0]; t.scrollIntoView({block: 'nearest', inline: 'center'}); t.click(); return t.textContent; })()"
+ },
+ {
+  "wait": 500
+ },
+ {
+  "eval": "(() => {\n  const box = (e) => e ? `${Math.round(e.getBoundingClientRect().width)}x${Math.round(e.getBoundingClientRect().height)}` : null;\n  const card = document.querySelector('[data-block=\"plugin:feeds:card-1\"]');\n  const rows = [...(card?.querySelectorAll('[role=\"tabpanel\"] li') ?? [])];\n  return JSON.stringify(rows.map((r) => ({\n    media: r.classList.contains('one-row-media'),\n    picture: box(r.querySelector('.glance-row-pic')),\n    row: box(r),\n    summaryLines: (() => { const s = r.querySelector('.one-row-summary'); return s ? Math.round(s.getBoundingClientRect().height / parseFloat(getComputedStyle(s).lineHeight)) : 0; })(),\n    title: r.querySelector('.one-row-title')?.textContent.slice(0, 28),\n  })));\n})()"
+ },
+ {
+  "shot": "polygon"
+ },
+ {
+  "clip": "[data-block=\"plugin:feeds:card-1\"]"
+ },
+ {
+  "shot": "polygon-card"
+ },
+ {
+  "eval": "(() => { const t = document.querySelectorAll('[data-block=\"plugin:feeds:card-1\"] [role=\"tab\"]')[1]; t.scrollIntoView({block: 'nearest', inline: 'center'}); t.click(); return t.textContent; })()"
+ },
+ {
+  "wait": 500
+ },
+ {
+  "eval": "(() => {\n  const box = (e) => e ? `${Math.round(e.getBoundingClientRect().width)}x${Math.round(e.getBoundingClientRect().height)}` : null;\n  const card = document.querySelector('[data-block=\"plugin:feeds:card-1\"]');\n  const rows = [...(card?.querySelectorAll('[role=\"tabpanel\"] li') ?? [])];\n  return JSON.stringify(rows.map((r) => ({\n    media: r.classList.contains('one-row-media'),\n    picture: box(r.querySelector('.glance-row-pic')),\n    row: box(r),\n    summaryLines: (() => { const s = r.querySelector('.one-row-summary'); return s ? Math.round(s.getBoundingClientRect().height / parseFloat(getComputedStyle(s).lineHeight)) : 0; })(),\n    title: r.querySelector('.one-row-title')?.textContent.slice(0, 28),\n  })));\n})()"
+ },
+ {
+  "shot": "rps-card"
+ },
+ {
+  "eval": "(() => { const t = document.querySelectorAll('[data-block=\"plugin:feeds:card-1\"] [role=\"tab\"]')[2]; t.scrollIntoView({block: 'nearest', inline: 'center'}); t.click(); return t.textContent; })()"
+ },
+ {
+  "wait": 500
+ },
+ {
+  "eval": "(() => {\n  const box = (e) => e ? `${Math.round(e.getBoundingClientRect().width)}x${Math.round(e.getBoundingClientRect().height)}` : null;\n  const card = document.querySelector('[data-block=\"plugin:feeds:card-1\"]');\n  const rows = [...(card?.querySelectorAll('[role=\"tabpanel\"] li') ?? [])];\n  return JSON.stringify(rows.map((r) => ({\n    media: r.classList.contains('one-row-media'),\n    picture: box(r.querySelector('.glance-row-pic')),\n    row: box(r),\n    summaryLines: (() => { const s = r.querySelector('.one-row-summary'); return s ? Math.round(s.getBoundingClientRect().height / parseFloat(getComputedStyle(s).lineHeight)) : 0; })(),\n    title: r.querySelector('.one-row-title')?.textContent.slice(0, 28),\n  })));\n})()"
+ },
+ {
+  "shot": "hn-card"
+ },
+ {
+  "eval": "(() => { const t = document.querySelectorAll('[data-block=\"plugin:feeds:card-1\"] [role=\"tab\"]')[3]; t.scrollIntoView({block: 'nearest', inline: 'center'}); t.click(); return t.textContent; })()"
+ },
+ {
+  "wait": 500
+ },
+ {
+  "eval": "(() => {\n  const box = (e) => e ? `${Math.round(e.getBoundingClientRect().width)}x${Math.round(e.getBoundingClientRect().height)}` : null;\n  const card = document.querySelector('[data-block=\"plugin:feeds:card-1\"]');\n  const rows = [...(card?.querySelectorAll('[role=\"tabpanel\"] li') ?? [])];\n  return JSON.stringify(rows.map((r) => ({\n    media: r.classList.contains('one-row-media'),\n    picture: box(r.querySelector('.glance-row-pic')),\n    row: box(r),\n    summaryLines: (() => { const s = r.querySelector('.one-row-summary'); return s ? Math.round(s.getBoundingClientRect().height / parseFloat(getComputedStyle(s).lineHeight)) : 0; })(),\n    title: r.querySelector('.one-row-title')?.textContent.slice(0, 28),\n  })));\n})()"
+ },
+ {
+  "shot": "selfhosted-card"
+ },
+ {
+  "clip": null
+ }
+]
