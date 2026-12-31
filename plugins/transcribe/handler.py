@@ -68,14 +68,24 @@ class TranscribeError(Exception):
     for_owner = True  # the plugin's page in Settings shows it (#525)
 
 
+def set_transcription(ctx, attachment_id, state):
+    setter = getattr(ctx, "set_transcription", None)
+    if callable(setter):
+        setter(attachment_id, state)
+
+
 def handle(ctx, trigger, payload):
     if trigger["type"] == "on_transcript_corrected":
         return learn(ctx, payload)
-    audio = [a for a in payload.get("attachments", []) if a.get("kind") == "audio"]
+    if trigger["type"] == "tool":
+        attachment_id = (payload.get("attachment_id") or "").strip()
+        audio = [{"id": attachment_id, "kind": "audio"}] if attachment_id else []
+    else:
+        audio = [a for a in payload.get("attachments", []) if a.get("kind") == "audio"]
     if not audio:
         return {"transcribed": 0}
     for attachment in audio:
-        ctx.set_transcription(attachment["id"], "pending")
+        set_transcription(ctx, attachment["id"], "pending")
     done = 0
     try:
         words, corrections = vocabulary(ctx)
@@ -91,7 +101,7 @@ def handle(ctx, trigger, payload):
     except Exception:
         for attachment in audio[done:]:
             with contextlib.suppress(LookupError):  # removed meanwhile: nothing to show it on
-                ctx.set_transcription(attachment["id"], "failed")
+                set_transcription(ctx, attachment["id"], "failed")
         raise
     return {"transcribed": done}
 

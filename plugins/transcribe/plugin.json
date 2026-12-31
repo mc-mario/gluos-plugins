@@ -1,14 +1,31 @@
 {
   "id": "transcribe",
   "name": "Transcribe",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "requires": {"gluos": ">=1.3.0 <2.0.0"},
   "description": "Writes down what you said in each voice capture, phrase by phrase with its times, so search finds it by its words and a press on a phrase plays from there. Learns the words you correct. Runs on this server with faster-whisper (installed separately), or sends the audio to a speech-to-text service you choose.",
   "category": "notes",
   "mode": "deterministic",
+  "local_network": true,
   "triggers": [
     { "type": "on_ingest", "media": ["audio"] },
-    { "type": "on_transcript_corrected" }
+    { "type": "on_transcript_corrected" },
+    {
+      "type": "tool",
+      "name": "transcribe",
+      "description": "Transcribe a recording again: runs the speech-to-text engine on one audio attachment and writes its transcript. Returns {done, transcribed}.",
+      "doing": "Transcribiendo el audio",
+      "did": "Transcribí el audio",
+      "input_schema": {
+        "type": "object",
+        "required": ["attachment_id"],
+        "additionalProperties": false,
+        "properties": {
+          "attachment_id": { "type": "string", "minLength": 1, "maxLength": 64, "description": "Id del adjunto de audio" },
+          "object_id": { "type": "string", "minLength": 1, "maxLength": 64, "description": "Id de la nota del audio" }
+        }
+      }
+    }
   ],
   "capabilities": ["objects:read", "attachments:write_transcript"],
   "config_schema": {
