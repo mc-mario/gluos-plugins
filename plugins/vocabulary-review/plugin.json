@@ -1,0 +1,99 @@
+{
+  "id": "vocabulary-review",
+  "name": "Vocabulario",
+  "version": "0.3.0",
+  "requires": { "gluos": ">=1.0.0 <2.0.0" },
+  "description": "Convierte las palabras cortas que subrayas en BookOrbit en tarjetas de repetición espaciada: te muestra la palabra, esconde la respuesta y programa el siguiente repaso según lo que recuerdes. Lee las palabras con el plugin BookOrbit + Hardcover.",
+  "icon": "book",
+  "category": "notes",
+  "mode": "deterministic",
+  "triggers": [
+    { "type": "cron", "expr": "0 6,18 * * *" },
+    { "type": "on_enabled" },
+    { "type": "action", "id": "sync" },
+    { "type": "action", "id": "reveal", "command": false },
+    { "type": "action", "id": "grade", "command": false },
+    { "type": "action", "id": "skip", "command": false },
+    {
+      "type": "tool",
+      "name": "due",
+      "read_only": true,
+      "description": "Devuelve las palabras de BookOrbit que toca repasar hoy: cuántas son, sus tarjetas (word, due, book, note, reps) y la fecha del próximo repaso. Changes nothing.",
+      "doing": "Mirando tu vocabulario por repasar",
+      "did": "Miré tu vocabulario por repasar",
+      "input_schema": { "type": "object", "additionalProperties": false, "properties": {} }
+    }
+  ],
+  "capabilities": [
+    "records:read",
+    "records:write",
+    "surfaces:screen",
+    "surfaces:glance",
+    "tools:bookorbit-hardcover.words"
+  ],
+  "collections": {
+    "cards": {
+      "type": "object",
+      "required": ["word", "due", "interval", "ease", "reps"],
+      "additionalProperties": false,
+      "properties": {
+        "word": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "note": { "type": "string", "maxLength": 600 },
+        "book": { "type": "string", "maxLength": 200 },
+        "author": { "type": "string", "maxLength": 200 },
+        "chapter": { "type": "string", "maxLength": 200 },
+        "book_id": { "type": "integer", "minimum": 1 },
+        "at": { "type": "string", "maxLength": 40 },
+        "due": { "type": "string", "format": "date" },
+        "interval": { "type": "integer", "minimum": 0, "maximum": 3650 },
+        "ease": { "type": "number", "minimum": 1.3, "maximum": 3.0 },
+        "reps": { "type": "integer", "minimum": 0 },
+        "lapses": { "type": "integer", "minimum": 0 },
+        "last_review": { "type": "string", "format": "date" },
+        "last_grade": { "enum": ["again", "hard", "good", "easy"] }
+      }
+    },
+    "session": {
+      "type": "object",
+      "required": ["card_id", "revealed"],
+      "additionalProperties": false,
+      "properties": {
+        "card_id": { "type": "string", "maxLength": 80 },
+        "revealed": { "type": "boolean" }
+      }
+    },
+    "meta": {
+      "type": "object",
+      "required": ["last_sync", "count"],
+      "additionalProperties": false,
+      "properties": {
+        "last_sync": { "type": "string", "maxLength": 40 },
+        "count": { "type": "integer", "minimum": 0 },
+        "error": { "type": "string", "maxLength": 200 }
+      }
+    }
+  },
+  "screens": [
+    {
+      "id": "words",
+      "title": "Vocabulario",
+      "label": "Vocabulario",
+      "icon": "book",
+      "sections": [
+        { "id": "today", "column": "main" },
+        { "id": "numbers", "column": "side" }
+      ]
+    }
+  ],
+  "home_blocks": [
+    {
+      "surface_id": "plugin:vocabulary-review:glance",
+      "title": "Vocabulario",
+      "sizes": ["medium", "large"],
+      "default_size": "medium",
+      "show": "relevant",
+      "column": "side"
+    }
+  ],
+  "entry": { "handler": "handler.py" }
+}
