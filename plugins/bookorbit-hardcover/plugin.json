@@ -1,0 +1,264 @@
+{
+  "id": "bookorbit-hardcover",
+  "name": "BookOrbit + Hardcover",
+  "version": "0.3.1",
+  "requires": {"gluos": ">=1.0.0 <2.0.0"},
+  "description": "Conecta Gluos con tu BookOrbit y tu Hardcover: busca libros, une la ficha de Hardcover con tu progreso, subrayados, notas, marcadores y palabras de BookOrbit, muestra una tarjeta al mencionar un libro, lo añade a tus listas de Hardcover y actualiza estado, progreso y diario de lectura. Necesita la dirección y la clave de API de BookOrbit y un token de API de Hardcover; cómo se consiguen está en el README.md del plugin.",
+  "icon": "book",
+  "category": "apps",
+  "mode": "deterministic",
+  "local_network": true,
+  "triggers": [
+    {"type": "mentions", "min_chars": 3},
+    {"type": "cron", "expr": "0 6,18 * * *"},
+    {"type": "action", "id": "add-to-list", "on": "writing", "label": "Añadir a lista"},
+    {"type": "block"},
+    {
+      "type": "tool",
+      "name": "status",
+      "read_only": true,
+      "description": "Comprueba la conexión del plugin con BookOrbit y Hardcover. Changes nothing. Returns {done, bookorbit, hardcover}: cada uno con connected, account y error; sirve para saber qué falta configurar.",
+      "doing": "Comprobando BookOrbit y Hardcover",
+      "did": "Comprobé BookOrbit y Hardcover",
+      "input_schema": {"type": "object", "additionalProperties": false, "properties": {}}
+    },
+    {
+      "type": "tool",
+      "name": "search",
+      "read_only": true,
+      "description": "Busca libros en Hardcover y en la biblioteca de BookOrbit del dueño. Changes nothing. Returns {done, results}: cada resultado con hardcover_id, bookorbit_id, title, authors, year, in_hardcover, in_bookorbit y sus enlaces. Usa book para abrir la ficha completa de uno.",
+      "doing": "Buscando libros",
+      "did": "Busqué libros",
+      "input_schema": {
+        "type": "object",
+        "required": ["query"],
+        "additionalProperties": false,
+        "properties": {
+          "query": {"type": "string", "minLength": 1, "maxLength": 200, "description": "Título, autor o palabras del libro"},
+          "limit": {"type": "integer", "minimum": 1, "maximum": 20, "default": 8, "description": "Cuántos resultados como mucho"}
+        }
+      }
+    },
+    {
+      "type": "tool",
+      "name": "book",
+      "read_only": true,
+      "description": "Devuelve la ficha unida de un libro: datos de Hardcover (autores, año, páginas, nota media, descripción, enlaces), su estado y progreso en Hardcover y su estado y progreso en BookOrbit. Acepta title, hardcover_id o bookorbit_id (mejor uno de los ids si se conoce). Changes nothing. Returns {done, book}.",
+      "doing": "Buscando la ficha del libro",
+      "did": "Busqué la ficha del libro",
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "title": {"type": "string", "minLength": 1, "maxLength": 200, "description": "Título o título y autor, como lo nombró el dueño"},
+          "hardcover_id": {"type": "integer", "minimum": 1, "description": "Id del libro en Hardcover"},
+          "bookorbit_id": {"type": "integer", "minimum": 1, "description": "Id del libro en BookOrbit"}
+        }
+      }
+    },
+    {
+      "type": "tool",
+      "name": "progress",
+      "read_only": true,
+      "description": "Lee los libros que el dueño está leyendo ahora, uniendo el progreso de BookOrbit con el estado de lectura de Hardcover. Changes nothing. Returns {done, books}: cada uno con title, authors, progress_percent, status, started_at, finished_at, last_read_at, bookorbit_id, hardcover_id y enlaces.",
+      "doing": "Leyendo tu progreso",
+      "did": "Leí tu progreso",
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "limit": {"type": "integer", "minimum": 1, "maximum": 15, "default": 5, "description": "Cuántos libros como mucho"},
+          "source": {"enum": ["all", "bookorbit", "hardcover"], "default": "all", "description": "De dónde leer el progreso; all para unir ambos"}
+        }
+      }
+    },
+    {
+      "type": "tool",
+      "name": "notes",
+      "read_only": true,
+      "description": "Lee los subrayados, notas, marcadores, entradas de diario y reseñas del dueño. Con book_id (BookOrbit) o hardcover_id reúne todo lo de ese libro en BookOrbit y Hardcover; sin libro busca en los subrayados y notas de BookOrbit por query. Changes nothing. Returns {done, notes}: cada nota con source, kind, book, author, text, note, chapter y at. En BookOrbit, los marcadores y el diario solo se pueden leer por libro.",
+      "doing": "Buscando tus notas",
+      "did": "Busqué tus notas",
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "book_id": {"type": "integer", "minimum": 1, "description": "Id del libro en BookOrbit"},
+          "hardcover_id": {"type": "integer", "minimum": 1, "description": "Id del libro en Hardcover"},
+          "query": {"type": "string", "minLength": 1, "maxLength": 200, "description": "Palabras a buscar en subrayados y notas de BookOrbit"},
+          "kind": {"enum": ["all", "highlight", "bookmark", "journal", "review", "note"], "default": "all", "description": "Tipo de nota que se quiere ver"},
+          "limit": {"type": "integer", "minimum": 1, "maximum": 50, "default": 20, "description": "Cuántas notas como mucho"}
+        }
+      }
+    },
+    {
+      "type": "tool",
+      "name": "words",
+      "read_only": true,
+      "description": "Saca las palabras y expresiones cortas que el dueño ha subrayado en BookOrbit (hasta 80 caracteres y 6 palabras por subrayado), con su nota y su libro. BookOrbit no guarda un vocabulario aparte, así que lee sus subrayados cortos. Acepta query o book_id. Changes nothing. Returns {done, words}: cada palabra con word, note, book, author, chapter y at.",
+      "doing": "Buscando tus palabras",
+      "did": "Busqué tus palabras",
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "query": {"type": "string", "minLength": 1, "maxLength": 200, "description": "Palabras a buscar en los subrayados"},
+          "book_id": {"type": "integer", "minimum": 1, "description": "Id del libro en BookOrbit para limitar la búsqueda a ese libro"},
+          "limit": {"type": "integer", "minimum": 1, "maximum": 100, "default": 30, "description": "Cuántas palabras como mucho"}
+        }
+      }
+    },
+    {
+      "type": "tool",
+      "name": "lists",
+      "read_only": true,
+      "description": "Lista las listas de libros del dueño en Hardcover. Changes nothing. Returns {done, lists}: cada una con id, name, description, books_count, ranked, public, slug y url.",
+      "doing": "Leyendo tus listas de Hardcover",
+      "did": "Leí tus listas de Hardcover",
+      "input_schema": {"type": "object", "additionalProperties": false, "properties": {}}
+    },
+    {
+      "type": "tool",
+      "name": "add_to_list",
+      "description": "Añade un libro a una lista de Hardcover del dueño, buscándola por nombre o id; si no existe la crea cuando create es true. Si se pide «Want to read» (o «Quiero leer») y no hay una lista propia con ese nombre, lo marca en el estante de estado Quiero leer. Usa la lista default_list de los ajustes si no se indica list. Nada se envía si el dueño no lo ha permitido. Returns {done, added, list_id, list_name, book_id}; si ya estaba, added es false y lo dice.",
+      "doing": "Añadiendo el libro a la lista",
+      "did": "Añadí el libro a la lista",
+      "input_schema": {
+        "type": "object",
+        "required": ["hardcover_id"],
+        "additionalProperties": false,
+        "properties": {
+          "hardcover_id": {"type": "integer", "minimum": 1, "description": "Id del libro en Hardcover"},
+          "list": {"type": "string", "minLength": 1, "maxLength": 120, "description": "Nombre o id de la lista; vacío para usar la lista por defecto"},
+          "create": {"type": "boolean", "default": true, "description": "Crear la lista si no existe"}
+        }
+      }
+    },
+    {
+      "type": "tool",
+      "name": "set_status",
+      "description": "Cambia el estado de un libro en la biblioteca de Hardcover del dueño (want_to_read, reading, read, paused, dnf o ignored) y, si se dan, su nota y sus notas privadas; si el libro no estaba en su biblioteca lo añade. Nada se envía si el dueño no lo ha permitido. Returns {done, changed, status}.",
+      "doing": "Cambiando el estado en Hardcover",
+      "did": "Cambié el estado en Hardcover",
+      "input_schema": {
+        "type": "object",
+        "required": ["hardcover_id", "status"],
+        "additionalProperties": false,
+        "properties": {
+          "hardcover_id": {"type": "integer", "minimum": 1, "description": "Id del libro en Hardcover"},
+          "status": {"enum": ["want_to_read", "reading", "read", "paused", "dnf", "ignored"], "description": "Nuevo estado en Hardcover"},
+          "rating": {"type": "number", "minimum": 0.5, "maximum": 5, "description": "Nota personal en Hardcover, de 0,5 a 5 en pasos de 0,5"},
+          "notes": {"type": "string", "maxLength": 5000, "description": "Notas privadas del dueño en Hardcover"}
+        }
+      }
+    },
+    {
+      "type": "tool",
+      "name": "update_progress",
+      "description": "Guarda en Hardcover el progreso de lectura de un libro: percentage (0 a 100) o la página pages (calcula el porcentaje con las páginas del libro). Si el libro no estaba en la biblioteca lo añade como Leyendo. Nada se envía si el dueño no lo ha permitido. Returns {done, changed, progress_percent}.",
+      "doing": "Actualizando el progreso en Hardcover",
+      "did": "Actualicé el progreso en Hardcover",
+      "input_schema": {
+        "type": "object",
+        "required": ["hardcover_id"],
+        "additionalProperties": false,
+        "properties": {
+          "hardcover_id": {"type": "integer", "minimum": 1, "description": "Id del libro en Hardcover"},
+          "percent": {"type": "number", "minimum": 0, "maximum": 100, "description": "Porcentaje leído, de 0 a 100"},
+          "pages": {"type": "integer", "minimum": 0, "description": "Página por la que va el dueño"}
+        }
+      }
+    },
+    {
+      "type": "tool",
+      "name": "log_journal",
+      "description": "Escribe una entrada en el diario de lectura de Hardcover del dueño para un libro. Nada se envía si el dueño no lo ha permitido. Returns {done, changed, journal_id}.",
+      "doing": "Escribiendo la nota en Hardcover",
+      "did": "Escribí la nota en Hardcover",
+      "input_schema": {
+        "type": "object",
+        "required": ["hardcover_id", "entry"],
+        "additionalProperties": false,
+        "properties": {
+          "hardcover_id": {"type": "integer", "minimum": 1, "description": "Id del libro en Hardcover"},
+          "entry": {"type": "string", "minLength": 1, "maxLength": 5000, "description": "Texto de la nota, en palabras del dueño"},
+          "event": {"type": "string", "minLength": 1, "maxLength": 40, "default": "note", "description": "Tipo de entrada; note cuando no se indica otro"},
+          "date": {"type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$", "description": "Fecha de la entrada, AAAA-MM-DD; hoy cuando se deja fuera"}
+        }
+      }
+    }
+  ],
+  "capabilities": ["external:hardcover_write", "files:write", "surfaces:glance", "surfaces:object.block"],
+  "views": [
+    {
+      "id": "book",
+      "title": "Ficha de libro",
+      "params_schema": {
+        "type": "object",
+        "required": ["id"],
+        "additionalProperties": false,
+        "properties": {
+          "id": {"type": "string", "pattern": "^(hc|bo):[0-9]{1,20}$", "maxLength": 24, "description": "Id del libro: hc:NUMERO o bo:NUMERO"}
+        }
+      }
+    }
+  ],
+  "home_blocks": [
+    {
+      "surface_id": "plugin:bookorbit-hardcover:glance",
+      "title": "Leyendo ahora",
+      "sizes": ["medium", "large", "wide"],
+      "default_size": "medium",
+      "chromes": ["card"],
+      "default_chrome": "card",
+      "show": "relevant"
+    }
+  ],
+  "config_schema": {
+    "type": "object",
+    "required": ["bookorbit_url", "bookorbit_api_key"],
+    "additionalProperties": false,
+    "properties": {
+      "bookorbit_url": {
+        "title": "Dirección de BookOrbit",
+        "description": "Donde abres BookOrbit, por ejemplo http://192.168.1.20:6718 o el nombre del contenedor en la red de Gluos.",
+        "type": "string",
+        "pattern": "^https?://",
+        "maxLength": 500,
+        "default": "http://192.168.1.20:6718"
+      },
+      "bookorbit_api_key": {
+        "title": "Clave de API de BookOrbit",
+        "description": "La clave bok_… creada en BookOrbit, en Ajustes > Tú > Claves de API. Se guarda como secreto y no se vuelve a mostrar.",
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 500,
+        "writeOnly": true
+      },
+      "hardcover_token": {
+        "title": "Token de API de Hardcover",
+        "description": "El token de tu cuenta de Hardcover (hardcover.app/account/api). Sin él, BookOrbit funciona pero las búsquedas y escrituras de Hardcover quedan en espera.",
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 500,
+        "writeOnly": true
+      },
+      "default_list": {
+        "title": "Lista de Hardcover por defecto",
+        "description": "La lista a la que se añade un libro cuando no se nombra otra; se crea en Hardcover si no existe. Un nombre de estante como «Want to read» o «Quiero leer» lo marca en ese estante de estado si no hay una lista propia con ese nombre.",
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 120,
+        "default": "Want to read"
+      },
+      "hidden_books": {
+        "title": "Fuera de «Leyendo ahora»",
+        "description": "Títulos o ids de BookOrbit separados por comas que no quieres ver en «Leyendo ahora» aunque BookOrbit los tenga como en lectura.",
+        "type": "string",
+        "maxLength": 400,
+        "default": ""
+      }
+    }
+  },
+  "entry": {"handler": "handler.py"}
+}
