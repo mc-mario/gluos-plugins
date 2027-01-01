@@ -577,6 +577,23 @@ def test_setup_sends_the_language_and_asks_spain_for_es_es() -> None:
     assert speech["voiceConfig"]["prebuiltVoiceConfig"]["voiceName"] == "Zephyr"
 
 
+VOICES = [  # aistudio.google.com/docs/speech-generation (Prebuilt voices), read 2027-01-01
+    "Zephyr", "Puck", "Charon", "Kore", "Fenrir", "Leda", "Orus", "Aoede", "Callirrhoe", "Autonoe",
+    "Enceladus", "Iapetus", "Umbriel", "Algieba", "Despina", "Erinome", "Algenib", "Rasalgethi",
+    "Laomedeia", "Achernar", "Alnilam", "Schedar", "Gacrux", "Pulcherrima", "Achird",
+    "Zubenelgenubi", "Vindemiatrix", "Sadachbia", "Sadaltager", "Sulafat",
+]  # fmt: skip
+
+
+def test_the_voice_is_a_choice_and_one_saved_outside_it_is_still_sent() -> None:
+    """PST.9: the page offers the prebuilt voices; a name saved before 0.2.0 keeps being sent."""
+    manifest = json.loads((PLUGIN / "plugin.json").read_text(encoding="utf-8"))
+    voice = manifest["config_schema"]["properties"]["voice"]
+    assert voice == {"title": "Voice", "type": "string", "enum": VOICES, "default": "Zephyr"}
+    speech = _handler().setup({"voice": "Fola"}, "Be brief.", [])["setup"]["generationConfig"]
+    assert speech["speechConfig"]["voiceConfig"]["prebuiltVoiceConfig"]["voiceName"] == "Fola"
+
+
 def test_a_noise_or_glus_own_echo_is_harder_to_take_for_the_owner_who_still_cuts_in() -> None:
     realtime = _handler().setup({}, "Be brief.", [])["setup"]["realtimeInputConfig"]
     detection = realtime["automaticActivityDetection"]
