@@ -29,6 +29,10 @@ TIMEOUT = 10
 MENTION_TIMEOUT = 1.4
 MAX_BYTES = 6_000_000
 PER_PAGE_MAX = 50
+DEFAULT_LIST = "Want to read"  # the manifest's default of default_list, for a config that lacks it
+HIDE = "hide-book"
+HIDE_LABEL = "Ocultar de «Leyendo ahora»"
+HIDDEN_MAX, HIDDEN_ITEM_MAX = 50, 200  # hidden_books' maxItems and items.maxLength
 
 STATUS_NAMES = {
     1: "Quiero leer",
@@ -81,6 +85,7 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
 
 
 def handle(ctx, trigger, payload):
+    _hidden_as_rows(ctx)
     kind = trigger.get("type")
     if kind == "mentions":
         return mentions(ctx, payload or {})
@@ -89,6 +94,8 @@ def handle(ctx, trigger, payload):
     if kind == "action":
         if trigger.get("id") == "add-to-list":
             return writing_add_to_list(ctx, payload or {})
+        if trigger.get("id") == HIDE:
+            return hide_book(ctx, payload or {})
         return None
     if kind == "cron":
         return sync_home(ctx)
@@ -198,11 +205,33 @@ def _date_es(value):
     return f"{day} {MONTHS_ES[month - 1]} {year}"
 
 
-def _hidden_terms(ctx):
-    raw = _clean(ctx.config.get("hidden_books"))
-    if not raw:
-        return []
-    return [term.strip().casefold() for term in re.split(r"[,;\n]+", raw) if term.strip()]
+def _hidden_saved(ctx):
+    """hidden_books as rows, the owner's words as saved: a list since 0.4.0, before it one text
+    with the books separated by commas (or semicolons or lines)."""
+    raw = ctx.config.get("hidden_books")
+    if isinstance(raw, list):
+        return [_clean(term) for term in raw if isinstance(term, str) and _clean(term)]
+    text = str(raw or "")
+    return [_clean(term) for term in re.split(r"[,;\n]+", text) if _clean(term)]
+
+
+def _hidden_as_rows(ctx):
+    """Once: rewrite a hidden_books saved as text (before 0.4.0) as the list of rows the Settings
+    page draws, every book kept. Until it is saved the text is still read, so a failed save hides
+    nothing less."""
+    raw = ctx.config.get("hidden_books")
+    if raw is None or isinstance(raw, list):
+        return
+    rows = [_trim(term, HIDDEN_ITEM_MAX) for term in _hidden_saved(ctx)][:HIDDEN_MAX]
+    try:
+        ctx.set_config("hidden_books", rows)
+    except Exception:
+        pass
+
+
+def _hidden_terms(ctx, saved=None):
+    terms = _hidden_saved(ctx) if saved is None else saved
+    return [term.casefold() for term in terms if term]
 
 
 def _is_hidden_item(item, hidden):
@@ -925,8 +954,8 @@ def _prepare_home_covers(ctx, items, limit=5):
         item["display_cover_url"] = cover
 
 
-def _bo_current_reading(ctx, limit=5, timeout=TIMEOUT):
-    hidden = _hidden_terms(ctx)
+def _bo_current_reading(ctx, limit=5, timeout=TIMEOUT, hidden=None):
+    hidden = _hidden_terms(ctx, hidden)
     ask = max(1, limit + len(hidden))
     try:
         rows = _bo_query_books(ctx, limit=ask, in_progress=True, timeout=timeout)
@@ -1598,7 +1627,7 @@ def tool_add_to_list(ctx, payload):
     book_id = _as_int(payload.get("hardcover_id"))
     if book_id is None:
         raise ReadingError("Indica el id de Hardcover del libro")
-    list_name = _clean(payload.get("list")) or _clean(ctx.config.get("default_list")) or "Por leer"
+    list_name = _clean(payload.get("list")) or _clean(ctx.config.get("default_list")) or DEFAULT_LIST
     return add_to_list(ctx, book_id, list_name, bool(payload.get("create", True)), allow_on_ask=False)
 
 
@@ -1849,7 +1878,7 @@ def mentions(ctx, payload):
             bo_rows = []
 
     by_hc = {str(row["hardcover_id"]): row for row in bo_rows if row.get("hardcover_id")}
-    list_name = _clean(ctx.config.get("default_list")) or "Por leer"
+    list_name = _clean(ctx.config.get("default_list")) or DEFAULT_LIST
     shelf_target = _is_want_to_read_shelf(list_name)
     entry_detail = (
         "Se marca como «Quiero leer»"
@@ -1936,7 +1965,7 @@ def mentions(ctx, payload):
 def writing_add_to_list(ctx, payload):
     passed = payload.get("input") if isinstance(payload.get("input"), dict) else {}
     book_id = _as_int(passed.get("hardcover_id"))
-    list_name = _clean(passed.get("list")) or _clean(ctx.config.get("default_list")) or "Por leer"
+    list_name = _clean(passed.get("list")) or _clean(ctx.config.get("default_list")) or DEFAULT_LIST
     if book_id is None:
         return {"done": "No añadí el libro: falta el id de Hardcover"}
     try:
@@ -2255,6 +2284,10 @@ def _home_card(items):
         address = item.get("bookorbit_url") or item.get("hardcover_url")
         if address:
             row["address"] = address
+        hide = _hide_context(item)
+        if hide:
+            event = {"name": f"{PLUGIN}.{HIDE}", "context": hide}
+            row["actions"] = [{"label": HIDE_LABEL, "action": {"event": event}}]
         cover = item.get("display_cover_url")
         if cover:
             row["image"] = {"url": cover, "description": f"Portada de {item.get('title') or 'Sin título'}"}
@@ -2269,22 +2302,57 @@ def _home_card(items):
     return _card_shell(["head", "books"], comps)
 
 
-def _refresh_home_quietly(ctx):
+def _refresh_home_quietly(ctx, hidden=None):
     try:
-        sync_home(ctx)
+        sync_home(ctx, hidden)
     except Exception:
         pass
 
 
-def sync_home(ctx):
+def _hide_context(item):
+    """What a row's Ocultar sends: the book's title (the readable row it becomes in Settings) and
+    its BookOrbit id, for a book with no title."""
+    title = _clean(item.get("title"))
+    bo_id = _as_int(item.get("bookorbit_id"))
+    context = {"title": _trim(title, HIDDEN_ITEM_MAX)} if title and title != "Sin título" else {}
+    if bo_id is not None:
+        context["bookorbit_id"] = bo_id
+    return context
+
+
+def hide_book(ctx, payload):
+    """A row's Ocultar de «Leyendo ahora»: the book joins hidden_books (as the Settings page saves
+    it) and the card is drawn again without it. The press comes from a client: only a title of at
+    most 200 characters or a BookOrbit id is taken."""
+    title = payload.get("title")
+    title = _clean(title) if isinstance(title, str) else ""
+    bo_id = _as_int(payload.get("bookorbit_id"))
+    term = title[:HIDDEN_ITEM_MAX].strip() if title else (str(bo_id) if bo_id is not None else "")
+    if not term:
+        raise ReadingError("No sé qué libro ocultar")
+    saved = _hidden_saved(ctx)
+    if _is_hidden_item({"title": title, "bookorbit_id": bo_id}, _hidden_terms(ctx, saved)):
+        _refresh_home_quietly(ctx, saved)
+        return {"done": "Ya estaba fuera de «Leyendo ahora»"}
+    if len(saved) >= HIDDEN_MAX:
+        return {"done": f"Ya hay {HIDDEN_MAX} libros ocultos: quita alguno en los ajustes del plugin"}
+    saved = [*saved, term]
+    ctx.set_config("hidden_books", saved)
+    _refresh_home_quietly(ctx, saved)
+    return {"done": "Oculto de «Leyendo ahora»"}
+
+
+def sync_home(ctx, hidden=None):
+    """Draw Leyendo ahora; ``hidden`` is hidden_books when this run changed it (ctx.config has the
+    change from the next run)."""
     limit = 5
     try:
-        bo_items = _bo_current_reading(ctx, limit=limit)
+        bo_items = _bo_current_reading(ctx, limit=limit, hidden=hidden)
     except ReadingError:
         bo_items = []
         ctx.remove_surface(SURFACE_HOME)
         raise
-    hidden = _hidden_terms(ctx)
+    hidden = _hidden_terms(ctx, hidden)
     items = [item for item in bo_items if not _is_hidden_item(item, hidden)][:limit]
     if not items:
         ctx.remove_surface(SURFACE_HOME)
