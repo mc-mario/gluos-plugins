@@ -586,3 +586,46 @@ async def test_a_queued_recording_says_nothing_and_its_transcript_leaves_no_stat
 
     assert transcript(conn, object_id) == "call the plumber tomorrow. Then lunch."
     assert await transcription(client, object_id) is None
+
+
+# --- PST.9: the local model is a choice ---
+
+
+def test_the_local_model_is_a_choice_of_the_five_local_models(
+    plugin: Callable[..., None],
+) -> None:
+    schema = json.loads((PLUGINS / ID / "plugin.json").read_text())["config_schema"]
+    model = schema["properties"]["model"]
+    assert model == {
+        "title": "Local model",
+        "type": "string",
+        "enum": ["tiny", "base", "small", "medium", "large-v3"],
+        "default": "small",
+    }
+    plugin(model="large-v3")
+    with pytest.raises(Exception, match="config"):
+        plugin(model="large-v2")
+
+
+async def test_a_model_saved_outside_the_choices_keeps_transcribing_and_says_why_nothing_is_learned(
+    conn: sqlite3.Connection,
+    plugin: Callable[..., None],
+    client: httpx.AsyncClient,
+    whisper: list[tuple[str, Any]],
+) -> None:
+    plugin()
+    registry.set_config(conn, ID, {"model": "distil-large-v3"})  # as 0.3.1 could save it
+
+    note = await capture(client)
+
+    assert transcript(conn, note) == "call the plumber tomorrow. Then lunch."
+    assert whisper[0] == ("load", ("distil-large-v3", "cpu", "int8"))
+
+    url = f"/api/v1/attachments/{await attachment_of(client, note)}/transcript/learn"
+    replaced = [{"from": "plumber", "to": "Plummer"}]
+    await client.post(url, json={"replaced": replaced})
+    assert runs(conn)[-1] == ("error", "on_transcript_corrected")
+    assert "'distil-large-v3' is not one of the Transcribe plugin's choices" in (
+        last_error(conn) or ""
+    )
+    assert await settings(client) == {"model": "distil-large-v3"}  # kept as saved
