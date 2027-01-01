@@ -30,6 +30,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 PLUGIN = "donetick"
 CLASS = "donetick_chore"
 TIMEOUT_SECONDS = 15
+CHECK_TIMEOUT = 6  # la comprobación de los ajustes: una llamada, lejos de los 15 s del servidor
 MAX_ANSWER = 1_000_000
 MAX_SAID = 300
 SURFACE_ID = f"plugin:{PLUGIN}:today"
@@ -53,12 +54,20 @@ BAD_URL = "La dirección de Donetick debe empezar por http:// o https://."
 AUTH = "Donetick no acepta ese token. Revisa el token de API en los ajustes del plugin."
 NOT_FOUND = "Donetick no encuentra esa tarea."
 TIMEOUT = "Donetick no respondió a tiempo. Comprueba que está en marcha."
+FENCED = (
+    "Gluos no deja al plugin llegar a Donetick: permite tu red en la página del plugin."
+)
 
 
 class DonetickProblem(RuntimeError):
     """Algo que solo el dueño puede arreglar, o una respuesta que no se entiende."""
 
     for_owner = True
+
+
+class Fenced(DonetickProblem):
+    """Gluos no deja al plugin llegar a la dirección (su 403 lleva ``X-Gluos-Refused``): es el
+    permiso de red del plugin, no la dirección ni el token."""
 
 
 class NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -70,6 +79,8 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
 
 def handle(ctx, trigger, payload):
     where = trigger["type"]
+    if where == "check":  # la página de ajustes, con lo escrito o lo guardado: solo lee
+        return check(ctx)
     if where == "cron":
         return refresh_home(ctx)
     if where == "action":
@@ -319,7 +330,7 @@ def now_in(config):
     return now_local, tz
 
 
-def send(config, method, path, body=None):
+def send(config, method, path, body=None, timeout=TIMEOUT_SECONDS):
     """``(código, respuesta)``: el JSON ya leído, o el texto de lo que dijo Donetick."""
     data = None if body is None else json.dumps(body).encode("utf-8")
     headers = {
@@ -334,11 +345,14 @@ def send(config, method, path, body=None):
     )
     try:
         with urllib.request.build_opener(NoRedirect()).open(
-            request, timeout=TIMEOUT_SECONDS
+            request, timeout=timeout
         ) as response:
             code, raw = response.status, response.read(MAX_ANSWER + 1)
     except urllib.error.HTTPError as error:
         code = error.code
+        if code == 403 and error.headers and error.headers.get("X-Gluos-Refused"):
+            error.close()
+            raise Fenced(FENCED) from None
         try:
             raw = error.read(MAX_SAID * 8)
         except Exception:
@@ -760,3 +774,70 @@ def due_caption(due_local, now_local):
     if day == today - timedelta(days=1):
         return "Vencida · ayer" + (f" · {clock}" if has_time else "")
     return f"Vencida · {day.day} {MONTHS[day.month - 1]}" + (f" · {clock}" if has_time else "")
+
+
+# --- la comprobación de la página de ajustes ---
+
+NO_ADDRESS = "Escribe la dirección donde abres Donetick, por ejemplo http://192.168.1.20:2021."
+NO_TOKEN = "Escribe un token de larga duración de Donetick. Se crea en Donetick, en Ajustes › API."
+ONE_LINE = "El token de Donetick es una sola línea: cópialo otra vez, sin saltos."
+TOKEN_REFUSED = (
+    "Donetick no acepta este token. Crea otro de larga duración en Donetick, en Ajustes › API;"
+    " el de la sesión no vale."
+)
+NOTHING = (
+    "En esta dirección no responde nada, o no es Donetick. Revisa la dirección donde lo abres y"
+    " que esté en marcha. Si Gluos va en Docker, «localhost» no es tu ordenador."
+)
+NO_ZONE = "No conozco esa zona horaria. Escribe una como Europe/Madrid o America/Mexico_City."
+
+
+def check(ctx):
+    """La comprobación de la página de ajustes (PST.13): una parte, la del grupo ``donetick``,
+    con una llamada barata (``GET /api/v1/chores/``, lo que el plugin ya lee) y poco tiempo de
+    espera, y un problema bajo el ajuste que falla. Donetick no dice a quién pertenece un token,
+    así que dice cuántas tareas hay. Solo lee, y sus palabras nunca llevan el token ni la
+    dirección."""
+    part = {"id": "donetick", "title": "Donetick", "ok": False}
+    config = ctx.config
+    problems = []
+    zone = config.get("timezone")
+    if isinstance(zone, str) and zone.strip():
+        try:
+            ZoneInfo(zone.strip())
+        except (ZoneInfoNotFoundError, ValueError):
+            problems.append({"key": "timezone", "message": NO_ZONE})
+    base_url, token = config.get("base_url"), config.get("api_token")
+    if not isinstance(base_url, str) or not base_url.strip():
+        return {"parts": [{**part, "says": "Sin dirección"}],
+                "problems": [{"key": "base_url", "message": NO_ADDRESS}, *problems]}  # fmt: skip
+    if not isinstance(token, str) or not token.strip():
+        return {"parts": [{**part, "says": "Sin token"}],
+                "problems": [{"key": "api_token", "message": NO_TOKEN}, *problems]}  # fmt: skip
+    if "\n" in token.strip() or "\r" in token.strip():
+        return {"parts": [{**part, "says": "El token no vale"}],
+                "problems": [{"key": "api_token", "message": ONE_LINE}, *problems]}  # fmt: skip
+    nothing = {"parts": [{**part, "says": "No responde"}],
+               "problems": [{"key": "base_url", "message": NOTHING}, *problems]}  # fmt: skip
+    try:
+        code, answer = send(read_config(config), "GET", "/api/v1/chores/", timeout=CHECK_TIMEOUT)
+    except Fenced:
+        return {"parts": [{**part, "says": "Gluos no le deja llegar a tu red: permítela aquí"}],
+                "problems": problems}  # fmt: skip
+    except DonetickProblem:  # nada responde, o no a tiempo
+        return nothing
+    if code in (401, 403):
+        refused = {"key": "api_token", "message": TOKEN_REFUSED}
+        return {"parts": [{**part, "says": "No acepta el token"}], "problems": [refused, *problems]}
+    keys = ("res", "chores", "results", "items")
+    listed = isinstance(answer, list) or (
+        isinstance(answer, dict) and any(isinstance(answer.get(k), list) for k in keys)
+    )
+    if code == 404 or (code < 300 and not listed):
+        return nothing  # no hay esa ruta, o responde algo que no es su lista: no es Donetick
+    if code >= 300:  # ocupado o fallando: no es culpa de ningún ajuste
+        return {"parts": [{**part, "says": "Responde con un error: prueba en un rato"}],
+                "problems": problems}  # fmt: skip
+    count = len(chores_of(answer))
+    said = f"Conectado · {count} tarea{'' if count == 1 else 's'}"
+    return {"parts": [{**part, "ok": True, "says": said}], "problems": problems}

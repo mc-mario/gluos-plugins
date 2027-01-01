@@ -13,9 +13,11 @@ Conecta Gluos con tu Donetick (la aplicación de tareas del hogar en tu propio s
 
 El plugin se instala **apagado**. En Ajustes, en la página del plugin, rellena:
 
-- **Dirección de Donetick**: la dirección donde abres Donetick, por ejemplo `https://donetick.example.com` o `http://192.168.1.20:2021`.
-- **Token de API de Donetick**: un token de larga duración, creado en Donetick en **Ajustes → API**. Se envía en la cabecera `secretkey` (no es el JWT de la sesión, que caduca). Se guarda como secreto y no aparece en registros, tarjetas ni errores.
+- **Dirección**: la dirección donde abres Donetick, por ejemplo `https://donetick.example.com` o `http://192.168.1.20:2021`.
+- **Token de API**: un token de larga duración, creado en Donetick en **Ajustes → API**. Se envía en la cabecera `secretkey` (no es el JWT de la sesión, que caduca). Se guarda como secreto y no aparece en registros, tarjetas ni errores.
 - **Zona horaria** (opcional): por defecto `Europe/Madrid`; se usa para decidir qué es «hoy» y las horas locales de las tareas.
+
+Al guardar, la página pregunta a Donetick por tus tareas y dice en la cabecera del grupo Donetick *Conectado* con cuántas tiene, o bajo el ajuste que falla qué pasa: que en la dirección no responde nada (o algo que no es Donetick), que Donetick no acepta el token o que la zona horaria no existe. Si Donetick está ocupado o falla, lo dice en la cabecera del grupo sin culpar a ningún ajuste. La comprobación no guarda nada.
 
 Después enciende el plugin. Completar y crear tareas cambia algo fuera de Gluos y pasa por el permiso `donetick_chore` (por defecto automático al encenderlo; el dueño puede ponerlo en pedir aprobación o denegado en Ajustes).
 
