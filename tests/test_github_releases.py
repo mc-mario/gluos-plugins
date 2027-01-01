@@ -83,6 +83,10 @@ class GitHub:
 
     def __call__(self, request: urllib.request.Request, timeout: float | None = None) -> Any:
         self.requests.append(request)
+        if request.full_url == f"{API}/user":  # the settings page's check of a token
+            if request.get_header("Authorization") != "Bearer ghp_secret":
+                raise self.error(request, 401)
+            return Response({"login": "mario", "id": 1}, None)
         repo = request.full_url.removeprefix(f"{API}/repos/").removesuffix("/releases/latest")
         answer, etag = self.by_repo.get(repo.lower(), (404, None))
         if isinstance(answer, BaseException):
@@ -100,7 +104,10 @@ class GitHub:
         )
 
     def reads(self, repo: str | None = None) -> int:
-        return sum(1 for r in self.requests if repo is None or f"/repos/{repo}/" in r.full_url)
+        return sum(
+            1 for r in self.requests
+            if f"/repos/{repo}/" in r.full_url or (repo is None and "/repos/" in r.full_url)
+        )  # fmt: skip
 
 
 @pytest.fixture
@@ -141,7 +148,8 @@ async def client(
 async def enable(client: httpx.AsyncClient, repos: list[str] | None = None, **more: Any) -> None:
     config = {"repositories": repos or [], **more}
     reply = await client.post(f"/api/v1/plugins/{ID}/enable", json={"config": config})
-    assert reply.status_code == 204, reply.text
+    assert reply.status_code == 200, reply.text  # with what the settings page's check said
+    assert reply.json()["check"]["ok"] is True, reply.text
 
 
 def run(conn: sqlite3.Connection, trigger: dict[str, Any] = CRON, **at: Any) -> Any:
@@ -235,7 +243,9 @@ def test_the_manifest_is_valid_and_asks_for_what_it_uses() -> None:
     ]  # fmt: skip
     assert "api.github.com" in doc["description"]
     kinds = [t["type"] for t in doc["triggers"]]
-    assert kinds == ["cron", "action", "action", "on_ingest", "on_object_saved", "on_answered"]
+    assert kinds == [
+        "cron", "action", "action", "on_ingest", "on_object_saved", "on_answered", "check",
+    ]  # fmt: skip
     assert [b["surface_id"] for b in doc["home_blocks"]] == [BLOCK]
     assert doc["config_schema"]["properties"]["token"]["writeOnly"] is True
     assert "token" not in doc["config_schema"].get("required", [])
@@ -328,8 +338,9 @@ async def test_a_token_is_sent_as_a_bearer_and_never_shown(
 ) -> None:
     await enable(client, [SOLID], token="ghp_secret")
     run(conn)
-    assert github.requests[0].get_header("Authorization") == "Bearer ghp_secret"
-    assert github.requests[0].get_header("User-agent").startswith("GlueOS-github-releases")
+    (read,) = [r for r in github.requests if "/repos/" in r.full_url]
+    assert read.get_header("Authorization") == "Bearer ghp_secret"
+    assert read.get_header("User-agent").startswith("GlueOS-github-releases")
     assert "ghp_secret" not in json.dumps(surface(conn, BLOCK))
     assert "ghp_secret" not in json.dumps(records(conn, "release"))
 

@@ -1,9 +1,9 @@
 {
   "id": "github-releases",
   "name": "GitHub releases",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "mark": "selfhst:github",
-  "requires": {"gluos": ">=1.4.0 <2.0.0"},
+  "requires": {"gluos": ">=1.9.0 <2.0.0"},
   "description": "Shows on Home the latest release of each GitHub repository you follow: its version, the first line of its notes in plain words and how long ago it came out, newest first. Reads api.github.com about once an hour (no account needed: GitHub allows 60 reads an hour without one, and a read that says nothing changed costs none of them; a read-only token is optional). When a note links a repository you do not follow, it asks once in Now whether to follow its releases; Follow releases puts a card with a Stop button at the top of that note, No is remembered, and Stop or removing the repository from Settings stops it. No assistant run.",
   "icon": "sparkles",
   "category": "home",
@@ -14,7 +14,8 @@
     {"type": "action", "id": "stop", "command": false},
     {"type": "on_ingest", "kinds": ["note"], "media": ["text"]},
     {"type": "on_object_saved", "kinds": ["note"]},
-    {"type": "on_answered"}
+    {"type": "on_answered"},
+    {"type": "check"}
   ],
   "capabilities": ["objects:read", "nodes:propose", "records:read", "records:write",
                    "surfaces:glance", "surfaces:object.head"],
@@ -89,21 +90,29 @@
         "items": {"title": "Repository", "type": "string", "minLength": 1, "maxLength": 140}
       },
       "token": {
-        "title": "Read-only token (optional; github.com/settings/tokens)",
+        "title": "Read-only token",
         "type": "string",
         "minLength": 1,
         "maxLength": 300,
         "writeOnly": true,
-        "description": "Without one GitHub allows 60 reads an hour, which is plenty for 30 repositories. A token with no permissions at all is enough to read public repositories; it raises the limit to 5,000."
+        "description": "Optional. Without one GitHub allows 60 reads an hour, which is plenty for 30 repositories. Make one at https://github.com/settings/tokens: one with no permissions at all reads public repositories and raises the limit to 5,000."
       },
       "api_address": {
-        "title": "GitHub address of the API (leave as it is unless yours is a GitHub Enterprise Server)",
+        "title": "GitHub address of the API",
+        "description": "Leave it as it is unless yours is a GitHub Enterprise Server: then its API address.",
         "type": "string",
         "pattern": "^https?://",
         "maxLength": 300,
         "default": "https://api.github.com"
       }
     }
+  },
+  "config_page": {
+    "groups": [
+      {"id": "repositories", "title": "Repositories", "settings": ["repositories"]},
+      {"id": "github", "title": "GitHub", "settings": ["token", "api_address"]}
+    ],
+    "settings": {"api_address": {"advanced": true}}
   },
   "entry": {"handler": "handler.py"}
 }

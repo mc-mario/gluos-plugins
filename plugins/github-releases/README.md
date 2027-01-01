@@ -30,6 +30,13 @@ No model runs anywhere in this plugin.
 | Read-only token | Optional. See below. |
 | GitHub address of the API | `https://api.github.com`. Change it only for a GitHub Enterprise Server (its API address); the repositories it asks about in notes are still `github.com` addresses. |
 
+## What the page says
+
+Right after **Save**, the page checks the token, when one is set: *Connected as* your GitHub login, or the token
+refused, under the setting, with where to make a new one. With no token it says it reads public repositories, 60
+reads an hour, and asks GitHub nothing. It does not ask about each repository (that would cost a read each): one
+GitHub does not know says so on its own row of the block.
+
 ## How often, and GitHub's limit
 
 Every hour (at minute 7) each followed repository's latest release is read from `api.github.com`, and the **Refresh** command does it at once. Each read sends the `ETag` of the one before in `If-None-Match`: when
