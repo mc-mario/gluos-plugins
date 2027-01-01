@@ -1,6 +1,6 @@
 {
   "schema": "gluos-plugins/index@1",
-  "generated_at": "2027-01-01T14:16:41Z",
+  "generated_at": "2027-01-01T14:16:52Z",
   "plugins": [
     {
       "id": "bookorbit-hardcover",
@@ -1466,6 +1466,32 @@
       "description": "Shows your Steam profile, what you played in the last two weeks and your achievements on Home, as three blocks you add one by one: Steam (who you are, and what you are playing now or when you were last seen), Recently played (a row per game with its hours and the day you last played it) and Steam activity (the achievements you unlocked, newest first, and friends playing now with the achievements they unlocked in games you both played lately). It also puts a game's card in a note: type @ and pick a game of your library (the one you played last first) or let the assistant add it when a note says you finished or played one; the card has the game's header picture, your hours and when you last played, an Achievements meter and a row of your rarest achievements, kept up to date every few hours. It records nothing in Steam. It reads only Valve's official Steam Web API (https://api.steampowered.com) with your own key, and shows game icons, headers and avatars from Steam's image servers (https://cdn.cloudflare.steamstatic.com) and links the card to the game's store page (https://store.steampowered.com); it reads no web page and makes no model call. Your profile's game details must be public. Setup, the calls it makes and its limits are in README.md in this plugin's folder. Gluos uses Steam but is not endorsed or certified by Valve.",
       "category": "home",
       "versions": [
+        {
+          "version": "0.3.0",
+          "published_at": "2027-01-01T14:16:52Z",
+          "sha256": "ab2482be3f3c68d9c12e1ba05e31dce00fc58f5ecf91c4cc2d7c91c97943990e",
+          "size": 24585,
+          "url": "https://github.com/mc-mario/gluos-plugins/releases/download/steam-v0.3.0/steam-0.3.0.tar.gz",
+          "api_url": "https://api.github.com/repos/mc-mario/gluos-plugins/releases/assets/984110898",
+          "requires": {
+            "gluos": ">=1.9.0 <2.0.0",
+            "python": []
+          },
+          "capabilities": [
+            "records:read",
+            "records:write",
+            "surfaces:glance",
+            "surfaces:object.block"
+          ],
+          "hosts": [
+            "api.steampowered.com",
+            "cdn.cloudflare.steamstatic.com",
+            "steamcommunity.com",
+            "store.steampowered.com"
+          ],
+          "self_hosted": false,
+          "notes": []
+        },
         {
           "version": "0.2.0",
           "published_at": "2026-12-31T15:13:00Z",
