@@ -60,6 +60,7 @@ READS = ("search", "recent", "read")  # anything else changes Karakeep, so it as
 LIMIT_DEFAULT = 10
 READ_MAX = 20_000
 TIMEOUT_SECONDS = 10
+CHECK_TIMEOUT = 6  # the settings page's check: one call, well under the server's 15 s
 MAX_BYTES = 8_000_000  # a bookmark with its crawled page can be a few MB
 
 SUGGEST = "suggest-something-to-read"
@@ -89,7 +90,28 @@ class NotFound(KarakeepError):
     pass
 
 
+class KeyRefused(KarakeepError):
+    """Karakeep answered and refused the API key."""
+
+    for_owner = True  # plain words, no key: what the owner is shown (feeds' Keep reads it)
+
+
+class Unreachable(KarakeepError):
+    """Nothing answered at the address, or what answered is not Karakeep (not JSON)."""
+
+    for_owner = True  # plain words, no key: what the owner is shown (feeds' Keep reads it)
+
+
+class Fenced(KarakeepError):
+    """Gluos kept the plugin from the address (its 403 says ``X-Gluos-Refused``): the plugin's
+    network permission, not the address or the key."""
+
+    for_owner = True  # plain words, no key: what the owner is shown (feeds' Keep reads it)
+
+
 def handle(ctx, trigger, payload):
+    if trigger["type"] == "check":  # the settings page, settings typed or saved: reads only
+        return check(ctx)
     if trigger["type"] == "later":
         draw(ctx)
         return None  # redraw after the prompt stored the picks, no prompt run follows
@@ -749,7 +771,7 @@ def _query(asked):
     return urllib.parse.urlencode(asked)
 
 
-def _call(karakeep, method, path, body=None, status=False):
+def _call(karakeep, method, path, body=None, status=False, timeout=TIMEOUT_SECONDS):
     base, key = karakeep
     data = None if body is None else json.dumps(body).encode()
     headers = {"Authorization": f"Bearer {key}", "Accept": "application/json"}
@@ -757,11 +779,15 @@ def _call(karakeep, method, path, body=None, status=False):
         headers["Content-Type"] = "application/json"
     request = urllib.request.Request(base + path, data=data, headers=headers, method=method)
     try:
-        with urllib.request.urlopen(request, timeout=TIMEOUT_SECONDS) as response:
+        with urllib.request.urlopen(request, timeout=timeout) as response:
             code, raw = response.status, response.read(MAX_BYTES)
     except urllib.error.HTTPError as error:
+        if error.code == 403 and error.headers and error.headers.get("X-Gluos-Refused"):
+            raise Fenced(
+                "Gluos kept the plugin from Karakeep: allow your network on the plugin's page"
+            ) from None
         if error.code in (401, 403):
-            raise KarakeepError(
+            raise KeyRefused(
                 "Karakeep refused the API key in this connector's settings"
             ) from None
         if error.code == 404:
@@ -772,11 +798,56 @@ def _call(karakeep, method, path, body=None, status=False):
             raise KarakeepError("Karakeep asked to wait: too many requests") from None
         raise KarakeepError(f"Karakeep answered {error.code}") from None
     except (urllib.error.URLError, TimeoutError, OSError):
-        raise KarakeepError(
+        raise Unreachable(
             "Karakeep could not be reached at the address in the settings"
         ) from None
     try:
         answer = json.loads(raw)
     except ValueError:
-        raise KarakeepError("Karakeep answered with something that is not JSON") from None
+        raise Unreachable("Karakeep answered with something that is not JSON") from None
     return (code, answer) if status else answer
+
+
+# --- the settings page's check ---
+
+NO_ADDRESS = "Write the address where you open Karakeep, such as http://192.168.1.20:3000."
+NO_KEY = "Write an API key of Karakeep. It is made in Karakeep under Settings › API Keys."
+KEY_REFUSED = (
+    "Karakeep doesn't take this key. Make a new one in Karakeep under Settings › API Keys."
+)
+FENCED = "Gluos keeps it from your network: allow it on this page"
+NOTHING = (
+    "Nothing answers at this address, or it isn't Karakeep. Check the address you open it at and"
+    " that it is running. If Gluos runs in Docker, localhost isn't your computer."
+)
+
+
+def check(ctx):
+    """The settings page's check (PST.13): one part, the ``karakeep`` group's, from one cheap
+    call (``GET /users/me``, who the key is) with a short timeout; a problem under the setting at
+    fault. Reads only, and its words never carry the key or the address."""
+    part = {"id": "karakeep", "title": "Karakeep", "ok": False}
+    if not str(ctx.config.get("base_url") or "").strip():
+        return {"parts": [{**part, "says": "No address"}],
+                "problems": [{"key": "base_url", "message": NO_ADDRESS}]}  # fmt: skip
+    if not str(ctx.config.get("api_key") or "").strip():
+        return {"parts": [{**part, "says": "No key"}],
+                "problems": [{"key": "api_key", "message": NO_KEY}]}  # fmt: skip
+    try:
+        me = _call(_karakeep(ctx), "GET", "/users/me", timeout=CHECK_TIMEOUT)
+        if not isinstance(me, dict) or not isinstance(me.get("id"), str):
+            raise Unreachable("Karakeep answered with something unexpected")
+    except KeyRefused:
+        return {"parts": [{**part, "says": "It doesn't take the key"}],
+                "problems": [{"key": "api_key", "message": KEY_REFUSED}]}  # fmt: skip
+    except (Unreachable, NotFound):  # no answer, not JSON, no /users/me: not Karakeep
+        return {"parts": [{**part, "says": "Nothing answers"}],
+                "problems": [{"key": "base_url", "message": NOTHING}]}  # fmt: skip
+    except Fenced:
+        return {"parts": [{**part, "says": FENCED}]}
+    except KarakeepError:  # busy or failing: no setting is at fault
+        return {"parts": [{**part, "says": "It answers with an error: try again in a while"}]}
+    name = next((" ".join(me[k].split()) for k in ("name", "email")
+                 if isinstance(me.get(k), str) and me[k].strip()), "")  # fmt: skip
+    says = f"Connected as {name[:80]}" if name else "Connected"
+    return {"parts": [{**part, "ok": True, "says": says}]}
