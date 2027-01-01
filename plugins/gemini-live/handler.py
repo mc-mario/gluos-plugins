@@ -39,6 +39,8 @@ HOST = "wss://generativelanguage.googleapis.com"
 PATH = "/ws/google.ai.generativelanguage.{version}.GenerativeService.BidiGenerateContent"
 CLASS = "gemini_live"  # external:gemini_live: the owner's voice goes to Google
 MODEL, VERSION, VOICE = "gemini-live-1", "v1beta", "Zephyr"
+# voice is a choice of the 30 prebuilt voices since 0.2.0; a name saved before outside them is
+# still sent as it is (Gemini Live 1 knows more), so a call keeps the voice the owner had.
 IN_MIME = "audio/pcm;rate=16000"
 OPEN_SEC = 15.0  # the socket and Gemini's setupComplete must come this soon
 TRIES = 3  # failed connections in a row before the call ends as the voice failing
