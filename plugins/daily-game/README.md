@@ -39,7 +39,8 @@ the chosen tool does and *x* marks empty.
 
 In a sudoku, press a square and then a digit, or type it; *Backspace* clears it. *Annotate* (or *a*) switches the
 keys to pencil marks: a digit pressed is added to the square as a small note, or taken away, and *Clear* empties
-the square. A digit that is twice in its row, column or box shows in red.
+the square. A digit that is twice in its row, column or box shows in red, and a pencil note that duplicates a
+digit placed in its row, column or box shows in red too.
 
 On a phone the card is a still picture: press it and the game opens large in a sheet.
 
