@@ -1,9 +1,9 @@
 {
   "id": "karakeep",
   "name": "Karakeep",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "requires": {
-    "gluos": ">=1.4.0 <2.0.0"
+    "gluos": ">=1.9.0 <2.0.0"
   },
   "description": "Lets the assistant keep a link in your Karakeep, with your note and tags, find bookmarks there, list the latest ones and read the text Karakeep stored of one. Every Sunday morning, and when you ask, it suggests three to five unread bookmarks that fit what you have been writing about, each with a line on why.",
   "mark": "selfhst:karakeep",
@@ -161,6 +161,9 @@
       "id": "not-interested",
       "command": false,
       "handler_only": true
+    },
+    {
+      "type": "check"
     }
   ],
   "capabilities": [
@@ -327,19 +330,33 @@
     "additionalProperties": false,
     "properties": {
       "base_url": {
-        "title": "Karakeep address",
+        "title": "Address",
+        "description": "Where you open Karakeep, such as http://192.168.1.20:3000. If Gluos runs in Docker, localhost isn't your computer.",
         "type": "string",
         "pattern": "^https?://",
         "maxLength": 500
       },
       "api_key": {
-        "title": "API key (Karakeep: Settings, API Keys)",
+        "title": "API key",
+        "description": "Made in Karakeep under Settings › API Keys.",
         "type": "string",
         "minLength": 1,
         "maxLength": 500,
         "writeOnly": true
       }
     }
+  },
+  "config_page": {
+    "groups": [
+      {
+        "id": "karakeep",
+        "title": "Karakeep",
+        "settings": [
+          "base_url",
+          "api_key"
+        ]
+      }
+    ]
   },
   "entry": {
     "handler": "handler.py",
