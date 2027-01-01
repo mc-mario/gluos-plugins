@@ -1,6 +1,6 @@
 {
   "schema": "gluos-plugins/index@1",
-  "generated_at": "2027-01-01T16:45:21Z",
+  "generated_at": "2027-01-01T17:44:17Z",
   "plugins": [
     {
       "id": "bookorbit-hardcover",
@@ -114,6 +114,26 @@
       "category": "home",
       "icon": "dice",
       "versions": [
+        {
+          "version": "0.5.1",
+          "published_at": "2027-01-01T17:44:17Z",
+          "sha256": "4979f32fb524f858cc2926825f50390be46f70eec3b6ffb5670d38ce04251c7e",
+          "size": 23513,
+          "url": "https://github.com/mc-mario/gluos-plugins/releases/download/daily-game-v0.5.1/daily-game-0.5.1.tar.gz",
+          "api_url": "https://api.github.com/repos/mc-mario/gluos-plugins/releases/assets/985037022",
+          "requires": {
+            "gluos": ">=1.2.0 <2.0.0",
+            "python": []
+          },
+          "capabilities": [
+            "surfaces:glance",
+            "records:read",
+            "records:write"
+          ],
+          "hosts": [],
+          "self_hosted": false,
+          "notes": []
+        },
         {
           "version": "0.5.0",
           "published_at": "2026-12-30T00:50:44Z",
