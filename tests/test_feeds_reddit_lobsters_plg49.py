@@ -556,7 +556,7 @@ def test_the_secret_is_sent_once_in_the_token_request_and_is_nowhere_else(
                                   "host", "content-length"} for s in network.seen)  # fmt: skip
 
 
-def test_the_plugin_is_off_in_the_secret_summary_and_the_settings_describe_three_steps(
+def test_the_plugin_is_off_in_the_secret_summary_and_the_reddit_group_holds_the_steps(
     installed: sqlite3.Connection,
 ) -> None:
     doc = json.loads(
@@ -564,13 +564,16 @@ def test_the_plugin_is_off_in_the_secret_summary_and_the_settings_describe_three
     )
     props = doc["config_schema"]["properties"]
     assert props["reddit_client_secret"]["writeOnly"] is True
-    steps = [
-        props[k]["title"] for k in ("reddit_app_name", "reddit_client_id", "reddit_client_secret")
-    ]
-    assert [s.split(":")[0] for s in steps] == [
-        "Reddit, step 1", "Reddit, step 2", "Reddit, step 3",
-    ]  # fmt: skip
-    assert "reddit.com/prefs/apps" in steps[0] and "script or web app" in steps[0]
+    keys = ["reddit_app_name", "reddit_client_id", "reddit_client_secret"]
+    assert [props[k]["title"] for k in keys] == ["App name", "App ID", "App secret"]
+    (reddit,) = [g for g in doc["config_page"]["groups"] if g["id"] == "reddit"]
+    assert reddit["title"] == "Reddit" and reddit["settings"] == keys
+    steps = reddit["description"]
+    assert "https://www.reddit.com/prefs/apps" in steps and "script" in steps
+    assert [steps.index(f"{n}. ") for n in (1, 2, 3, 4)] == sorted(
+        steps.index(f"{n}. ") for n in (1, 2, 3, 4)
+    )
+    assert all(title in steps for title in ("App name", "App ID", "App secret"))
     assert "reddit.com/prefs/apps" in doc["description"]
     plugin = registry.get_plugin(installed, "feeds")
     assert plugin is not None
