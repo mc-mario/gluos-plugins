@@ -20,6 +20,10 @@ turn's, and its said line waits behind them, so the lines reach the client and t
 order they were spoken (VOX.9). The chunks are told apart by quiet (``SETTLE_SEC``), the wait is
 bounded (``HOLD_SEC``).
 
+The settings page's check (``{"type": "check"}``) is one ``GET`` of the model's own resource on
+Gemini's REST API, the key in the same header, with a short timeout: whether the key is taken and
+the model known. It opens no call and sends no voice.
+
 Everything runs on one asyncio loop on the call's thread, so a tool runs on the call's own
 database connection. Nothing here logs what the owner or Gemini said.
 """
@@ -31,6 +35,9 @@ import contextlib
 import dataclasses
 import json
 import time
+import urllib.error
+import urllib.parse
+import urllib.request
 
 import websockets.asyncio.client
 import websockets.exceptions
@@ -89,6 +96,8 @@ class Reconnect(Exception):
 
 
 def handle(ctx, trigger, payload):
+    if trigger["type"] == "check":  # settings typed or saved, under check: read only
+        return check(ctx.config or {})
     call = ctx.call
     if ctx.gate(CLASS).verdict == "deny":  # talking is the owner's say-so: only "never" stops it
         call.refuse(OFF)
@@ -98,6 +107,63 @@ def handle(ctx, trigger, payload):
     except Refused as refused:
         call.refuse(refused.text)
     return None
+
+
+# --- the settings page's check ---
+
+REST = "https://generativelanguage.googleapis.com"
+CHECK_TIMEOUT = 6  # one call, well under the 15 s the server gives a check
+CHECK_PART = {"id": "gemini", "title": "Gemini"}  # the id of the page's group
+NO_KEY = "Write the Gemini API key: make one in Google AI Studio, https://aistudio.google.com/apikey."
+KEY_NOT_TAKEN = (
+    "Gemini does not take this key. Make one in Google AI Studio, Get API key:"
+    " https://aistudio.google.com/apikey."
+)
+NO_MODEL = "Gemini does not know this model. Write a fixed Live model, such as gemini-live-1."
+NOT_LIVE = "This model does not talk live. Write a Live model, such as gemini-live-1."
+
+
+def check(config):
+    """The page's check: one part, the Gemini group, from one read of the model (``GET
+    /{version}/models/{model}``). Its words never carry the key."""
+    key = str(config.get("api_key") or "").strip()
+    if not key:
+        return _checked(False, "No API key", ("api_key", NO_KEY))
+    model = str(config.get("model") or MODEL).removeprefix("models/")
+    version = str(config.get("api_version") or VERSION)
+    address = f"{REST}/{version}/models/{urllib.parse.quote(model, safe='')}"
+    request = urllib.request.Request(address, headers={"x-goog-api-key": key})
+    try:
+        with urllib.request.urlopen(request, timeout=CHECK_TIMEOUT) as response:
+            found = json.loads(response.read(1_000_000))
+    except urllib.error.HTTPError as err:
+        said = _said(err)
+        if err.code in (401, 403) or "API_KEY" in said:
+            return _checked(False, "It does not take the key", ("api_key", KEY_NOT_TAKEN))
+        if err.code == 404:
+            return _checked(False, "It does not know the model", ("model", NO_MODEL))
+        if err.code == 429:
+            return _checked(False, "The key has no quota left now: try again later")
+        return _checked(False, "Gemini answers with an error: try again in a while")
+    except (urllib.error.URLError, TimeoutError, OSError, ValueError):
+        return _checked(False, "Gemini does not answer: try again in a while")
+    ways = found.get("supportedGenerationMethods") if isinstance(found, dict) else None
+    if isinstance(ways, list) and ways and "bidiGenerateContent" not in ways:
+        return _checked(False, "The model does not talk live", ("model", NOT_LIVE))
+    return _checked(True, "Connected")
+
+
+def _said(err):
+    """What Gemini's error says of itself (its status and reasons), never shown to the owner."""
+    try:
+        return err.read(20_000).decode("utf-8", "replace")
+    except Exception:
+        return ""
+
+
+def _checked(ok, says, problem=None):
+    problems = [{"key": problem[0], "message": problem[1]}] if problem else []
+    return {"parts": [{**CHECK_PART, "ok": ok, "says": says}], "problems": problems}
 
 
 # the keys of Gemini's Schema proto; a JSON Schema key outside them is refused, so it is dropped

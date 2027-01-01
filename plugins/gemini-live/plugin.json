@@ -1,13 +1,13 @@
 {
   "id": "gemini-live",
   "name": "Gemini Live",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "mark": "selfhst:google-gemini",
-  "requires": {"gluos": ">=1.0.0 <2.0.0", "python": ["websockets"]},
+  "requires": {"gluos": ">=1.9.0 <2.0.0", "python": ["websockets"]},
   "description": "Talk to Gluos by voice through Google's Gemini Live. Your voice goes from this server to Google with your Gemini API key; the key never reaches your phone or browser. Gemini hears you, answers aloud and uses Gluos's tools on the call.",
   "category": "voice",
   "mode": "deterministic",
-  "triggers": [{ "type": "voice" }],
+  "triggers": [{ "type": "voice" }, { "type": "check" }],
   "capabilities": ["external:gemini_live"],
   "config_schema": {
     "type": "object",
@@ -15,21 +15,24 @@
     "additionalProperties": false,
     "properties": {
       "api_key": {
-        "title": "Gemini API key (Google AI Studio: Get API key)",
+        "title": "Gemini API key",
+        "description": "Made in Google AI Studio, Get API key: https://aistudio.google.com/apikey. It stays on this server.",
         "type": "string",
         "minLength": 1,
         "maxLength": 300,
         "writeOnly": true
       },
       "model": {
-        "title": "Live model, a fixed version such as gemini-live-1 (never a latest alias)",
+        "title": "Live model",
+        "description": "A fixed version such as gemini-live-1, never a latest alias.",
         "type": "string",
         "pattern": "^(models/)?(?!.*latest)[a-z0-9][a-z0-9.-]*$",
         "maxLength": 100,
         "default": "gemini-live-1"
       },
       "api_version": {
-        "title": "API version: v1beta, or v1alpha for features still in preview",
+        "title": "API version",
+        "description": "v1beta, or v1alpha for features still in preview.",
         "type": "string",
         "enum": ["v1beta", "v1alpha"],
         "default": "v1beta"
@@ -41,12 +44,20 @@
         "default": "Zephyr"
       },
       "language": {
-        "title": "Language the voice speaks, a locale such as es-ES or en-GB (empty: Gemini picks)",
+        "title": "Language",
+        "description": "The language the voice speaks, a locale such as es-ES or en-GB. Empty: Gemini picks.",
         "type": "string",
         "pattern": "^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$",
         "maxLength": 35
       }
     }
+  },
+  "config_page": {
+    "groups": [
+      { "id": "gemini", "title": "Gemini", "settings": ["api_key", "model", "api_version"] },
+      { "id": "voice", "title": "Voice", "settings": ["voice", "language"] }
+    ],
+    "settings": { "api_version": { "advanced": true } }
   },
   "entry": { "handler": "handler.py" }
 }
