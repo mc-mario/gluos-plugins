@@ -7,10 +7,12 @@ Gemini Live's ``BidiGenerateContent``, after recording the address and headers t
 
 import asyncio
 import base64
+import io
 import json
 import re
 import shutil
 import sqlite3
+import urllib.request
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import AbstractAsyncContextManager, suppress
 from http import HTTPStatus
@@ -119,8 +121,15 @@ async def gemini(monkeypatch: pytest.MonkeyPatch) -> AsyncIterator[Gemini]:
 
 
 @pytest.fixture
-async def calls(make_client: Make, tmp_path: Path) -> AsyncIterator[httpx.AsyncClient]:
-    """A client whose app has gemini-live, on with a key."""
+async def calls(
+    make_client: Make, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> AsyncIterator[httpx.AsyncClient]:
+    """A client whose app has gemini-live, on with a key; the check that enable runs reads the
+    model from a fake of Gemini's REST API (``urllib.request.urlopen``)."""
+    monkeypatch.setattr(urllib.request, "urlopen", lambda request, timeout=None: io.BytesIO(
+        json.dumps({"name": "models/gemini-live-1",
+                    "supportedGenerationMethods": ["bidiGenerateContent"]}).encode()
+    ))  # fmt: skip
     folder = tmp_path / "bundled"
     shutil.copytree(PLUGIN, folder / "gemini-live")
     async with make_client(GLUEOS_PLUGINS_DIR=str(folder)) as c:
@@ -128,7 +137,7 @@ async def calls(make_client: Make, tmp_path: Path) -> AsyncIterator[httpx.AsyncC
             "/api/v1/plugins/gemini-live/enable", json={"config": {"api_key": KEY}},
             headers=SAME_SITE,
         )  # fmt: skip
-        assert on.status_code == 204, on.text
+        assert on.status_code == 200 and on.json()["check"]["ok"] is True, on.text
         yield c
 
 
@@ -207,7 +216,7 @@ def _tool(
 def test_the_manifest_is_valid_ships_off_and_pins_its_model() -> None:
     manifest = json.loads((PLUGIN / "plugin.json").read_text(encoding="utf-8"))
     assert validate_manifest(manifest) == []
-    assert manifest["triggers"] == [{"type": "voice"}]
+    assert manifest["triggers"] == [{"type": "voice"}, {"type": "check"}]
     props = manifest["config_schema"]["properties"]
     assert props["api_key"]["writeOnly"] is True
     assert props["model"]["default"] == "gemini-live-1"  # pinned (ai.google.dev, Live API)
