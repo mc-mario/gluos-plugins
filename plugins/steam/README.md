@@ -50,6 +50,11 @@ Gluos uses Steam but is not endorsed or certified by Valve. Steam is a trademark
   unlock can take up to about an hour to appear.
 - Games with no stats (and non-Steam games) have no achievements to show; they are not asked again for a month.
 
+When you save, the page asks Steam who the profile is and says at the head of the Steam group *Connected as*
+your persona name, or under the setting at fault what is wrong: a key Steam refuses (or that cannot be one), a
+profile name or SteamID64 Steam does not know, or a profile that is private. Steam not answering is said at
+the head of the group and blames no setting. The check keeps nothing.
+
 If something is wrong, the block says so, in words: the key was not accepted, the profile name is unknown,
 the profile, its game details or its friends list are not public, or Steam is not answering (the block then
 keeps what it last read and says how old it is). A key Steam refuses also marks the plugin as failing in
