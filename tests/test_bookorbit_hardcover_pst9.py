@@ -147,11 +147,11 @@ def test_each_row_of_the_card_carries_one_action_that_hides_its_book(
     }
     answer = run(installed, HIDE, action["action"]["event"]["context"])
     assert answer == {"done": "Oculto de «Leyendo ahora»"}
-    assert saved(installed)["hidden_books"] == ["La sombra del viento"]
+    assert saved(installed)["hidden_books"] == ["12"]  # by id since 0.5.0 (PST.10)
     assert [r["title"] for r in rows(installed)] == ["Staff Engineer", "Dune"]
     again = run(installed, HIDE, {"title": "La sombra del viento", "bookorbit_id": 12})
     assert again == {"done": "Ya estaba fuera de «Leyendo ahora»"}
-    assert saved(installed)["hidden_books"] == ["La sombra del viento"]
+    assert saved(installed)["hidden_books"] == ["12"]
     assert run(installed, CRON) == {"books": 2}  # the next run reads it from the settings
 
 
