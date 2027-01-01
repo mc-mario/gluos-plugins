@@ -103,6 +103,7 @@ DID = {"lookup": "found", "plan": "planned", "record": "recorded"}
 RECENT_DEFAULT = 10
 CANDIDATES = 5
 TIMEOUT_SECONDS = 10
+CHECK_TIMEOUT = 6  # the settings page's check: one call, well under the server's 15 s
 MAX_BYTES = 8_000_000  # a completed list of 30 series is about 1 MB
 VIEW = "card"
 ASKED, HEADS = "asked", "heads"
@@ -126,10 +127,29 @@ class FloppyError(Exception):
     for_owner = True  # they are the owner's words: the plugin page and a failed Undo show them
 
 
+class TokenRefused(FloppyError):
+    """Floppy answered and refused the token (or it lacks a scope the call needs)."""
+
+
+class Unreachable(FloppyError):
+    """Nothing answered at the address, or what answered is not Floppy (not JSON, no such path)."""
+
+
+class NoSuchPath(FloppyError):
+    """Floppy, or what answers at the address, has nothing at that path (404)."""
+
+
+class Fenced(FloppyError):
+    """Gluos kept the plugin from the address (its 403 says ``X-Gluos-Refused``): the plugin's
+    network permission, not the address or the token."""
+
+
 def handle(ctx, trigger, payload):
     """Every trigger: an assistant tool, the entries offered while the owner writes, the card of a
     block placed in a note, a press on one of its buttons, and the cron that keeps them true."""
     where = trigger["type"]
+    if where == "check":  # the settings page, settings typed or saved: reads only
+        return check(ctx)
     if where == "mentions":
         return mentions(ctx, payload)
     if where == "block":
@@ -922,14 +942,72 @@ def _call(floppy, method, path, body=None, timeout=TIMEOUT_SECONDS):
         with urllib.request.urlopen(request, timeout=timeout) as response:
             raw = response.read(MAX_BYTES)
     except urllib.error.HTTPError as error:
+        if error.code == 403 and error.headers and error.headers.get("X-Gluos-Refused"):
+            raise Fenced(
+                "Gluos kept the plugin from Floppy: allow your network on the plugin's page"
+            ) from None
         if error.code in (401, 403):
-            raise FloppyError("Floppy refused the token in this connector's settings") from None
+            raise TokenRefused("Floppy refused the token in this connector's settings") from None
+        if error.code == 404:
+            raise NoSuchPath("Floppy answered 404") from None
         raise FloppyError(f"Floppy answered {error.code}") from None
     except (urllib.error.URLError, TimeoutError, OSError):
-        raise FloppyError("Floppy could not be reached at the address in the settings") from None
+        raise Unreachable("Floppy could not be reached at the address in the settings") from None
     if not raw.strip():
         return None  # a delete answers 204 with no body
     try:
         return json.loads(raw)
     except ValueError:
-        raise FloppyError("Floppy answered with something that is not JSON") from None
+        raise Unreachable("Floppy answered with something that is not JSON") from None
+
+
+# --- the settings page's check ---
+
+NO_ADDRESS = "Write the address where you open Floppy, such as http://192.168.1.20:8000."
+NO_TOKEN = "Write an API token of Floppy. It is made in Floppy under Settings › Access & Tokens."
+TOKEN_REFUSED = (
+    "Floppy doesn't take this token. Make a new one in Floppy under Settings › Access & Tokens,"
+    " with the watchlist and catalog scopes."
+)
+FENCED = "Gluos keeps it from your network: allow it on this page"
+NOTHING = (
+    "Nothing answers at this address, or it isn't Floppy. Check the address you open it at and"
+    " that it is running. If Gluos runs in Docker, localhost isn't your computer."
+)
+
+
+def check(ctx):
+    """The settings page's check (PST.13): one part, the ``floppy`` group's, from one cheap call
+    (the completed films, one row, for their count) with a short timeout; a problem under the
+    setting at fault. Floppy names no account to a token, so it says what the call counted.
+    Reads only, and its words never carry the token or the address."""
+    part = {"id": "floppy", "title": "Floppy", "ok": False}
+    if not str(ctx.config.get("base_url") or "").strip():
+        return {"parts": [{**part, "says": "No address"}],
+                "problems": [{"key": "base_url", "message": NO_ADDRESS}]}  # fmt: skip
+    if not str(ctx.config.get("token") or "").strip():
+        return {"parts": [{**part, "says": "No token"}],
+                "problems": [{"key": "token", "message": NO_TOKEN}]}  # fmt: skip
+    asked = urllib.parse.urlencode({"status": COMPLETED, "limit": 1})
+    try:
+        path = f"/api/v1/media/movie/?{asked}"
+        listed = _call(_floppy(ctx), "GET", path, timeout=CHECK_TIMEOUT)
+        if not isinstance(listed, dict) or not isinstance(listed.get("results"), list):
+            raise Unreachable("Floppy answered with something unexpected")
+    except TokenRefused:
+        return {"parts": [{**part, "says": "It doesn't take the token"}],
+                "problems": [{"key": "token", "message": TOKEN_REFUSED}]}  # fmt: skip
+    except (Unreachable, NoSuchPath):  # no answer, not JSON, no such path: not Floppy
+        return {"parts": [{**part, "says": "Nothing answers"}],
+                "problems": [{"key": "base_url", "message": NOTHING}]}  # fmt: skip
+    except Fenced:
+        return {"parts": [{**part, "says": FENCED}]}
+    except FloppyError:  # busy or failing: no setting is at fault
+        return {"parts": [{**part, "says": "It answers with an error: try again in a while"}]}
+    pages = listed.get("pagination")
+    total = pages.get("total") if isinstance(pages, dict) else None
+    if isinstance(total, int) and not isinstance(total, bool) and total >= 0:
+        says = f"Connected · {total} film{'' if total == 1 else 's'} watched"
+    else:
+        says = "Connected"
+    return {"parts": [{**part, "ok": True, "says": says}]}
