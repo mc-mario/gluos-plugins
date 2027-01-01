@@ -1,6 +1,8 @@
 """Vocabulario con repetición espaciada a partir de una nota de Gluos.
 
-Las tarjetas se leen de la nota «Vocabulario» (configurable): cada tarjeta puede
+Las tarjetas se leen de la nota elegida en Ajustes, guardada por su id (renombrarla
+o moverla no cambia nada); sin ninguna elegida, la que se llame «Vocabulario», o una
+nueva que crea al activarse (`_resolve`). Cada tarjeta puede
 escribirse en dos líneas «**Anverso:** …» y «**Reverso:** …», o en una línea
 `anverso || reverso`; el comentario `<!--SR:fecha,intervalo,ease-->` de Obsidian
 aporta su repetición espaciada. Cada tarjeta muestra el anverso, esconde el reverso
@@ -23,6 +25,16 @@ SCREEN_SIDE = f"plugin:{PLUGIN}:screen:words:numbers"
 SESSION_ID = f"{PLUGIN}:session"
 META_ID = f"{PLUGIN}:meta"
 DEFAULT_NOTE_TITLE = "Vocabulario"
+NOTE_ID_RE = re.compile(r"^[0-9A-HJKMNP-TV-Z]{26}$")  # a note's id (a ULID); anything else is a title
+NOTE_INTRO = (  # no «||» and no label at its head here: this line must never read as a card
+    "Tus tarjetas de vocabulario, que el plugin Vocabulario te hace repasar. "
+    "Escribe una por línea como la de abajo: el anverso, dos barras y el reverso."
+)
+NOTE_EXAMPLE = "el gato || the cat"
+NONE_CHOSEN = "Elige una nota o vuelve a activar el plugin para crearla"
+GONE = "La nota de vocabulario está archivada o borrada: elige otra en Ajustes"
+HOW_TO_WRITE = "Escribe una tarjeta en dos líneas, «**Anverso:** hola» y «**Reverso:** hello», o en una, «hola || hello»."
+OBJECT_PAGES = 100  # at most 20 000 notes looked through for a title
 MAX_EASE = 5.0
 GRADES = ("again", "hard", "good", "easy")
 GRADE_WORDS = {"again": "Otra vez", "hard": "Difícil", "good": "Bien", "easy": "Fácil"}
@@ -119,13 +131,69 @@ def _read_meta(ctx):
     return _read_one(ctx, "meta", META_ID) or {}
 
 
-def _note_title(ctx):
+def _saved_note(ctx):
     config = getattr(ctx, "config", None)
-    if isinstance(config, dict):
-        title = _trim(config.get("note"), 120)
-        if title:
-            return title
-    return DEFAULT_NOTE_TITLE
+    return _trim(config.get("note"), 120) if isinstance(config, dict) else ""
+
+
+def _live_note(ctx, object_id):
+    try:
+        note = ctx.get_object(object_id)
+    except Exception:  # not a plugin's to read: as if it were not there
+        return None
+    if isinstance(note, dict) and note.get("kind") == "note" and not note.get("archived_at"):
+        return note
+    return None
+
+
+def _titled(ctx, title):
+    """The live notes of the space titled ``title`` (any case), the most recently changed first."""
+    wanted = _clean(title).casefold()
+    found = []
+    after = ("", "")
+    for _ in range(OBJECT_PAGES):
+        rows = ctx.list_objects(after, limit=200) or []
+        for row in rows:
+            if isinstance(row, dict) and row.get("kind") == "note" and _clean(row.get("title")).casefold() == wanted:
+                found.append(row)
+        if len(rows) < 200:
+            break
+        after = (_clean(rows[-1].get("updated_at")), _clean(rows[-1].get("id")))
+    found.sort(key=lambda row: (_clean(row.get("updated_at")), _clean(row.get("id"))), reverse=True)
+    return found
+
+
+def _make_note(ctx):
+    blocks = [{"type": "markdown", "text": NOTE_INTRO}, {"type": "markdown", "text": NOTE_EXAMPLE}]
+    return ctx.create_object("note", title=DEFAULT_NOTE_TITLE, blocks={"version": 1, "blocks": blocks})
+
+
+def _resolve(ctx, may_make=False, choose=True):
+    """The vocabulary note, found the one way every trigger finds it.
+
+    The saved ``note`` is the id of a note (the setting is a pick): that note, renamed or moved or
+    not; archived or removed, none, and never another made in its place. Saved before 0.6.0 it is
+    a title, and with nothing saved the title is «Vocabulario»: the live note of that title (the
+    most recently changed of several), chosen by its id with ``ctx.set_config`` when ``choose``;
+    with none, when ``may_make``, a new note of that title with one example card, chosen the same
+    way. Returns ``{"note", "error", "several", "made"}``.
+    """
+    saved = _saved_note(ctx)
+    if NOTE_ID_RE.match(saved):
+        note = _live_note(ctx, saved)
+        return {"note": note, "error": "" if note else GONE, "several": 0, "made": False}
+    matches = _titled(ctx, saved or DEFAULT_NOTE_TITLE)
+    note = next((n for n in (_live_note(ctx, _clean(row.get("id"))) for row in matches) if n), None)
+    several = len(matches) if note and len(matches) > 1 else 0
+    made = False
+    if note is None and may_make:
+        note = _make_note(ctx)
+        made = True
+    if note is None:
+        return {"note": None, "error": NONE_CHOSEN, "several": 0, "made": False}
+    if choose:
+        ctx.set_config("note", note["id"])
+    return {"note": note, "error": "", "several": several, "made": made}
 
 
 def _heading(line):
@@ -138,7 +206,12 @@ def _heading(line):
 
 
 def _parse_cards(text):
+    """The cards of the note's text, and how many lines look like a card and are not one: a line
+    with ``||`` missing its front or back, an «Anverso» with no «Reverso» right after it, or a
+    «Reverso» with no «Anverso» right before it (either of them empty counts too)."""
     cards = []
+    odd = 0
+    front_open = False
     category = ""
     pending = None
     pending_front = ""
@@ -152,17 +225,20 @@ def _parse_cards(text):
         if "||" in line:
             cleaned = SR_RE.sub("", line).strip()
             match = CARD_RE.match(cleaned)
-            if match:
-                front = _trim(match.group(1), 600)
-                back = _trim(match.group(2), 600)
-                if front and back:
-                    pending = {
-                        "front": front,
-                        "back": back,
-                        "category": _trim(category, 200),
-                        "sr_match": sr_match,
-                    }
-                    cards.append(pending)
+            odd += front_open
+            front_open = False
+            front = _trim(match.group(1), 600) if match else ""
+            back = _trim(match.group(2), 600) if match else ""
+            if front and back:
+                pending = {
+                    "front": front,
+                    "back": back,
+                    "category": _trim(category, 200),
+                    "sr_match": sr_match,
+                }
+                cards.append(pending)
+            else:
+                odd += 1
             pending_front = ""
             pending_sr = None
             continue
@@ -171,13 +247,18 @@ def _parse_cards(text):
             label = label_match.group(1).casefold()
             value = _trim(SR_RE.sub("", label_match.group(2)), 600)
             if label in ("anverso", "front"):
+                odd += front_open
+                front_open = True
                 pending = None
                 pending_front = value
                 pending_sr = sr_match
                 pending_category = category
             else:
-                front = pending_front
+                front = pending_front if front_open else ""
                 back = value
+                front_open = False
+                if not (front and back):
+                    odd += 1
                 if front and back:
                     pending = {
                         "front": _trim(front, 600),
@@ -199,11 +280,13 @@ def _parse_cards(text):
             continue
         heading = _heading(line)
         if heading:
+            odd += front_open
+            front_open = False
             category = heading
             pending = None
             pending_front = ""
             pending_sr = None
-    return cards
+    return cards, odd + front_open
 
 
 def _parse_schedule(sr_match):
@@ -253,23 +336,14 @@ def _note_text(note):
     return "\n\n".join(parts)
 
 
-def _find_note(ctx, title):
-    wanted = _clean(title).casefold()
-    objects = ctx.list_objects(limit=200) or []
-    matches = [
-        item
-        for item in objects
-        if isinstance(item, dict)
-        and item.get("kind") == "note"
-        and not item.get("archived_at")
-        and _clean(item.get("title")).casefold() == wanted
-    ]
-    if not matches:
-        return None, f"No encuentro la nota «{title}»"
-    note = ctx.get_object(matches[0].get("id"))
-    if not note or note.get("archived_at"):
-        return None, f"No encuentro la nota «{title}»"
-    return note, ""
+def _distinct(parsed):
+    """The parsed cards as the sync keeps them: one per back, those with a back that says something."""
+    kept = {}
+    for item in parsed:
+        key = _card_key(item["back"])
+        if key and _card_id(key) not in kept:
+            kept[_card_id(key)] = item
+    return kept
 
 
 def _migrate_existing(data):
@@ -287,25 +361,23 @@ def _migrate_existing(data):
     return card
 
 
-def _sync(ctx, today):
-    """Read the vocabulary note and merge its flashcards as cards."""
-    title = _note_title(ctx)
+def _sync(ctx, today, first=False):
+    """Read the vocabulary note and merge its flashcards as cards. ``first`` (``on_enabled``) may
+    make the note when there is none; so may a run before this plugin ever made one, while no other
+    note was ever chosen."""
+    before = _read_meta(ctx)
+    made_before = _clean(before.get("made"))
+    unchosen = _saved_note(ctx).casefold() in ("", DEFAULT_NOTE_TITLE.casefold())
+    found = _resolve(ctx, may_make=first or (unchosen and not made_before))
+    note, error = found["note"], found["error"]
     cards = {card["id"]: card["data"] for card in _load_cards(ctx)}
-    note, error = _find_note(ctx, title)
     added = 0
     updated = 0
     removed = 0
     if not error:
-        text = _note_text(note)
-        parsed = _parse_cards(text)
+        parsed, _odd = _parse_cards(_note_text(note))
         kept = {}
-        for item in parsed:
-            key = _card_key(item["back"])
-            if not key:
-                continue
-            record_id = _card_id(key)
-            if record_id in kept:
-                continue
+        for record_id, item in _distinct(parsed).items():
             schedule = _parse_schedule(item.get("sr_match"))
             sr_sig = schedule["sr"] if schedule else ""
             existing = cards.get(record_id)
@@ -361,6 +433,11 @@ def _sync(ctx, today):
     meta = {"last_sync": ctx.at.isoformat(), "count": len(cards)}
     if error:
         meta["error"] = _trim(error, 200)
+    if note:
+        meta["title"] = _trim(note.get("title"), 120) or DEFAULT_NOTE_TITLE
+    made = note["id"] if found["made"] else made_before
+    if made:
+        meta["made"] = made
     ctx.put_record("meta", meta, record_id=META_ID)
     return (
         [{"id": record_id, "data": data} for record_id, data in cards.items()],
@@ -543,14 +620,19 @@ def _review_components(prefix, card_id, card, due_count, revealed, allow_skip):
     return comps
 
 
-def _publish_main(ctx, cards, due, session, today):
+def _empty_words(meta):
+    if meta.get("error"):
+        return _clean(meta["error"])
+    return f"Aún no hay tarjetas en la nota «{_clean(meta.get('title')) or DEFAULT_NOTE_TITLE}»"
+
+
+def _publish_main(ctx, cards, due, session, today, meta):
     if not due:
         if not cards:
-            title = _note_title(ctx)
             comps = [
                 {"id": "root", "component": "Column", "children": ["title", "empty", "hint", "sync"], "gap": "small"},
                 _text("title", "Vocabulario", "title"),
-                _text("empty", f"Aún no hay tarjetas en la nota «{title}»", "body"),
+                _text("empty", _empty_words(meta), "body"),
                 _text("hint", "Añade tarjetas con **Anverso:** y **Reverso:** (o «anverso || reverso») a la nota.", "caption", "muted"),
             ]
             sync, sync_label = _button("sync", "Actualizar desde la nota", "sync")
@@ -600,7 +682,7 @@ def _publish_side(ctx, cards, due, meta, today):
     sync, sync_label = _button("sync", "Actualizar desde la nota", "sync")
     comps.extend([sync, sync_label])
     if meta.get("error"):
-        comps.append(_text("sync_error", "No pude leer la nota de vocabulario.", "caption", "failed"))
+        comps.append(_text("sync_error", _clean(meta["error"]), "caption", "failed"))
         children.append("sync_error")
     if upcoming:
         items = []
@@ -614,18 +696,17 @@ def _publish_side(ctx, cards, due, meta, today):
     ctx.publish_surface("screen", comps, surface_id=SCREEN_SIDE)
 
 
-def _publish_home(ctx, cards, due, session, today):
+def _publish_home(ctx, cards, due, session, today, meta):
     total = len(cards)
     due_count = len(due)
     if due_count == 0:
-        if total > 0:
+        if total > 0 and not meta.get("error"):
             ctx.remove_surface(HOME_SURFACE)
             return
-        title = _note_title(ctx)
         comps = [
             {"id": "root", "component": "Column", "children": ["title", "empty", "sync"], "gap": "small"},
             _text("title", "Vocabulario", "title"),
-            _text("empty", f"Aún no hay tarjetas en la nota «{title}»", "caption", "muted"),
+            _text("empty", _empty_words(meta), "caption", "muted"),
         ]
         sync, sync_label = _button("sync", "Actualizar desde la nota", "sync")
         comps.extend([sync, sync_label])
@@ -634,15 +715,19 @@ def _publish_home(ctx, cards, due, session, today):
 
     card = next((item for item in due if item["id"] == session["card_id"]), due[0])
     comps = _review_components("home", card["id"], card["data"], due_count, session["revealed"], False)
+    if meta.get("error"):  # the cards kept stay to review; the card says why they no longer change
+        root = next(comp for comp in comps if comp["id"] == "root")
+        root["children"].append("note_error")
+        comps.append(_text("note_error", _clean(meta["error"]), "caption", "failed"))
     ctx.publish_surface("glance", comps, surface_id=HOME_SURFACE)
 
 
 def _publish_all(ctx, cards, today, meta):
     session = _settle_session(ctx, cards, today)
     due = _due_cards(cards, today)
-    _publish_main(ctx, cards, due, session, today)
+    _publish_main(ctx, cards, due, session, today, meta)
     _publish_side(ctx, cards, due, meta, today)
-    _publish_home(ctx, cards, due, session, today)
+    _publish_home(ctx, cards, due, session, today, meta)
     return session, due
 
 
@@ -766,9 +851,38 @@ def _action_sync(ctx, today):
     return {"done": "Actualizado: " + ", ".join(bits), "synced": True, "added": added, "updated": updated, "removed": removed}
 
 
+def _plural(count, one, many):
+    return f"{count} {one if count == 1 else many}"
+
+
+def _check(ctx):
+    """The note the settings under check name (typed, maybe not saved): read, never chosen or made."""
+    found = _resolve(ctx, choose=False)
+    note = found["note"]
+    part = {"id": "note", "title": "Nota de vocabulario"}
+    if note is None:
+        gone = found["error"] == GONE
+        part.update(ok=False, says="La nota ya no está" if gone else "Sin nota")
+        message = "La nota elegida está archivada o borrada: elige otra." if gone else NONE_CHOSEN
+        return {"parts": [part], "problems": [{"key": "note", "message": message}]}
+    parsed, odd = _parse_cards(_note_text(note))
+    count = len(_distinct(parsed))
+    bits = [_plural(count, "tarjeta", "tarjetas") if count else "Ninguna tarjeta"]
+    if odd:
+        bits.append(_plural(odd, "línea con otra forma", "líneas con otra forma"))
+    if found["several"]:
+        bits.append(f"hay {found['several']} notas con este título: uso la última cambiada")
+    part.update(ok=bool(count), says=_trim(_join(bits), 200))
+    if count:
+        return {"parts": [part]}
+    return {"parts": [part], "problems": [{"key": "note", "message": "La nota no tiene tarjetas. " + HOW_TO_WRITE}]}
+
+
 def handle(ctx, trigger, payload):
     trigger = trigger or {}
     kind = trigger.get("type")
+    if kind == "check":
+        return _check(ctx)
     today = _today(ctx)
     if kind == "tool":
         if trigger.get("name") == "due":
@@ -786,7 +900,7 @@ def handle(ctx, trigger, payload):
             return _action_skip(ctx, payload, today)
         return {"done": "Acción desconocida"}
     # cron and on_enabled: refresh cards from the vocabulary note and redraw everything.
-    cards, meta, added, updated, removed, error = _sync(ctx, today)
+    cards, meta, added, updated, removed, error = _sync(ctx, today, first=kind == "on_enabled")
     session, due = _publish_all(ctx, cards, today, meta)
     if error:
         return {"cards": len(cards), "due": len(due), "synced": False, "error": error}

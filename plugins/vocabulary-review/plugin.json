@@ -1,9 +1,9 @@
 {
   "id": "vocabulary-review",
   "name": "Vocabulario",
-  "version": "0.5.0",
-  "requires": { "gluos": ">=1.0.0 <2.0.0" },
-  "description": "Repasa como tarjetas de repetición espaciada el vocabulario de tu nota «Vocabulario»: lee cada tarjeta escrita como «**Anverso:** … / **Reverso:** …» o en una línea «anverso || reverso» y sus fechas de repetición, te muestra el anverso, esconde el reverso y programa el siguiente repaso según lo que recuerdes.",
+  "version": "0.6.0",
+  "requires": { "gluos": ">=1.9.0 <2.0.0" },
+  "description": "Repasa como tarjetas de repetición espaciada el vocabulario de una de tus notas, la que eliges en Ajustes (si no tienes ninguna, la crea al activarlo): te muestra el anverso, esconde el reverso y programa el siguiente repaso según lo que recuerdes. No llama a ningún servicio de fuera.",
   "icon": "book",
   "category": "notes",
   "mode": "deterministic",
@@ -13,16 +13,27 @@
     "properties": {
       "note": {
         "title": "Nota de vocabulario",
-        "description": "Título de la nota con tus tarjetas, una por tarjeta como «**Anverso:** …» y «**Reverso:** …» (o «anverso || reverso»).",
+        "description": "La nota con tus tarjetas. Sin ninguna elegida, al activarlo busca la que se llame «Vocabulario» o la crea.",
         "type": "string",
-        "default": "Vocabulario",
         "maxLength": 120
       }
     }
   },
+  "config_page": {
+    "groups": [
+      {
+        "id": "note",
+        "title": "Nota de vocabulario",
+        "description": "Cada tarjeta se escribe en la nota en dos líneas, «**Anverso:** hola» y «**Reverso:** hello», o en una sola, «hola || hello». Los encabezados de la nota son sus categorías.",
+        "settings": ["note"]
+      }
+    ],
+    "settings": { "note": { "pick": "note" } }
+  },
   "triggers": [
     { "type": "cron", "expr": "0 6,18 * * *" },
     { "type": "on_enabled" },
+    { "type": "check" },
     { "type": "action", "id": "sync" },
     { "type": "action", "id": "reveal", "command": false },
     { "type": "action", "id": "grade", "command": false },
@@ -39,6 +50,7 @@
   ],
   "capabilities": [
     "objects:read",
+    "objects:create",
     "records:read",
     "records:write",
     "surfaces:screen",
@@ -79,7 +91,9 @@
       "properties": {
         "last_sync": { "type": "string", "maxLength": 40 },
         "count": { "type": "integer", "minimum": 0 },
-        "error": { "type": "string", "maxLength": 200 }
+        "error": { "type": "string", "maxLength": 200 },
+        "title": { "type": "string", "maxLength": 120 },
+        "made": { "type": "string", "maxLength": 80 }
       }
     }
   },
