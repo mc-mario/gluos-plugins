@@ -1,6 +1,6 @@
 {
   "schema": "gluos-plugins/index@1",
-  "generated_at": "2027-01-01T13:38:32Z",
+  "generated_at": "2027-01-01T13:50:45Z",
   "plugins": [
     {
       "id": "bookorbit-hardcover",
@@ -757,9 +757,32 @@
     {
       "id": "google-calendar",
       "name": "Google Calendar",
-      "description": "Lets the assistant put an event on your Google Calendar when a capture names a day and a time, list what is coming up and find an event by words; Notes shows the calendar's events on each day. Times are read in your timezone, and one that cannot be read is reported, never guessed. Setup is in README.md in this plugin's folder.",
+      "description": "Lets the assistant put an event on your Google Calendar when a capture names a day and a time, list what is coming up and find an event by words; Notes shows the events of the calendars you choose on each day. Times are read in your timezone, and one that cannot be read is reported, never guessed. Setup is in README.md in this plugin's folder.",
       "category": "apps",
       "versions": [
+        {
+          "version": "0.3.0",
+          "published_at": "2027-01-01T13:50:44Z",
+          "sha256": "11fb939b81a140a8b094e58a464f19abf9af4402a325f5866cb6f107fd3457c0",
+          "size": 11686,
+          "url": "https://github.com/mc-mario/gluos-plugins/releases/download/google-calendar-v0.3.0/google-calendar-0.3.0.tar.gz",
+          "api_url": "https://api.github.com/repos/mc-mario/gluos-plugins/releases/assets/983994144",
+          "requires": {
+            "gluos": ">=1.9.0 <2.0.0",
+            "python": [
+              "httpx"
+            ]
+          },
+          "capabilities": [
+            "external:google_calendar_write"
+          ],
+          "hosts": [
+            "oauth2.googleapis.com",
+            "www.googleapis.com"
+          ],
+          "self_hosted": false,
+          "notes": []
+        },
         {
           "version": "0.2.2",
           "published_at": "2026-12-30T12:37:44Z",
