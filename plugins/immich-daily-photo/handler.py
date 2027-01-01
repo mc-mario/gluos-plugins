@@ -5,7 +5,9 @@ immich-app/immich): the key goes in the ``x-api-key`` header; ``POST /api/search
 ``albumIds`` and ``type: IMAGE`` lists an album's photos a page at a time (``asset.read``, and
 ``album.read`` for the album filter); ``GET /api/assets/<id>/thumbnail?size=preview`` is the
 reduced rendition a browser shows (JPEG, 1440 px by default; WebP if the server is set so),
-needing ``asset.view``.
+needing ``asset.view``. ``GET /api/albums`` lists the albums the key reads, the owner's and those
+shared with them (``album.read``): the plugin's page offers them as the choices of ``album_id``, and
+its check asks it once to say whether the address, the key and the album work (PST.12).
 
 The key is sent only to the configured address and never follows a redirect, and it never reaches
 a card, a record, a file name or an error message. An error names the step that failed and quotes
@@ -29,6 +31,7 @@ STATE = "state"
 STATE_ID = f"{PLUGIN_ID}:state"
 TIMEOUT_SECONDS = 10
 USER_AGENT = f"GlueOS-{PLUGIN_ID}/0.1.1"
+PAGE_TIMEOUT_SECONDS = 8  # the page's check and choices: the server gives them 15 seconds
 SEARCH_STEP = "album search (POST /api/search/metadata)"
 PREVIEW_STEP = "photo preview (GET /api/assets/<id>/thumbnail)"
 MAX_ERROR_BODY = 4096
@@ -54,7 +57,18 @@ UNSET_CARD = [
 ]
 
 
+class ImmichProblem(Exception):
+    """What the owner reads on the plugin's page when the choices cannot be read; never the key
+    or the address."""
+
+    for_owner = True
+
+
 def handle(ctx, trigger, payload):
+    if trigger["type"] == "check":
+        return check(ctx.config)
+    if trigger["type"] == "options":
+        return options(ctx.config, payload.get("query") or "")
     source = read_source(ctx.config)
     if source is None:  # not set up yet: no network call, one quiet card that says what to do
         ctx.publish_surface("glance", UNSET_CARD, surface_id=SURFACE_ID)
@@ -117,6 +131,142 @@ def read_source(config):
         raise ValueError("config api_key must be set to an Immich API key")
     album = album.strip().lower()
     return {"base_url": base, "album_id": album, "api_key": key.strip(), "id": f"{base} {album}"}
+
+
+def check(config):
+    """One part, ``immich`` (the group's state): one ``GET /api/albums`` says whether the address
+    answers as Immich, the key is taken and the album chosen is one it can read."""
+
+    def said(ok, says, key=None, message=None):
+        part = {"id": "immich", "title": "Immich", "ok": ok, "says": says[:200]}
+        return {"parts": [part], "problems": [{"key": key, "message": message}] if key else []}
+
+    try:
+        albums = list_albums(config)
+    except Refused as refused:
+        return said(False, refused.says, refused.key, refused.message)
+    count = "one album" if len(albums) == 1 else f"{len(albums)} albums"
+    album = str(config.get("album_id") or "").strip().lower()
+    chosen = next((a for a in albums if a["id"] == album), None)
+    if chosen is None:
+        return said(False, f"Connected, but the album chosen is not among the {count} it sees",
+                    "album_id", "This album does not exist or the key cannot read it: choose one"
+                    " from the list.")  # fmt: skip
+    return said(True, f"Connected, {count}. {chosen['name']} has {photos(chosen['count'])}")
+
+
+def options(config, query):
+    """The albums the key reads whose name holds the words typed, as choices of ``album_id``."""
+    try:
+        albums = list_albums(config)
+    except Refused as refused:
+        raise ImmichProblem(refused.message or refused.says) from None
+    words = query.strip().casefold()
+    found = [{"value": a["id"], "label": a["name"][:120], "detail": photos(a["count"])}
+             for a in albums if words in a["name"].casefold()]  # fmt: skip
+    return {"options": found[:200], "more": len(found) > 200}
+
+
+def photos(count):
+    return "one photo" if count == 1 else f"{count} photos"
+
+
+class Refused(Exception):
+    """Why the albums could not be read: ``says`` for the check's part, and the setting at fault
+    with what to do, when one is."""
+
+    def __init__(self, says, key=None, message=None):
+        super().__init__(says)
+        self.says, self.key, self.message = says, key, message
+
+
+ADDRESS = (
+    "Nothing answered at this address: check it, with http or https and the port if it has one."
+)
+
+
+def list_albums(config):
+    """``[{"id", "name", "count"}]`` of ``GET /api/albums``; :class:`Refused` saying which setting
+    is at fault. The address and key are read as :func:`read_source` reads them."""
+    base = str(config.get("base_url") or "").strip().rstrip("/")
+    parts = urllib.parse.urlsplit(base)
+    if parts.scheme not in ("http", "https") or not parts.hostname or "@" in parts.netloc:
+        raise Refused(
+            "Give the address you open Immich at",
+            "base_url",
+            "Give the address you open Immich at, like https://photos.example.com.",
+        )
+    key = str(config.get("api_key") or "").strip()
+    if not key or len(key) > 200 or not key.isprintable():
+        raise Refused(
+            "Give an Immich API key",
+            "api_key",
+            "Make an API key in Immich, under Account settings, API keys.",
+        )
+    request = urllib.request.Request(
+        base + "/api/albums", headers={"Accept": "application/json", "User-Agent": USER_AGENT}
+    )
+    request.add_unredirected_header("x-api-key", key)  # never sent on a redirect
+    try:
+        with urllib.request.urlopen(request, timeout=PAGE_TIMEOUT_SECONDS) as response:
+            moved = not same_site(response.geturl(), base)
+            body = b"" if moved else response.read(MAX_PAGE_BODY + 1)
+    except urllib.error.HTTPError as error:
+        raise _refused(error, key) from None
+    except (urllib.error.URLError, OSError, ValueError):  # timeouts, DNS, refused connections
+        raise Refused("Nothing answers at this address", "base_url", ADDRESS) from None
+    if moved:
+        raise Refused(
+            "This address sends elsewhere",
+            "base_url",
+            "This address sends to another one: give the one Immich answers at.",
+        )
+    try:
+        rows = json.loads(body) if len(body) <= MAX_PAGE_BODY else None
+    except ValueError:
+        rows = None
+    if not isinstance(rows, list):
+        raise Refused(
+            "This address answers, but not as Immich",
+            "base_url",
+            "This address does not answer as Immich: check it.",
+        )
+    found = []
+    for row in rows:
+        if not isinstance(row, dict) or not UUID.fullmatch(str(row.get("id") or "")):
+            continue
+        name = " ".join(str(row.get("albumName") or "").split()) or "Untitled album"
+        count = row.get("assetCount")
+        count = count if isinstance(count, int) and not isinstance(count, bool) else 0
+        found.append({"id": row["id"].lower(), "name": name, "count": max(count, 0)})
+    return found
+
+
+def _refused(error, key):
+    """:class:`Refused` of an HTTP error of ``GET /api/albums``: Immich's own reason when it sent
+    one, never the key."""
+    try:
+        found = json.loads(error.read(MAX_ERROR_BODY + 1)[:MAX_ERROR_BODY])
+    except Exception:  # noqa: BLE001 - no body, a cut-off one or HTML: not Immich's own answer
+        found = None
+    message = found.get("message") if isinstance(found, dict) else None
+    reason = " ".join(message.split())[:120] if isinstance(message, str) else ""
+    reason = "" if key in reason else reason
+    if error.code == 401 and found is not None:
+        return Refused("Immich did not take the key", "api_key",
+                       "Immich did not take this key: make a new one under Account settings, API"
+                       " keys.")  # fmt: skip
+    if error.code == 403 and reason:
+        return Refused("The key lacks a permission", "api_key",
+                       f"Immich says: {reason}. Give the key album.read, asset.read and"
+                       " asset.view.")  # fmt: skip
+    if found is None and error.code in (403, 404, 405):  # not Immich's JSON: not Immich at all
+        return Refused(
+            "This address answers, but not as Immich",
+            "base_url",
+            "This address does not answer as Immich: check it.",
+        )
+    return Refused(f"Immich answered HTTP {error.code}" + (f": {reason}" if reason else ""))
 
 
 def list_album(source):
