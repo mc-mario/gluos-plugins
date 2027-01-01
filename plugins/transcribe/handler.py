@@ -62,20 +62,35 @@ MISSING_LOCAL = (
 )
 
 
+# The local models the settings page offers (``model``'s enum). A name saved before 0.4.0 outside
+# them is still handed to faster-whisper as it is, so a custom model keeps transcribing.
+MODELS = ("tiny", "base", "small", "medium", "large-v3")
+
+
 class TranscribeError(Exception):
     """A transcription that cannot be done; the message is for the owner, in plain words."""
 
     for_owner = True  # the plugin's page in Settings shows it (#525)
 
 
+def set_transcription(ctx, attachment_id, state):
+    setter = getattr(ctx, "set_transcription", None)
+    if callable(setter):
+        setter(attachment_id, state)
+
+
 def handle(ctx, trigger, payload):
     if trigger["type"] == "on_transcript_corrected":
         return learn(ctx, payload)
-    audio = [a for a in payload.get("attachments", []) if a.get("kind") == "audio"]
+    if trigger["type"] == "tool":
+        attachment_id = (payload.get("attachment_id") or "").strip()
+        audio = [{"id": attachment_id, "kind": "audio"}] if attachment_id else []
+    else:
+        audio = [a for a in payload.get("attachments", []) if a.get("kind") == "audio"]
     if not audio:
         return {"transcribed": 0}
     for attachment in audio:
-        ctx.set_transcription(attachment["id"], "pending")
+        set_transcription(ctx, attachment["id"], "pending")
     done = 0
     try:
         words, corrections = vocabulary(ctx)
@@ -91,7 +106,7 @@ def handle(ctx, trigger, payload):
     except Exception:
         for attachment in audio[done:]:
             with contextlib.suppress(LookupError):  # removed meanwhile: nothing to show it on
-                ctx.set_transcription(attachment["id"], "failed")
+                set_transcription(ctx, attachment["id"], "failed")
         raise
     return {"transcribed": done}
 
@@ -144,10 +159,21 @@ def learn(ctx, payload):
         corrections = [c for c in corrections if c.get("from", "").strip().casefold() != key]
         corrections.append({"from": wrong, "to": right})
         learned += 1
-    if words != (ctx.config.get("words") or []):
-        ctx.set_config("words", words)
-    if corrections != (ctx.config.get("corrections") or []):
-        ctx.set_config("corrections", corrections)
+    try:
+        if words != (ctx.config.get("words") or []):
+            ctx.set_config("words", words)
+        if corrections != (ctx.config.get("corrections") or []):
+            ctx.set_config("corrections", corrections)
+    except Exception:
+        model = ctx.config.get("model")
+        if model is None or model in MODELS:
+            raise
+        # every setting is checked on a save, and a model saved before 0.4.0 outside the choices
+        # no longer fits: say what the owner can do rather than the checker's words
+        raise TranscribeError(
+            f"the correction was not saved: the local model {model!r} is not one of the Transcribe"
+            " plugin's choices any more; pick one in its settings and add the correction again"
+        ) from None
     return {"learned": learned}
 
 
