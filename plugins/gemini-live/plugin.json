@@ -1,7 +1,7 @@
 {
   "id": "gemini-live",
   "name": "Gemini Live",
-  "version": "0.1.5",
+  "version": "0.2.0",
   "mark": "selfhst:google-gemini",
   "requires": {"gluos": ">=1.0.0 <2.0.0", "python": ["websockets"]},
   "description": "Talk to Gluos by voice through Google's Gemini Live. Your voice goes from this server to Google with your Gemini API key; the key never reaches your phone or browser. Gemini hears you, answers aloud and uses Gluos's tools on the call.",
@@ -35,10 +35,9 @@
         "default": "v1beta"
       },
       "voice": {
-        "title": "Voice name, such as Zephyr, Kore or Puck",
+        "title": "Voice",
         "type": "string",
-        "pattern": "^[A-Za-z][A-Za-z0-9_-]*$",
-        "maxLength": 50,
+        "enum": ["Zephyr", "Puck", "Charon", "Kore", "Fenrir", "Leda", "Orus", "Aoede", "Callirrhoe", "Autonoe", "Enceladus", "Iapetus", "Umbriel", "Algieba", "Despina", "Erinome", "Algenib", "Rasalgethi", "Laomedeia", "Achernar", "Alnilam", "Schedar", "Gacrux", "Pulcherrima", "Achird", "Zubenelgenubi", "Vindemiatrix", "Sadachbia", "Sadaltager", "Sulafat"],
         "default": "Zephyr"
       },
       "language": {
