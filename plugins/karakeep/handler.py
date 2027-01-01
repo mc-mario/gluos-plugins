@@ -806,7 +806,10 @@ def _call(karakeep, method, path, body=None, status=False, timeout=TIMEOUT_SECON
 
 NO_ADDRESS = "Write the address where you open Karakeep, such as http://192.168.1.20:3000."
 NO_KEY = "Write an API key of Karakeep. It is made in Karakeep under Settings › API Keys."
-KEY_REFUSED = "Karakeep doesn't take this key. Make a new one in Karakeep under Settings › API Keys."
+KEY_REFUSED = (
+    "Karakeep doesn't take this key. Make a new one in Karakeep under Settings › API Keys."
+)
+FENCED = "Gluos keeps it from your network: allow it on this page"
 NOTHING = (
     "Nothing answers at this address, or it isn't Karakeep. Check the address you open it at and"
     " that it is running. If Gluos runs in Docker, localhost isn't your computer."
@@ -835,7 +838,7 @@ def check(ctx):
         return {"parts": [{**part, "says": "Nothing answers"}],
                 "problems": [{"key": "base_url", "message": NOTHING}]}  # fmt: skip
     except Fenced:
-        return {"parts": [{**part, "says": "Gluos keeps it from your network: allow it on this page"}]}
+        return {"parts": [{**part, "says": FENCED}]}
     except KarakeepError:  # busy or failing: no setting is at fault
         return {"parts": [{**part, "says": "It answers with an error: try again in a while"}]}
     name = next((" ".join(me[k].split()) for k in ("name", "email")
