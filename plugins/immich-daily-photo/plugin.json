@@ -1,16 +1,18 @@
 {
   "id": "immich-daily-photo",
   "name": "Photo of the day",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "mark": "selfhst:immich",
-  "requires": {"gluos": ">=1.4.0 <2.0.0"},
+  "requires": {"gluos": ">=1.9.0 <2.0.0"},
   "description": "Each morning, shows one photo from an Immich album on Home: one taken on this day in an earlier year when the album has one. Needs your Immich address, the album and an API key with the album.read, asset.read and asset.view permissions.",
   "category": "home",
   "local_network": true,
   "mode": "deterministic",
   "triggers": [
     { "type": "cron", "expr": "0 7 * * *" },
-    { "type": "action", "id": "refresh" }
+    { "type": "action", "id": "refresh" },
+    { "type": "check" },
+    { "type": "options" }
   ],
   "capabilities": ["surfaces:glance", "files:write", "records:read", "records:write"],
   "collections": {
@@ -57,24 +59,31 @@
     "additionalProperties": false,
     "properties": {
       "base_url": {
-        "title": "Immich address (for example https://photos.example.com)",
+        "title": "Immich address",
+        "description": "The address you open Immich at, such as https://photos.example.com",
         "type": "string",
         "pattern": "^https?://",
         "maxLength": 500
       },
       "album_id": {
-        "title": "Album id (the last part of the album's address in Immich)",
+        "title": "Album",
+        "description": "Choose one of your albums, or paste the last part of the album's address in Immich.",
         "type": "string",
         "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
       },
       "api_key": {
-        "title": "Immich API key",
+        "title": "API key",
+        "description": "Make one in Immich, under Account settings, API keys, with the album.read, asset.read and asset.view permissions.",
         "type": "string",
         "minLength": 1,
         "maxLength": 200,
         "writeOnly": true
       }
     }
+  },
+  "config_page": {
+    "groups": [{ "id": "immich", "title": "Immich", "settings": ["base_url", "api_key", "album_id"] }],
+    "settings": { "album_id": { "options": { "search": true, "other": true } } }
   },
   "entry": { "handler": "handler.py" }
 }
