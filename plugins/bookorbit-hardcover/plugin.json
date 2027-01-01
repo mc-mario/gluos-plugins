@@ -1,9 +1,9 @@
 {
   "id": "bookorbit-hardcover",
   "name": "BookOrbit + Hardcover",
-  "version": "0.4.0",
-  "requires": {"gluos": ">=1.0.0 <2.0.0"},
-  "description": "Conecta Gluos con tu BookOrbit y tu Hardcover: busca libros, une la ficha de Hardcover con tu progreso, subrayados, notas, marcadores y palabras de BookOrbit, muestra una tarjeta al mencionar un libro, lo añade a tus listas de Hardcover y actualiza estado, progreso y diario de lectura. Necesita la dirección y la clave de API de BookOrbit y un token de API de Hardcover; cómo se consiguen está en el README.md del plugin.",
+  "version": "0.5.0",
+  "requires": {"gluos": ">=1.9.0 <2.0.0"},
+  "description": "Tu progreso de BookOrbit y tu biblioteca de Hardcover: fichas, listas, estado y diario de lectura.",
   "icon": "book",
   "category": "apps",
   "mode": "deterministic",
@@ -14,6 +14,8 @@
     {"type": "action", "id": "add-to-list", "on": "writing", "label": "Añadir a lista"},
     {"type": "action", "id": "hide-book", "command": false},
     {"type": "block"},
+    {"type": "check"},
+    {"type": "options"},
     {
       "type": "tool",
       "name": "status",
@@ -221,44 +223,55 @@
     "additionalProperties": false,
     "properties": {
       "bookorbit_url": {
-        "title": "Dirección de BookOrbit",
-        "description": "Donde abres BookOrbit, por ejemplo http://192.168.1.20:6718 o el nombre del contenedor en la red de Gluos.",
+        "title": "Dirección",
+        "description": "Donde abres BookOrbit, por ejemplo http://192.168.1.20:6718. Si Gluos va en Docker, «localhost» no es tu ordenador: usa la IP de tu red o el nombre del contenedor.",
         "type": "string",
         "pattern": "^https?://",
         "maxLength": 500
       },
       "bookorbit_api_key": {
-        "title": "Clave de API de BookOrbit",
-        "description": "La clave bok_… creada en BookOrbit, en Ajustes > Tú > Claves de API. Se guarda como secreto y no se vuelve a mostrar.",
+        "title": "Clave de API",
+        "description": "La clave bok_… de BookOrbit, en Ajustes › Tú › Claves de API. Basta una de solo lectura.",
         "type": "string",
         "minLength": 1,
         "maxLength": 500,
         "writeOnly": true
       },
       "hardcover_token": {
-        "title": "Token de API de Hardcover",
-        "description": "El token de tu cuenta de Hardcover (hardcover.app/account/api). Sin él, BookOrbit funciona pero las búsquedas y escrituras de Hardcover quedan en espera.",
+        "title": "Token de API",
+        "description": "Está en https://hardcover.app/account/api. Sin él, BookOrbit funciona y lo de Hardcover espera.",
         "type": "string",
         "minLength": 1,
         "maxLength": 500,
         "writeOnly": true
       },
       "default_list": {
-        "title": "Lista de Hardcover por defecto",
-        "description": "La lista a la que se añade un libro cuando no se nombra otra; se crea en Hardcover si no existe. Un nombre de estante como «Want to read» o «Quiero leer» lo marca en ese estante de estado si no hay una lista propia con ese nombre.",
+        "title": "Lista por defecto",
+        "description": "Donde va un libro cuando no nombras otra lista. Un nombre nuevo crea esa lista en Hardcover con el primer libro.",
         "type": "string",
         "minLength": 1,
         "maxLength": 120,
         "default": "Want to read"
       },
       "hidden_books": {
-        "title": "Fuera de «Leyendo ahora»",
-        "description": "Libros que no quieres ver en «Leyendo ahora» aunque BookOrbit los tenga como en lectura: un título (o parte de él) o un id de BookOrbit en cada fila. También puedes ocultar un libro desde su fila en la propia tarjeta.",
+        "title": "Libros ocultos",
+        "description": "Libros que BookOrbit tiene en lectura y no quieres ver en la tarjeta. También desde la tarjeta: mantén pulsado un libro y elige Ocultar.",
         "type": "array",
         "default": [],
         "maxItems": 50,
         "items": {"title": "Libro", "type": "string", "maxLength": 200}
       }
+    }
+  },
+  "config_page": {
+    "groups": [
+      {"id": "bookorbit", "title": "BookOrbit", "settings": ["bookorbit_url", "bookorbit_api_key"]},
+      {"id": "hardcover", "title": "Hardcover", "settings": ["hardcover_token", "default_list"]},
+      {"id": "leyendo", "title": "Leyendo ahora", "settings": ["hidden_books"]}
+    ],
+    "settings": {
+      "default_list": {"options": {"other": true}},
+      "hidden_books": {"options": {"search": true, "other": true}}
     }
   },
   "entry": {"handler": "handler.py"}

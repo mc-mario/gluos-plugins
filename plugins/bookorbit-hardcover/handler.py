@@ -27,6 +27,9 @@ WRITE_CLASS = "hardcover_write"
 HARDCOVER_GRAPHQL = "https://api.hardcover.app/v1/graphql"
 TIMEOUT = 10
 MENTION_TIMEOUT = 1.4
+CHECK_TIMEOUT = 6  # each service, asked side by side: the check stays well under the server's 15 s
+OPTIONS_TIMEOUT = 8
+OPTIONS_MAX = 200  # the server's most choices in one answer
 MAX_BYTES = 6_000_000
 PER_PAGE_MAX = 50
 DEFAULT_LIST = "Want to read"  # the manifest's default of default_list, for a config that lacks it
@@ -79,14 +82,27 @@ class NotFound(ReadingError):
     pass
 
 
+class Unreachable(ReadingError):
+    """Nothing answered at the address, or what answered is not the service (not JSON)."""
+
+
+class KeyRefused(ReadingError):
+    """The service answered and refused the key or token."""
+
+
 class NoRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, newurl):
         return None
 
 
 def handle(ctx, trigger, payload):
-    _hidden_as_rows(ctx)
     kind = trigger.get("type")
+    if kind == "check":  # settings typed or saved, under check: read only, nothing saved
+        return check(ctx)
+    if kind == "options":
+        payload = payload or {}
+        return options(ctx, payload.get("setting"), _clean(payload.get("query")))
+    _hidden_as_rows(ctx)
     if kind == "mentions":
         return mentions(ctx, payload or {})
     if kind == "block":
@@ -235,12 +251,18 @@ def _hidden_terms(ctx, saved=None):
 
 
 def _is_hidden_item(item, hidden):
+    """Whether a row of hidden_books hides ``item``: a row that is a number is a BookOrbit id and
+    hides that book alone (or a book whose whole title it is, as «1984»); any other row is a title,
+    or part of one, as the owner typed it before 0.5.0."""
     if not hidden or not isinstance(item, dict):
         return False
     title = _clean(item.get("title")).casefold()
-    ids = {str(item.get(key)) for key in ("bookorbit_id", "hardcover_id") if item.get(key) is not None}
+    bo_id = _as_int(item.get("bookorbit_id"))
     for term in hidden:
-        if term in ids or term in title:
+        if term.isdigit():
+            if (bo_id is not None and int(term) == bo_id) or term == title:
+                return True
+        elif term in title:
             return True
     return False
 
@@ -274,7 +296,7 @@ def _decode_json(raw, service):
     try:
         return json.loads(raw) if raw else {}
     except ValueError:
-        raise ReadingError(f"{service} respondió con algo que no es JSON") from None
+        raise Unreachable(f"{service} respondió con algo que no es JSON") from None
 
 
 def _open_json(url, method, headers, body=None, timeout=TIMEOUT, service="El servicio"):
@@ -290,10 +312,10 @@ def _open_json(url, method, headers, body=None, timeout=TIMEOUT, service="El ser
         raise error
     except (urllib.error.URLError, TimeoutError, OSError):
         if service == "BookOrbit":
-            raise ReadingError(
+            raise Unreachable(
                 "No se pudo conectar con BookOrbit; revisa la dirección, que esté encendido y que Gluos tenga permiso para redes locales"
             ) from None
-        raise ReadingError("No se pudo conectar con Hardcover; inténtalo de nuevo en un rato") from None
+        raise Unreachable("No se pudo conectar con Hardcover; inténtalo de nuevo en un rato") from None
     return _decode_json(raw.decode("utf-8", "replace"), service)
 
 
@@ -333,7 +355,7 @@ def bo_request(ctx, method, path, body=None, query=None, allow_404=False, timeou
                 return None
             raise NotFound("BookOrbit no encontró lo que se pedía") from None
         if error.code == 401:
-            raise ReadingError("BookOrbit rechazó la clave de API" + suffix) from None
+            raise KeyRefused("BookOrbit rechazó la clave de API" + suffix) from None
         if error.code == 403:
             lowered = detail.casefold()
             if "api_key_route_forbidden" in lowered:
@@ -344,7 +366,7 @@ def bo_request(ctx, method, path, body=None, query=None, allow_404=False, timeou
                 raise ReadingError("Gluos no permite que el plugin llegue a la red local; enciende el permiso de red en la página del plugin" + suffix) from None
             if not detail:
                 raise ReadingError("BookOrbit rechazó la petición sin explicar por qué; si BookOrbit está en tu red, enciende el permiso de red local del plugin y revisa la clave de API") from None
-            raise ReadingError("BookOrbit rechazó la consulta: revisa la clave de API y sus permisos" + suffix) from None
+            raise KeyRefused("BookOrbit rechazó la consulta: revisa la clave de API y sus permisos" + suffix) from None
         if error.code == 429:
             raise ReadingError("BookOrbit pidió esperar: demasiadas peticiones seguidas") from None
         raise ReadingError(f"BookOrbit respondió con el error {error.code}" + suffix) from None
@@ -362,7 +384,7 @@ def hc_query(ctx, query, variables=None, timeout=TIMEOUT):
         answer = _open_json(HARDCOVER_GRAPHQL, "POST", headers, body=body, timeout=timeout, service="Hardcover")
     except urllib.error.HTTPError as error:
         if error.code in (401, 403):
-            raise ReadingError("Hardcover rechazó el token de API de los ajustes del plugin") from None
+            raise KeyRefused("Hardcover rechazó el token de API de los ajustes del plugin") from None
         if error.code == 429:
             raise ReadingError("Hardcover pidió esperar: demasiadas peticiones seguidas") from None
         raise ReadingError(f"Hardcover respondió con el error {error.code}") from None
@@ -372,6 +394,8 @@ def hc_query(ctx, query, variables=None, timeout=TIMEOUT):
     if errors:
         first = errors[0] if isinstance(errors, list) and errors else {}
         said = _clean(first.get("message") if isinstance(first, dict) else first)
+        if re.search(r"(?i)jwt|token|unauthori[sz]ed|authenticat", said):  # a refused token answers 200
+            raise KeyRefused("Hardcover rechazó el token de API de los ajustes del plugin")
         raise ReadingError("Hardcover rechazó la consulta" + (f": {said[:160]}" if said else ""))
     data = answer.get("data")
     if not isinstance(data, dict):
@@ -954,18 +978,25 @@ def _prepare_home_covers(ctx, items, limit=5):
         item["display_cover_url"] = cover
 
 
-def _bo_current_reading(ctx, limit=5, timeout=TIMEOUT, hidden=None):
-    hidden = _hidden_terms(ctx, hidden)
-    ask = max(1, limit + len(hidden))
+def _bo_reading(ctx, ask, timeout=TIMEOUT):
+    """The books BookOrbit has in reading, the last read first, hidden ones included."""
     try:
-        rows = _bo_query_books(ctx, limit=ask, in_progress=True, timeout=timeout)
+        return _bo_query_books(ctx, limit=ask, in_progress=True, timeout=timeout)
+    except (KeyRefused, Unreachable):
+        raise
     except ReadingError:
         rows = _bo_query_books(ctx, limit=max(50, ask), timeout=timeout)
-        rows = [
+        return [
             row for row in rows
             if (row.get("bookorbit_state") or {}).get("status") in ("reading", "rereading")
             or 0 < ((row.get("bookorbit_state") or {}).get("progress_percent") or 0) < 100
         ]
+
+
+def _bo_current_reading(ctx, limit=5, timeout=TIMEOUT, hidden=None):
+    hidden = _hidden_terms(ctx, hidden)
+    ask = max(1, limit + len(hidden))
+    rows = _bo_reading(ctx, ask, timeout=timeout)
     rows = [row for row in rows if not _is_hidden_item(row, hidden)][:limit]
     _add_bo_last_read(ctx, rows, timeout=timeout)
     return rows
@@ -1207,25 +1238,32 @@ def _merge_progress(bo_items, hc_items, ctx=None):
 # --- tools ---
 
 
+def _bo_account(ctx, timeout=TIMEOUT):
+    """Who BookOrbit says the key is (one call, ``/auth/me``): the name, or None when it gives
+    none. Raises as ``bo_request`` does: KeyRefused, Unreachable, NotFound (not BookOrbit)."""
+    me = bo_request(ctx, "GET", "/auth/me", timeout=timeout)
+    if not isinstance(me, dict):
+        raise Unreachable("BookOrbit respondió con algo inesperado")
+    user = me.get("user") if isinstance(me.get("user"), dict) else me
+    name = user.get("username") or user.get("displayName") or user.get("name") or user.get("email")
+    return _clean(name) or None
+
+
+def _hc_account(ctx, timeout=TIMEOUT):
+    """Who Hardcover says the token is (one call): the username, or None. Raises as ``hc_query``."""
+    return _clean(_hc_me(hc_query(ctx, "{ me { id username } }", timeout=timeout)).get("username")) or None
+
+
 def tool_status(ctx, payload):
     bookorbit = {"connected": False, "account": None, "error": None}
     hardcover = {"connected": False, "account": None, "error": None}
     try:
-        me = bo_request(ctx, "GET", "/auth/me")
-        user = me.get("user") if isinstance(me, dict) and isinstance(me.get("user"), dict) else me
-        bookorbit = {
-            "connected": True,
-            "account": _clean(
-                (user or {}).get("username") or (user or {}).get("displayName") or (user or {}).get("name") or (user or {}).get("email")
-            ) or None,
-            "error": None,
-        }
+        bookorbit = {"connected": True, "account": _bo_account(ctx), "error": None}
     except ReadingError as error:
         bookorbit["error"] = str(error)
     if _has_hc(ctx):
         try:
-            me = _hc_me(hc_query(ctx, "{ me { id username } }"))
-            hardcover = {"connected": True, "account": _clean(me.get("username")) or None, "error": None}
+            hardcover = {"connected": True, "account": _hc_account(ctx), "error": None}
         except ReadingError as error:
             hardcover["error"] = str(error)
     else:
@@ -1593,26 +1631,27 @@ def tool_words(ctx, payload):
     return {"done": f"Encontré {count} en tus subrayados", "words": words}
 
 
+def _hc_lists(ctx, timeout=TIMEOUT):
+    """The owner's Hardcover lists, the last changed first."""
+    rows = _hc_me(hc_query(ctx, LISTS_HC, timeout=timeout)).get("lists") or []
+    return [
+        {
+            "id": _as_int(row.get("id")),
+            "name": _clean(row.get("name")),
+            "description": _clean(row.get("description")) or None,
+            "books_count": _as_int(row.get("books_count")) or 0,
+            "ranked": bool(row.get("ranked")),
+            "public": bool(row.get("public")),
+            "slug": _clean(row.get("slug")) or None,
+            "url": f"https://hardcover.app/lists/{row.get('slug')}" if row.get("slug") else None,
+        }
+        for row in rows
+        if isinstance(row, dict)
+    ]
+
+
 def tool_lists(ctx, payload):
-    data = hc_query(ctx, LISTS_HC)
-    me = _hc_me(data)
-    rows = me.get("lists") or []
-    lists = []
-    for row in rows:
-        if not isinstance(row, dict):
-            continue
-        lists.append(
-            {
-                "id": _as_int(row.get("id")),
-                "name": _clean(row.get("name")),
-                "description": _clean(row.get("description")) or None,
-                "books_count": _as_int(row.get("books_count")) or 0,
-                "ranked": bool(row.get("ranked")),
-                "public": bool(row.get("public")),
-                "slug": _clean(row.get("slug")) or None,
-                "url": f"https://hardcover.app/lists/{row.get('slug')}" if row.get("slug") else None,
-            }
-        )
+    lists = _hc_lists(ctx)
     if not lists:
         return {"done": "No tienes listas en Hardcover", "lists": []}
     count = "una lista" if len(lists) == 1 else f"{len(lists)} listas"
@@ -1643,6 +1682,9 @@ def add_to_list(ctx, book_id, list_name, create=True, allow_on_ask=False):
         target = next((row for row in rows if _as_int(row.get("id")) == int(list_name)), None)
     if target is None:
         target = next((row for row in rows if _clean(row.get("name")).casefold() == list_name.casefold()), None)
+    if target is None and list_name.isdigit() and not _is_want_to_read_shelf(list_name):
+        # an id chosen on the settings page whose list is gone: never a new list named by a number
+        return {"done": "Esa lista ya no está en Hardcover: elige otra en los ajustes del plugin", "added": False, "list_found": False}
     if target is None and _is_want_to_read_shelf(list_name):
         existing = _find_user_book(ctx, book_id)
         if existing and _status_id(existing.get("status_id")) == "want_to_read":
@@ -1883,6 +1925,8 @@ def mentions(ctx, payload):
     entry_detail = (
         "Se marca como «Quiero leer»"
         if shelf_target
+        else "En tu lista de Hardcover"
+        if list_name.isdigit()  # a list chosen on the settings page is saved by its id
         else f"En «{_trim(list_name, 12)}» de Hardcover"
     )
     entry_says = (
@@ -2310,8 +2354,8 @@ def _refresh_home_quietly(ctx, hidden=None):
 
 
 def _hide_context(item):
-    """What a row's Ocultar sends: the book's title (the readable row it becomes in Settings) and
-    its BookOrbit id, for a book with no title."""
+    """What a row's Ocultar sends: the book's BookOrbit id (what is saved) and its title (what is
+    saved for a book with no id)."""
     title = _clean(item.get("title"))
     bo_id = _as_int(item.get("bookorbit_id"))
     context = {"title": _trim(title, HIDDEN_ITEM_MAX)} if title and title != "Sin título" else {}
@@ -2323,11 +2367,14 @@ def _hide_context(item):
 def hide_book(ctx, payload):
     """A row's Ocultar de «Leyendo ahora»: the book joins hidden_books (as the Settings page saves
     it) and the card is drawn again without it. The press comes from a client: only a title of at
-    most 200 characters or a BookOrbit id is taken."""
+    most 200 characters or a BookOrbit id is taken. The id is saved when there is one, so hiding
+    *Dune* leaves *Dune Messiah* (the page names it by its title); else the title."""
     title = payload.get("title")
     title = _clean(title) if isinstance(title, str) else ""
     bo_id = _as_int(payload.get("bookorbit_id"))
-    term = title[:HIDDEN_ITEM_MAX].strip() if title else (str(bo_id) if bo_id is not None else "")
+    if bo_id is not None and bo_id < 0:
+        bo_id = None
+    term = str(bo_id) if bo_id is not None else title[:HIDDEN_ITEM_MAX].strip()
     if not term:
         raise ReadingError("No sé qué libro ocultar")
     saved = _hidden_saved(ctx)
@@ -2360,3 +2407,111 @@ def sync_home(ctx, hidden=None):
     _prepare_home_covers(ctx, items, limit=limit)
     ctx.publish_surface("glance", _home_card(items), surface_id=SURFACE_HOME)
     return {"books": len(items)}
+
+
+# --- The settings page: its check, and the choices of default_list and hidden_books ---
+
+BO_NOTHING = (
+    "Nada responde en esta dirección o no es BookOrbit: revisa la dirección, que BookOrbit esté"
+    " encendido y que el plugin pueda llegar a tu red local."
+)
+BO_KEY_REFUSED = "BookOrbit no acepta esta clave. Crea otra en BookOrbit, en Ajustes › Tú › Claves de API."
+HC_TOKEN_REFUSED = (
+    "Hardcover no acepta este token. Cópialo otra vez, entero, desde https://hardcover.app/account/api."
+)
+HC_NO_TOKEN = "Hardcover necesita su token primero: escríbelo en Token de API y vuelve a elegir."
+SHELVES, MY_LISTS = "Estantes", "Tus listas"
+
+
+def _bo_part(ctx):
+    """BookOrbit's part of the check and the problem under the setting at fault, or None."""
+    part = {"id": "bookorbit", "title": "BookOrbit", "ok": False}
+    if not _clean(ctx.config.get("bookorbit_url")):
+        return {**part, "says": "Sin dirección"}, {"key": "bookorbit_url", "message": "Escribe la dirección donde abres BookOrbit."}
+    if not str(ctx.config.get("bookorbit_api_key") or "").strip():
+        return {**part, "says": "Sin clave"}, {"key": "bookorbit_api_key", "message": "Escribe la clave de API de BookOrbit."}
+    try:
+        account = _bo_account(ctx, timeout=CHECK_TIMEOUT)
+    except KeyRefused:
+        return {**part, "says": "No acepta la clave"}, {"key": "bookorbit_api_key", "message": BO_KEY_REFUSED}
+    except (Unreachable, NotFound, MissingConfig):  # no answer, not JSON, no /auth/me: not BookOrbit
+        return {**part, "says": "No responde"}, {"key": "bookorbit_url", "message": BO_NOTHING}
+    except ReadingError:  # busy or failing: no setting is at fault
+        return {**part, "says": "Responde con un error: inténtalo en un rato"}, None
+    return {**part, "ok": True, "says": f"Conectado como {_trim(account, 80)}" if account else "Conectado"}, None
+
+
+def _hc_part(ctx):
+    """Hardcover's part of the check and the problem under its token, or None. With no token the
+    part waits and nothing is wrong: the plugin works without Hardcover."""
+    part = {"id": "hardcover", "title": "Hardcover", "ok": False}
+    if not _has_hc(ctx):
+        return {**part, "says": "Sin token: lo de Hardcover espera"}, None
+    try:
+        account = _hc_account(ctx, timeout=CHECK_TIMEOUT)
+    except KeyRefused:
+        return {**part, "says": "No acepta el token"}, {"key": "hardcover_token", "message": HC_TOKEN_REFUSED}
+    except Unreachable:
+        return {**part, "says": "No responde: inténtalo en un rato"}, None
+    except ReadingError:
+        return {**part, "says": "Responde con un error: inténtalo en un rato"}, None
+    return {**part, "ok": True, "says": f"Conectado como {_trim(account, 80)}" if account else "Conectado"}, None
+
+
+def check(ctx):
+    """The settings page's check: one part per service, by the id of its group, each from one
+    cheap call with a short timeout, both asked side by side. Its words never carry a key, a
+    token or an address."""
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        asked = [pool.submit(_bo_part, ctx), pool.submit(_hc_part, ctx)]
+        found = [future.result() for future in asked]
+    return {"parts": [part for part, _ in found], "problems": [problem for _, problem in found if problem]}
+
+
+def _books(count):
+    return "1 libro" if count == 1 else f"{count} libros"
+
+
+def _list_options(ctx):
+    """default_list's choices: the status shelf add_to_list writes to (saved by its name, as the
+    default) and the owner's lists (saved by id, which add_to_list takes as it takes a name)."""
+    if not _has_hc(ctx):
+        raise MissingConfig(HC_NO_TOKEN)
+    lists = [row for row in _hc_lists(ctx, timeout=OPTIONS_TIMEOUT) if row["id"] is not None]
+    found = []
+    if not any(row["name"].casefold() == DEFAULT_LIST.casefold() for row in lists):  # one of the owner's by that name wins
+        found.append({"value": DEFAULT_LIST, "label": "Quiero leer", "detail": "Estante de estado", "group": SHELVES})
+    for row in lists:
+        label = _trim(row["name"], 120) or f"Lista {row['id']}"
+        found.append({"value": str(row["id"]), "label": label, "detail": _books(row["books_count"]), "group": MY_LISTS})
+    return {"options": found[:OPTIONS_MAX], "more": len(found) > OPTIONS_MAX}
+
+
+def _book_options(ctx, query):
+    """hidden_books' choices: every book BookOrbit has in reading, hidden ones included (so the
+    page keeps their names), by the words typed; saved by BookOrbit id, shown by title."""
+    rows = _bo_reading(ctx, OPTIONS_MAX, timeout=OPTIONS_TIMEOUT)
+    words = query.casefold()
+    found = []
+    for row in rows:
+        bo_id = _as_int(row.get("bookorbit_id"))
+        if bo_id is None:
+            continue
+        title = _clean(row.get("title")) or "Sin título"
+        authors = _join([a for a in (row.get("authors") or []) if a][:2], ", ")
+        if words and words not in title.casefold() and words not in authors.casefold():
+            continue
+        option = {"value": str(bo_id), "label": _trim(title, 120)}
+        if authors:
+            option["detail"] = _trim(authors, 120)
+        found.append(option)
+    return {"options": found, "more": len(rows) >= OPTIONS_MAX}
+
+
+def options(ctx, setting, query):
+    """A setting's choices for the settings page, read from the service with ctx.config as typed."""
+    if setting == "default_list":
+        return _list_options(ctx)
+    if setting == "hidden_books":
+        return _book_options(ctx, query[:100])
+    raise ReadingError("Ese ajuste no tiene opciones")
