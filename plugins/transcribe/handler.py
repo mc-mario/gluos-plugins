@@ -28,6 +28,10 @@ A missing engine, a service that fails or an answer that cannot be read raises
 ``source_health`` and the plugin's page in Settings shows it. The words
 never quote the key or the service's address.
 
+The settings page's check (``{"type": "check"}``, :func:`check`) asks the remote engine's service
+for its models list (``GET <remote_url>/models``, never audio); the local engine makes no call and
+says which model it uses.
+
 Each recording is said to be ``pending`` (``ctx.set_transcription``, plugin API 1.3.0) before the
 engine starts, so its note shows *Transcribing…*, and ``failed`` before the error is raised, so it
 shows *Couldn't transcribe this recording.* with Try again, which runs ``on_ingest`` again with
@@ -80,6 +84,8 @@ def set_transcription(ctx, attachment_id, state):
 
 
 def handle(ctx, trigger, payload):
+    if trigger["type"] == "check":  # settings typed or saved, under check: read only, nothing saved
+        return check(ctx.config)
     if trigger["type"] == "on_transcript_corrected":
         return learn(ctx, payload)
     if trigger["type"] == "tool":
@@ -109,6 +115,69 @@ def handle(ctx, trigger, payload):
                 set_transcription(ctx, attachment["id"], "failed")
         raise
     return {"transcribed": done}
+
+
+# --- the settings page's check ----------------------------------------------------------------
+
+CHECK_TIMEOUT = 6  # one call, well under the 15 s the server gives a check
+CHECK_PART = {"id": "engine", "title": "Engine"}  # the id of the page's group
+NO_ADDRESS = "Write the service's address, such as https://api.openai.com/v1."
+NOTHING_THERE = (
+    "Nothing answers at this address as a speech-to-text service. It should end in /v1, such as"
+    " https://api.openai.com/v1."
+)
+KEY_REFUSED = "The service does not take this key. Copy it again, whole, from the service."
+FENCED = "Gluos keeps it from your network: allow it on this page"
+KEY_ASKED = "The service asks for a key: write it here."
+NOT_LISTED = "The service does not list this model. Write one it has, such as whisper-1 at OpenAI."
+
+
+def check(config):
+    """One part, the page's Engine group. Local: which model, no call. Remote: one ``GET
+    <remote_url>/models`` with the key, a short timeout and no audio; a model the list leaves out
+    is said under the model. The words never carry the key or the address."""
+    if config.get("engine", "local") != "remote":
+        model = (config.get("model") or "").strip() or "small"
+        return _checked(True, f"Runs on this server with the {model[:60]} model")
+    url = (config.get("remote_url") or "").strip()
+    if not url:
+        return _checked(False, "No service address", ("remote_url", NO_ADDRESS))
+    key = (config.get("remote_key") or "").strip() or None
+    base = url.rstrip("/").removesuffix("/audio/transcriptions")
+    request = urllib.request.Request(base + "/models")
+    request.add_header("Accept", "application/json")
+    request.add_header("User-Agent", USER_AGENT)
+    if key:
+        request.add_unredirected_header("Authorization", f"Bearer {key}")  # not on redirects
+    try:
+        with urllib.request.urlopen(request, timeout=CHECK_TIMEOUT) as response:
+            answer = json.loads(response.read(MAX_ANSWER))
+    except urllib.error.HTTPError as err:
+        if err.code == 403 and err.headers and err.headers.get("X-Gluos-Refused"):
+            return _checked(False, FENCED)  # Gluos's own 403: the plugin's network, not the key
+        if err.code in (401, 403):
+            if key:
+                return _checked(False, "It does not take the key", ("remote_key", KEY_REFUSED))
+            return _checked(False, "It asks for a key", ("remote_key", KEY_ASKED))
+        if err.code in (404, 405):
+            return _checked(False, "No service there", ("remote_url", NOTHING_THERE))
+        return _checked(False, "The service answers with an error: try again in a while")
+    except ValueError:  # an answer that is not JSON: a web page, not the service
+        return _checked(False, "No service there", ("remote_url", NOTHING_THERE))
+    except OSError:  # URLError and timeouts are OSErrors
+        return _checked(False, "Nothing answers", ("remote_url", NOTHING_THERE))
+    if not isinstance(answer, dict):
+        return _checked(False, "No service there", ("remote_url", NOTHING_THERE))
+    model = (config.get("remote_model") or "").strip() or "whisper-1"
+    listed = [m.get("id") for m in answer.get("data") or [] if isinstance(m, dict)]
+    if listed and model not in listed:
+        return _checked(False, "It does not list the model", ("remote_model", NOT_LISTED))
+    return _checked(True, "Connected")
+
+
+def _checked(ok, says, problem=None):
+    problems = [{"key": problem[0], "message": problem[1]}] if problem else []
+    return {"parts": [{**CHECK_PART, "ok": ok, "says": says}], "problems": problems}
 
 
 # --- words to expect and corrections, in the settings: the owner's and what corrections taught -
