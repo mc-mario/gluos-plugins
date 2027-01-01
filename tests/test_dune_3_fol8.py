@@ -177,7 +177,7 @@ async def home(
     async with make_client(**env) as client:
         for plugin, config in configs.items():
             on = await client.post(f"/api/v1/plugins/{plugin}/enable", json={"config": config})
-            assert on.status_code == 204
+            assert on.status_code in (200, 204)  # 200 with Floppy's check (PST.13)
         assert (await save(client, await text_of(client), WISH)).status_code == 200
         yield client
 
