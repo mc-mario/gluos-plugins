@@ -1,9 +1,9 @@
 {
   "id": "trakt",
   "name": "Trakt",
-  "version": "0.2.1",
+  "version": "0.3.0",
   "mark": "selfhst:trakt",
-  "requires": {"gluos": ">=1.0.0 <2.0.0"},
+  "requires": {"gluos": ">=1.9.0 <2.0.0"},
   "description": "Lets the assistant look a film or a series up in your Trakt history, list what you watched lately, mark one as watched, with a rating and a date, and put one on your watchlist. A title Trakt cannot match is reported with the closest ones it has, never guessed. Typing @ in a note or in the bar offers Trakt's titles, each with what your history says of it, and puts its card in the note, kept live; a title it records or plans from a note also heads that note's details, unless another plugin's card is there first. Setup is in README.md in this plugin's folder. Gluos uses Trakt but is not endorsed or certified by Trakt.",
   "icon": "film",
   "category": "apps",
@@ -116,7 +116,8 @@
     { "type": "action", "id": "change-rating", "command": false },
     { "type": "action", "id": "rate", "command": false },
     { "type": "block" },
-    { "type": "cron", "expr": "30 */6 * * *" }
+    { "type": "cron", "expr": "30 */6 * * *" },
+    { "type": "check" }
   ],
   "views": [
     {
@@ -163,13 +164,17 @@
     "additionalProperties": false,
     "properties": {
       "client_id": {
-        "title": "Client ID (app.trakt.tv: Settings, Apps)",
+        "title": "Client ID",
+        "description": "The Client ID of the app you made in Trakt, in Settings, Apps: https://app.trakt.tv/settings/apps/api. Leave its client secret there. Then press Connect.",
         "type": "string",
         "minLength": 1,
         "maxLength": 200,
         "writeOnly": true
       }
     }
+  },
+  "config_page": {
+    "groups": [{ "id": "trakt", "title": "Trakt", "settings": ["client_id"] }]
   },
   "oauth": {
     "authorize_url": "https://auth.trakt.tv/oauth/authorize",

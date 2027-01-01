@@ -31,6 +31,13 @@ ID and connect again. Your history in Trakt is not touched.
 
 If Trakt ends the sign-in, the page says so: press **Connect again**.
 
+## What the page says
+
+Right after **Save**, the page asks Trakt once. Signed in, it says *Connected as* your Trakt username.
+Before you connect it says *Connect your Trakt account*, once Trakt has taken the client ID; a client ID
+Trakt refuses (an app it deleted, say) is shown under the setting, with where to make another. If Trakt
+does not answer, it says so and blames no setting.
+
 ## What to know
 
 - Trakt has films and series, no games.
