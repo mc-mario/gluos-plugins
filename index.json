@@ -1,6 +1,6 @@
 {
   "schema": "gluos-plugins/index@1",
-  "generated_at": "2027-01-01T13:35:53Z",
+  "generated_at": "2027-01-01T13:38:32Z",
   "plugins": [
     {
       "id": "bookorbit-hardcover",
@@ -1676,10 +1676,34 @@
     },
     {
       "id": "vocabulary-review",
-      "name": "Vocabulary review",
-      "description": "Finds words you may not know in your notes and makes one card per word, with the sentence you read it in. Each card comes back when it is time to look at it again. It never edits your notes.",
+      "name": "Vocabulario",
+      "description": "Repasa como tarjetas de repetición espaciada el vocabulario de una de tus notas, la que eliges en Ajustes (si no tienes ninguna, la crea al activarlo): te muestra el anverso, esconde el reverso y programa el siguiente repaso según lo que recuerdes. No llama a ningún servicio de fuera.",
       "category": "notes",
+      "icon": "book",
       "versions": [
+        {
+          "version": "0.6.0",
+          "published_at": "2027-01-01T13:38:31Z",
+          "sha256": "a560dca64a84bcf181973580aaa1ac635a137b9d5144a426bb5180974705f6a6",
+          "size": 11782,
+          "url": "https://github.com/mc-mario/gluos-plugins/releases/download/vocabulary-review-v0.6.0/vocabulary-review-0.6.0.tar.gz",
+          "api_url": "https://api.github.com/repos/mc-mario/gluos-plugins/releases/assets/983937877",
+          "requires": {
+            "gluos": ">=1.9.0 <2.0.0",
+            "python": []
+          },
+          "capabilities": [
+            "objects:read",
+            "objects:create",
+            "records:read",
+            "records:write",
+            "surfaces:screen",
+            "surfaces:glance"
+          ],
+          "hosts": [],
+          "self_hosted": false,
+          "notes": []
+        },
         {
           "version": "0.2.2",
           "published_at": "2026-12-26T00:24:57Z",
