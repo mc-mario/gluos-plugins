@@ -175,7 +175,7 @@ def md(block_id: str, text: str) -> dict[str, str]:
 
 def test_the_manifest_is_a_journal_that_says_what_the_assistant_reads() -> None:
     manifest = json.loads((FOLDER / "plugin.json").read_text())
-    assert (manifest["id"], manifest["mode"], manifest["version"]) == (ID, "hybrid", "1.0.1")
+    assert (manifest["id"], manifest["mode"], manifest["version"]) == (ID, "hybrid", "1.1.0")
     assert manifest["name"] == "Journal" and "own notes" in manifest["description"]
     assert "journal" in manifest["description"]
     assert (
@@ -255,7 +255,13 @@ def test_each_time_can_be_moved(on: Conn) -> None:
 
 @pytest.mark.parametrize(
     "config",
-    [{"hours_open": 0}, {"times": "Hourly"}, {"questions": "x" * 141}, {"prepare": "yes"}],
+    [
+        {"hours_open": 0},
+        {"times": "Hourly"},
+        {"questions": "x" * 141},
+        {"questions": ["x" * 141]},
+        {"prepare": "yes"},
+    ],
 )
 def test_a_bad_setting_fails_the_run_and_asks_nothing(
     installed: Conn, config: dict[str, Any]
@@ -358,27 +364,45 @@ def test_none_comes_back_within_thirty_days_while_others_are_left(on: Conn) -> N
 
 
 def test_the_owners_questions_take_the_place_of_the_built_in_ones(installed: Conn) -> None:
-    registry.enable(installed, ID, {"questions": " Who  made you smile? | | Where did you walk? "})
+    registry.enable(
+        installed, ID, {"questions": [" Who  made you smile? ", "", "Where did you walk?"]}
+    )
     assert [cron(installed, at=AT + timedelta(days=n))["question"] for n in range(3)] == [
         "Who made you smile?", "Where did you walk?", "Who made you smile?",
     ]  # fmt: skip
 
 
+def test_questions_saved_as_one_text_become_rows_once_and_are_asked_as_before(
+    installed: Conn,
+) -> None:
+    """PST.9: the text with | saved before 1.1.0 is read in the run that rewrites it as rows."""
+    enable_unchecked(installed, ID, {"questions": " Who  made you smile? | | Where did you walk? "})
+    assert cron(installed)["question"] == "Who made you smile?"
+    plugin = registry.get_plugin(installed, ID)
+    assert plugin is not None and plugin.config is not None
+    assert plugin.config["questions"] == ["Who made you smile?", "Where did you walk?"]
+    assert validation.validate_config(plugin.manifest, plugin.config) == []
+    assert cron(installed, at=AT + timedelta(days=1))["question"] == "Where did you walk?"
+    settings = plugin.manifest["config_schema"]["properties"]["questions"]
+    assert settings["title"] == "Your own questions" and settings["default"] == []
+    assert "Empty: the built-in ones." in settings["description"]
+
+
 def test_another_changes_it_at_once_and_says_so_when_there_is_none(installed: Conn) -> None:
-    registry.enable(installed, ID, {"questions": "Who made you smile?|Where did you walk?"})
+    registry.enable(installed, ID, {"questions": ["Who made you smile?", "Where did you walk?"]})
     cron(installed)
     assert press(installed, "another", at=AT + timedelta(minutes=1))["question"] == line(installed)
     assert line(installed) == "Where did you walk?"
     press(installed, "another", at=AT + timedelta(minutes=2))
     assert line(installed) == "Who made you smile?"  # both asked: never the one on screen
-    registry.enable(installed, ID, {"questions": "Who made you smile?"})
+    registry.enable(installed, ID, {"questions": ["Who made you smile?"]})
     said = press(installed, "another", at=AT + timedelta(minutes=3))
     assert said == {"done": "There is no other question right now"}
     assert line(installed) == "Who made you smile?"  # it stays
 
 
 def test_skip_removes_it_and_a_subject_skipped_twice_rests_sixty_days(installed: Conn) -> None:
-    registry.enable(installed, ID, {"questions": "Who made you smile?|Where did you walk?"})
+    registry.enable(installed, ID, {"questions": ["Who made you smile?", "Where did you walk?"]})
     for n in (0, 2):  # the same question, skipped on two days
         assert cron(installed, at=AT + timedelta(days=n))["question"] == "Who made you smile?"
         assert press(installed, "skip", at=AT + timedelta(days=n)) == {}
