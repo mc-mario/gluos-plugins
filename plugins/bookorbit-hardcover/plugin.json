@@ -1,7 +1,7 @@
 {
   "id": "bookorbit-hardcover",
   "name": "BookOrbit + Hardcover",
-  "version": "0.3.1",
+  "version": "0.4.0",
   "requires": {"gluos": ">=1.0.0 <2.0.0"},
   "description": "Conecta Gluos con tu BookOrbit y tu Hardcover: busca libros, une la ficha de Hardcover con tu progreso, subrayados, notas, marcadores y palabras de BookOrbit, muestra una tarjeta al mencionar un libro, lo añade a tus listas de Hardcover y actualiza estado, progreso y diario de lectura. Necesita la dirección y la clave de API de BookOrbit y un token de API de Hardcover; cómo se consiguen está en el README.md del plugin.",
   "icon": "book",
@@ -12,6 +12,7 @@
     {"type": "mentions", "min_chars": 3},
     {"type": "cron", "expr": "0 6,18 * * *"},
     {"type": "action", "id": "add-to-list", "on": "writing", "label": "Añadir a lista"},
+    {"type": "action", "id": "hide-book", "command": false},
     {"type": "block"},
     {
       "type": "tool",
@@ -209,8 +210,8 @@
       "title": "Leyendo ahora",
       "sizes": ["medium", "large", "wide"],
       "default_size": "medium",
-      "chromes": ["card"],
-      "default_chrome": "card",
+      "chromes": ["bare"],
+      "default_chrome": "bare",
       "show": "relevant"
     }
   ],
@@ -224,8 +225,7 @@
         "description": "Donde abres BookOrbit, por ejemplo http://192.168.1.20:6718 o el nombre del contenedor en la red de Gluos.",
         "type": "string",
         "pattern": "^https?://",
-        "maxLength": 500,
-        "default": "http://192.168.1.20:6718"
+        "maxLength": 500
       },
       "bookorbit_api_key": {
         "title": "Clave de API de BookOrbit",
@@ -253,10 +253,11 @@
       },
       "hidden_books": {
         "title": "Fuera de «Leyendo ahora»",
-        "description": "Títulos o ids de BookOrbit separados por comas que no quieres ver en «Leyendo ahora» aunque BookOrbit los tenga como en lectura.",
-        "type": "string",
-        "maxLength": 400,
-        "default": ""
+        "description": "Libros que no quieres ver en «Leyendo ahora» aunque BookOrbit los tenga como en lectura: un título (o parte de él) o un id de BookOrbit en cada fila. También puedes ocultar un libro desde su fila en la propia tarjeta.",
+        "type": "array",
+        "default": [],
+        "maxItems": 50,
+        "items": {"title": "Libro", "type": "string", "maxLength": 200}
       }
     }
   },
