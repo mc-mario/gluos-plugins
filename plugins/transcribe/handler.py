@@ -127,6 +127,7 @@ NOTHING_THERE = (
     " https://api.openai.com/v1."
 )
 KEY_REFUSED = "The service does not take this key. Copy it again, whole, from the service."
+FENCED = "Gluos keeps it from your network: allow it on this page"
 KEY_ASKED = "The service asks for a key: write it here."
 NOT_LISTED = "The service does not list this model. Write one it has, such as whisper-1 at OpenAI."
 
@@ -152,6 +153,8 @@ def check(config):
         with urllib.request.urlopen(request, timeout=CHECK_TIMEOUT) as response:
             answer = json.loads(response.read(MAX_ANSWER))
     except urllib.error.HTTPError as err:
+        if err.code == 403 and err.headers and err.headers.get("X-Gluos-Refused"):
+            return _checked(False, FENCED)  # Gluos's own 403: the plugin's network, not the key
         if err.code in (401, 403):
             if key:
                 return _checked(False, "It does not take the key", ("remote_key", KEY_REFUSED))

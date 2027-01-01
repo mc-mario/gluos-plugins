@@ -35,6 +35,7 @@ class Service:
     def __init__(self) -> None:
         self.status = 200
         self.body: bytes | None = None
+        self.headers: dict[str, str] = {}
         self.requests: list[dict[str, Any]] = []
         service = self
 
@@ -48,6 +49,8 @@ class Service:
                     status, out = 401, b'{"error": {"message": "Incorrect API key"}}'
                 self.send_response(status)
                 self.send_header("Content-Length", str(len(out)))
+                for name, value in service.headers.items():
+                    self.send_header(name, value)
                 self.end_headers()
                 self.wfile.write(out)
 
@@ -165,6 +168,18 @@ def test_a_refused_key_is_a_problem_under_it(
     assert parts(found) == {"engine": (False, "It does not take the key")}
     assert list(problems(found)) == ["remote_key"]
     assert "sk-wrong-key" not in found.model_dump_json()
+
+
+def test_a_refusal_of_gluos_itself_is_the_network_permission_not_the_key(
+    installed: sqlite3.Connection, service: Service
+) -> None:
+    service.status, service.body = 403, b"{}"
+    service.headers = {"X-Gluos-Refused": "192.168.1.20"}
+    found = checked(installed)
+    assert parts(found) == {
+        "engine": (False, "Gluos keeps it from your network: allow it on this page")
+    }
+    assert problems(found) == {}
 
 
 def test_no_key_where_one_is_asked_is_a_problem_under_it(
