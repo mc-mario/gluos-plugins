@@ -1,6 +1,6 @@
 {
   "schema": "gluos-plugins/index@1",
-  "generated_at": "2026-12-31T15:13:01Z",
+  "generated_at": "2027-01-01T12:46:28Z",
   "plugins": [
     {
       "id": "bookorbit-hardcover",
@@ -566,6 +566,26 @@
       "description": "Talk to Gluos by voice through Google's Gemini Live. Your voice goes from this server to Google with your Gemini API key; the key never reaches your phone or browser. Gemini hears you, answers aloud and uses Gluos's tools on the call.",
       "category": "voice",
       "versions": [
+        {
+          "version": "0.2.0",
+          "published_at": "2027-01-01T12:46:27Z",
+          "sha256": "f24fff748a677739a7a6508a1caad54f161aa764cb0aa3ef1728a27b2b763d52",
+          "size": 9137,
+          "url": "https://github.com/mc-mario/gluos-plugins/releases/download/gemini-live-v0.2.0/gemini-live-0.2.0.tar.gz",
+          "api_url": "https://api.github.com/repos/mc-mario/gluos-plugins/releases/assets/983712700",
+          "requires": {
+            "gluos": ">=1.0.0 <2.0.0",
+            "python": [
+              "websockets"
+            ]
+          },
+          "capabilities": [
+            "external:gemini_live"
+          ],
+          "hosts": [],
+          "self_hosted": false,
+          "notes": []
+        },
         {
           "version": "0.1.5",
           "published_at": "2026-12-30T12:37:39Z",
