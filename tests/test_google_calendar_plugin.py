@@ -60,6 +60,11 @@ class Google:
         self.down = False
         self.forbid: str | None = None  # a 403 reason for every API call
         self.calls: list[httpx.Request] = []
+        self.calendars: list[dict[str, Any]] = [
+            {"kind": "calendar#calendarListEntry", "id": "ana@example.com", "summary": "Ana",
+             "accessRole": "owner", "primary": True},
+        ]  # fmt: skip
+        self.scoped = True  # the access was given the calendarlist scope (PST.12)
 
     def respond(self, request: httpx.Request) -> httpx.Response:
         self.calls.append(request)
@@ -73,8 +78,15 @@ class Google:
             return self.error(401, "Invalid Credentials", "authError")
         if self.forbid:
             return self.error(403, "Forbidden", self.forbid)
+        if url.path == "/calendar/v3/users/me/calendarList":
+            if not self.scoped:
+                return self.error(403, "Request had insufficient authentication scopes.",
+                                  "insufficientPermissions")  # fmt: skip
+            return httpx.Response(200, json={"kind": "calendar#calendarList",
+                                             "items": self.calendars})  # fmt: skip
         path, query = unquote(url.path).removeprefix("/calendar/v3/calendars/"), parse_qs(url.query)
         calendar, _, rest = path.partition("/events")
+        query["calendar"] = [calendar]
         assert calendar != "", path
         method = request.method
         sent = json.loads(request.content) if request.content else None
@@ -98,8 +110,12 @@ class Google:
         secret = form.get("client_secret")
         if (basic := request.headers.get("Authorization", "")).startswith("Basic "):
             secret = base64.b64decode(basic.removeprefix("Basic ")).decode().split(":")[1]
+        if form.get("client_id", SECRETS["client_id"]) != SECRETS["client_id"]:
+            said = "The OAuth client was not found."
+            return httpx.Response(401, json={"error": "invalid_client", "error_description": said})
         if secret != SECRETS["client_secret"]:
-            return httpx.Response(401, json={"error": "invalid_client"})
+            return httpx.Response(401, json={"error": "invalid_client",
+                                             "error_description": "Unauthorized"})  # fmt: skip
         given = {}
         if form["grant_type"] == "authorization_code":  # access_type=offline: a refresh token too
             given = {"refresh_token": self.refresh_token}
@@ -126,7 +142,9 @@ class Google:
                 return datetime.fromisoformat(start["dateTime"])
             return datetime.fromisoformat(start["date"]).replace(tzinfo=UTC)
 
-        rows = sorted((e for e in self.held.values() if low <= begins(e) < high), key=begins)
+        rows = sorted((e for e in self.held.values() if low <= begins(e) < high
+                       and e.get("calendar", query["calendar"][0]) == query["calendar"][0]),
+                      key=begins)  # an event without "calendar" is in every one  # fmt: skip
         if words:
             rows = [e for e in rows if words in json.dumps(e).casefold()]
         rows = rows[: int(query["maxResults"][0])]
@@ -456,13 +474,19 @@ async def test_it_connects_by_signing_in_in_place_of_a_pasted_token(
     client_only = {k: v for k, v in SECRETS.items() if k != "refresh_token"}
     base = f"/api/v1/plugins/{ID}"
     async with make_client(GLUEOS_PLUGINS_DIR=str(PLUGINS)) as c:
-        assert (await c.post(f"{base}/enable", json={"config": client_only})).status_code == 204
+        on = await c.post(f"{base}/enable", json={"config": client_only})
+        assert on.status_code == 200 and on.json()["check"]["parts"][0]["says"] == (
+            "Connect your Google account"
+        )  # PST.12: the check runs on Save
         with pytest.raises(Exception, match="press Connect on its page"):
             run(conn, "upcoming")
         url = (await c.post(f"{base}/oauth/connect")).json()["url"]
         asked = parse_qs(urlsplit(url).query)
         assert url.startswith("https://accounts.google.com/o/oauth2/v2/auth?")
-        assert asked["scope"] == ["https://www.googleapis.com/auth/calendar.events"]
+        assert asked["scope"] == [
+            "https://www.googleapis.com/auth/calendar.events"
+            " https://www.googleapis.com/auth/calendar.calendarlist.readonly"
+        ]
         assert asked["access_type"] == ["offline"] and asked["prompt"] == ["consent"]
         google.refresh_token = "1//0g-from-signing-in"
         back = {"code": "4/0A-code", "state": asked["state"][0]}
@@ -477,6 +501,10 @@ async def test_it_connects_by_signing_in_in_place_of_a_pasted_token(
         google.refresh_token, google.live = "ended", None
         with pytest.raises(Exception, match="no longer has access to your account. Connect again"):
             run(conn, "upcoming")
+        said = (await c.post(f"{base}/check")).json()
+        assert said["ok"] is False and said["problems"] == []
+        ended = "Google ended the access: connect your Google account again"
+        assert said["parts"][0]["says"] == ended
         assert (await c.delete(f"{base}/oauth")).status_code == 204
         google.refresh_token = SECRETS["refresh_token"]
         assert run(conn, "upcoming")["events"] == []  # the pasted one is still read
@@ -510,7 +538,7 @@ def test_a_wrong_client_secret_and_a_missing_calendar_are_said_plainly(
     registry.enable(conn, ID, {**SECRETS, "client_secret": "GOCSPX-wrong"})
     error, text = call(conn, UPCOMING)
     assert error and "refused the client id or secret" in text and "GOCSPX-wrong" not in text
-    registry.enable(conn, ID, {**SECRETS, "calendar_id": "team@group.calendar.google.com"})
+    registry.enable(conn, ID, {**SECRETS, "calendars": ["team@group.calendar.google.com"]})
     google.held = {}
     run(conn, "upcoming")
     assert google.asked()[-1] == "GET /team@group.calendar.google.com/events"
@@ -518,12 +546,12 @@ def test_a_wrong_client_secret_and_a_missing_calendar_are_said_plainly(
         "/calendars/team%40group.calendar.google.com/events")  # fmt: skip
 
 
-def test_the_secrets_are_secret_settings_and_the_calendar_defaults_to_primary() -> None:
+def test_the_secrets_are_secret_settings_and_no_calendar_chosen_is_the_main_one() -> None:
     manifest = json.loads((PLUGINS / ID / "plugin.json").read_text())
     props = manifest["config_schema"]["properties"]
     assert [k for k, v in props.items() if v.get("writeOnly")] == [
         "client_id", "client_secret", "refresh_token"]  # fmt: skip
-    assert props["calendar_id"]["default"] == "primary"
+    assert props["calendars"]["default"] == []
     assert manifest["config_schema"]["required"] == ["client_id", "client_secret"]
     tools = {t["name"]: t for t in manifest["triggers"] if t["type"] == "tool"}
     assert all(tools[name]["read_only"] for name in ("upcoming", "find"))
