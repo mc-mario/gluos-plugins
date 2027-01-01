@@ -1907,18 +1907,33 @@ def tool_log_journal(ctx, payload):
 
 
 def mentions(ctx, payload):
+    """Up to five books for the words typed; with no words (opened in the bar), the ones being
+    read, from Hardcover's Leyendo and BookOrbit's reading, drawn the same way."""
     query = _clean(payload.get("q"))[:200]
-    if len(query) < 2:
-        return {"entries": []}
+    if query:
+        if len(query) < 2:
+            return {"entries": []}
+
+        def load_hc():
+            if not _has_hc(ctx):
+                return []
+            return _hc_search(ctx, query, limit=5, timeout=MENTION_TIMEOUT)
+
+        def load_bo():
+            return _bo_query_books(ctx, q=query, limit=5, timeout=MENTION_TIMEOUT)
+    else:
+
+        def load_hc():
+            if not _has_hc(ctx):
+                return []
+            return _hc_current_reading(ctx, limit=5, timeout=MENTION_TIMEOUT)
+
+        def load_bo():
+            hidden = _hidden_terms(ctx)
+            rows = _bo_reading(ctx, 5 + len(hidden), timeout=MENTION_TIMEOUT)
+            return [row for row in rows if not _is_hidden_item(row, hidden)][:5]
+
     hc_rows, bo_rows = [], []
-
-    def load_hc():
-        if not _has_hc(ctx):
-            return []
-        return _hc_search(ctx, query, limit=5, timeout=MENTION_TIMEOUT)
-
-    def load_bo():
-        return _bo_query_books(ctx, q=query, limit=5, timeout=MENTION_TIMEOUT)
 
     with ThreadPoolExecutor(max_workers=2) as pool:
         future_hc = pool.submit(load_hc)
