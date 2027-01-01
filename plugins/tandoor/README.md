@@ -19,6 +19,13 @@ them.
 4. Writing to Tandoor (create, update, photo, menu) is the action class `tandoor_recipe`: until you
    allow it there, those tools change nothing and say so. Reading never needs it.
 
+When you save, the page asks Tandoor for one recipe and says at the head of the Tandoor group
+*Conectado* with how many recipes it holds, or under the setting at fault what is wrong: nothing
+answering at the address (or something that is not Tandoor), an address that sends elsewhere, or a
+token Tandoor refuses with each of the three headers. Tandoor failing, or something in front of it
+blocking the request, is said at the head of the group and blames no setting. Nothing is saved by
+the check.
+
 The token is kept in Gluos's database and never shown in an answer, a log or an error. The plugin never
 follows a redirect, so the token cannot be sent to another address. Requests carry a browser
 User-Agent: a Tandoor behind Cloudflare otherwise refuses them with *Error 1010*.
