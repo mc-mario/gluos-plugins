@@ -370,10 +370,10 @@
         {
           "version": "0.4.0",
           "published_at": "2027-01-01T14:16:35Z",
-          "sha256": "a32bd67ccacdf26d3176f38407915e0fba0aceda735e1d8fe5bdb985bad38634",
-          "size": 12044,
+          "sha256": "8f63c0f1b93079002414a4776ae7632864f3a36d58e1d4148981d8894d96c070",
+          "size": 12035,
           "url": "https://github.com/mc-mario/gluos-plugins/releases/download/donetick-v0.4.0/donetick-0.4.0.tar.gz",
-          "api_url": "https://api.github.com/repos/mc-mario/gluos-plugins/releases/assets/984109568",
+          "api_url": "https://api.github.com/repos/mc-mario/gluos-plugins/releases/assets/986537132",
           "requires": {
             "gluos": ">=1.9.0 <2.0.0",
             "python": []
@@ -393,10 +393,10 @@
         {
           "version": "0.3.0",
           "published_at": "2026-12-31T12:01:26Z",
-          "sha256": "1ccc7b6f5d07c3442c93f0a2f4e68514e0171db2047fe646fbf20ab7b2e26bf8",
-          "size": 10675,
+          "sha256": "22cc60e3299e49d7ec4e1e0b49f9057ccc7d425352592f596628bce90e9eb619",
+          "size": 10670,
           "url": "https://github.com/mc-mario/gluos-plugins/releases/download/donetick-v0.3.0/donetick-0.3.0.tar.gz",
-          "api_url": "https://api.github.com/repos/mc-mario/gluos-plugins/releases/assets/977811314",
+          "api_url": "https://api.github.com/repos/mc-mario/gluos-plugins/releases/assets/986536953",
           "requires": {
             "gluos": ">=1.4.0 <2.0.0",
             "python": []
@@ -414,10 +414,10 @@
         {
           "version": "0.2.0",
           "published_at": "2026-12-30T22:24:13Z",
-          "sha256": "3a04fd110d01216fbf17fd12ce510c4e6e2e4ebb5a805463a560b04a267d7d7c",
-          "size": 10660,
+          "sha256": "48f90172cc771530f362b7f75b9c8c166534f506ff17b510362c267ba6a6fa4f",
+          "size": 10654,
           "url": "https://github.com/mc-mario/gluos-plugins/releases/download/donetick-v0.2.0/donetick-0.2.0.tar.gz",
-          "api_url": "https://api.github.com/repos/mc-mario/gluos-plugins/releases/assets/974414691",
+          "api_url": "https://api.github.com/repos/mc-mario/gluos-plugins/releases/assets/986536783",
           "requires": {
             "gluos": ">=1.4.0 <2.0.0",
             "python": []
@@ -435,10 +435,10 @@
         {
           "version": "0.1.0",
           "published_at": "2026-12-30T15:15:25Z",
-          "sha256": "745afdfa7c6d6ee874b7466c6cda83305895bcc0018eb262046fd1902e934bb9",
-          "size": 10642,
+          "sha256": "bb668b82422188d5dcc907b51a72c5bd3aa409c901548cb55ff599d8014c921a",
+          "size": 10638,
           "url": "https://github.com/mc-mario/gluos-plugins/releases/download/donetick-v0.1.0/donetick-0.1.0.tar.gz",
-          "api_url": "https://api.github.com/repos/mc-mario/gluos-plugins/releases/assets/972393019",
+          "api_url": "https://api.github.com/repos/mc-mario/gluos-plugins/releases/assets/986536658",
           "requires": {
             "gluos": ">=1.0.0 <2.0.0",
             "python": []
