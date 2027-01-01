@@ -54,6 +54,7 @@ from datetime import UTC, date, datetime, time, timedelta
 PLUGIN = "tandoor"
 CLASS = "tandoor_recipe"
 TIMEOUT_SECONDS = 15
+CHECK_TIMEOUT = 6  # la comprobación de los ajustes: una llamada, lejos de los 15 s del servidor
 MAX_ANSWER = 4_000_000  # una semana de menú son unos KB; una página de recetas, cientos
 MAX_SAID = 300  # caracteres de la queja de Tandoor que caben en un mensaje
 READS = ("status", "find_recipes", "week_plan")  # lo demás cambia Tandoor: pregunta al permiso
@@ -77,12 +78,18 @@ UNREACHABLE = (
 LATE = "Tandoor no respondió a tiempo. Comprueba que está en marcha."
 MISSING = "Faltan la dirección o el token de Tandoor en los ajustes del plugin."
 NOT_TANDOOR = "En esa dirección no responde Tandoor: revisa la dirección en los ajustes del plugin."
+FENCED = "Gluos no deja al plugin llegar a Tandoor: permite tu red en la página del plugin."
 
 
 class TandoorProblem(RuntimeError):
     """Algo que solo el dueño puede arreglar, o una respuesta que no se entiende."""
 
     for_owner = True
+
+
+class Fenced(TandoorProblem):
+    """Gluos no deja al plugin llegar a la dirección (su 403 lleva ``X-Gluos-Refused``): es el
+    permiso de red del plugin, no la dirección ni el token."""
 
 
 class NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -94,6 +101,8 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
 
 def handle(ctx, trigger, payload):
     where = trigger["type"]
+    if where == "check":  # la página de ajustes, con lo escrito o lo guardado: solo lee
+        return check(ctx)
     if where == "cron":
         return keep_week(ctx)
     if where == "tool":
@@ -711,27 +720,28 @@ def auth_headers(scheme, token):
     return {"Authorization": f"Token {token}"}
 
 
-def send(config, method, path, body=None):
+def send(config, method, path, body=None, timeout=TIMEOUT_SECONDS):
     """(código, respuesta) de una petición JSON a Tandoor."""
     if body is None:
-        return send_bytes(config, method, path, None, None)
-    return send_bytes(config, method, path, json.dumps(body).encode("utf-8"), "application/json")
+        return send_bytes(config, method, path, None, None, timeout)
+    data = json.dumps(body).encode("utf-8")
+    return send_bytes(config, method, path, data, "application/json", timeout)
 
 
-def send_bytes(config, method, path, data, content_type):
+def send_bytes(config, method, path, data, content_type, timeout=TIMEOUT_SECONDS):
     """(código, respuesta) probando las cabeceras que Tandoor acepta; usa la que vale."""
     tried = [config["scheme"]] if config.get("scheme") else []
     tried += [scheme for scheme in SCHEMES if scheme not in tried]
     code, answer = 500, ""
     for scheme in tried:
-        code, answer = send_as(config, scheme, method, path, data, content_type)
+        code, answer = send_as(config, scheme, method, path, data, content_type, timeout)
         if code not in (401, 403):
             config["scheme"] = scheme
             return code, answer
     return code, answer
 
 
-def send_as(config, scheme, method, path, data, content_type):
+def send_as(config, scheme, method, path, data, content_type, timeout=TIMEOUT_SECONDS):
     """(código, respuesta): el JSON ya leído, o el texto de lo que dijo Tandoor."""
     headers = {
         "Accept": "application/json",
@@ -745,11 +755,14 @@ def send_as(config, scheme, method, path, data, content_type):
     )
     try:
         with urllib.request.build_opener(NoRedirect()).open(
-            request, timeout=TIMEOUT_SECONDS
+            request, timeout=timeout
         ) as response:
             code, raw = response.status, response.read(MAX_ANSWER + 1)
     except urllib.error.HTTPError as error:
         code = error.code
+        if code == 403 and error.headers and error.headers.get("X-Gluos-Refused"):
+            error.close()
+            raise Fenced(FENCED) from None
         try:
             raw = error.read(MAX_SAID * 8)
         except Exception:
@@ -1064,3 +1077,70 @@ def span(start, end):
         return first
     last = f"{WEEKDAYS[end.weekday()].lower()} {end.day} de {MONTHS[end.month - 1]}"
     return f"{first} al {last}"
+
+
+# --- la comprobación de la página de ajustes ---
+
+NO_ADDRESS = "Escribe la dirección donde abres Tandoor, por ejemplo http://192.168.1.20:8080."
+NO_TOKEN = (
+    "Escribe el token de API de Tandoor. Está en tu perfil de Tandoor, en «Restablecer token"
+    " de API»."
+)
+ONE_LINE = "El token de Tandoor es una sola línea: cópialo otra vez, sin saltos."
+TOKEN_REFUSED = (
+    "Tandoor no acepta este token. Crea otro en tu perfil de Tandoor con «Restablecer token de"
+    " API» y pégalo entero."
+)
+NOTHING = (
+    "En esta dirección no responde nada, o no es Tandoor. Revisa la dirección donde lo abres y que"
+    " esté en marcha. Si Gluos va en Docker, «localhost» no es tu ordenador."
+)
+ELSEWHERE = (
+    "Esta dirección manda a otra. Escribe la que ves en el navegador al abrir Tandoor, con"
+    " https:// si la usa."
+)
+
+
+def check(ctx):
+    """La comprobación de la página de ajustes (PST.13): una parte, la del grupo ``tandoor``,
+    con una llamada barata (una receta de ``/api/recipe/``, para contarlas, con cada cabecera que
+    Tandoor acepta) y poco tiempo de espera, y un problema bajo el ajuste que falla. Tandoor no
+    dice a quién pertenece un token en esa llamada, así que dice cuántas recetas hay. Solo lee, y
+    sus palabras nunca llevan el token ni la dirección."""
+    part = {"id": "tandoor", "title": "Tandoor", "ok": False}
+
+    def wrong(says, key, message):
+        return {"parts": [{**part, "says": says}], "problems": [{"key": key, "message": message}]}
+
+    base_url, token = ctx.config.get("base_url"), ctx.config.get("api_token")
+    if not isinstance(base_url, str) or not re.match(r"https?://[^/\s]+", base_url.strip()):
+        return wrong("Sin dirección", "base_url", NO_ADDRESS)
+    token = token.strip() if isinstance(token, str) else ""
+    if "\n" in token or "\r" in token:
+        return wrong("El token no vale", "api_token", ONE_LINE)
+    try:
+        config = read_config(ctx.config)  # la dirección vale: solo puede fallar el token
+    except TandoorProblem:
+        return wrong("Sin token", "api_token", NO_TOKEN)
+    nothing = wrong("No responde", "base_url", NOTHING)
+    try:
+        code, answer = send(config, "GET", "/api/recipe/?page_size=1", timeout=CHECK_TIMEOUT)
+    except Fenced:
+        return {"parts": [{**part, "says": "Gluos no le deja llegar a tu red: permítela aquí"}]}
+    except TandoorProblem:  # nada responde, o no a tiempo
+        return nothing
+    if code in (401, 403):
+        if str(answer or "").strip() and not from_tandoor(answer):  # un proxy, no Tandoor
+            return {"parts": [{**part, "says": "Algo por delante de Tandoor bloquea la petición"}]}
+        return wrong("No acepta el token", "api_token", TOKEN_REFUSED)
+    if 300 <= code < 400:
+        return wrong("Manda a otra dirección", "base_url", ELSEWHERE)
+    if code == 404 or (code < 300 and not isinstance(answer, (list, dict))):
+        return nothing  # no hay esa ruta, o responde algo que no es JSON: no es Tandoor
+    if code >= 300:  # ocupado o fallando: no es culpa de ningún ajuste
+        return {"parts": [{**part, "says": "Responde con un error: prueba en un rato"}]}
+    total = count_of(answer)
+    if total is None:  # JSON, pero no una página de recetas: no es Tandoor
+        return nothing
+    said = f"Conectado · {total} receta{'' if total == 1 else 's'}"
+    return {"parts": [{**part, "ok": True, "says": said}]}
