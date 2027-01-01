@@ -1,6 +1,6 @@
 {
   "schema": "gluos-plugins/index@1",
-  "generated_at": "2027-01-01T14:18:43Z",
+  "generated_at": "2027-01-01T14:19:03Z",
   "plugins": [
     {
       "id": "bookorbit-hardcover",
@@ -685,6 +685,29 @@
       "category": "voice",
       "versions": [
         {
+          "version": "0.3.0",
+          "published_at": "2027-01-01T14:18:56Z",
+          "sha256": "199e5b3a01acf46be3c69d0c6028cd44c91404ca504822523f4ee6461947c2be",
+          "size": 10634,
+          "url": "https://github.com/mc-mario/gluos-plugins/releases/download/gemini-live-v0.3.0/gemini-live-0.3.0.tar.gz",
+          "api_url": "https://api.github.com/repos/mc-mario/gluos-plugins/releases/assets/984121365",
+          "requires": {
+            "gluos": ">=1.9.0 <2.0.0",
+            "python": [
+              "websockets"
+            ]
+          },
+          "capabilities": [
+            "external:gemini_live"
+          ],
+          "hosts": [
+            "aistudio.google.com",
+            "generativelanguage.googleapis.com"
+          ],
+          "self_hosted": false,
+          "notes": []
+        },
+        {
           "version": "0.2.0",
           "published_at": "2027-01-01T12:46:27Z",
           "sha256": "f24fff748a677739a7a6508a1caad54f161aa764cb0aa3ef1728a27b2b763d52",
@@ -773,6 +796,32 @@
       "category": "home",
       "icon": "sparkles",
       "versions": [
+        {
+          "version": "0.2.0",
+          "published_at": "2027-01-01T14:18:59Z",
+          "sha256": "24d661cc44b113a505e7dc7dfe0910a148eafc96c573e9a04c404027106bb193",
+          "size": 12725,
+          "url": "https://github.com/mc-mario/gluos-plugins/releases/download/github-releases-v0.2.0/github-releases-0.2.0.tar.gz",
+          "api_url": "https://api.github.com/repos/mc-mario/gluos-plugins/releases/assets/984121606",
+          "requires": {
+            "gluos": ">=1.9.0 <2.0.0",
+            "python": []
+          },
+          "capabilities": [
+            "objects:read",
+            "nodes:propose",
+            "records:read",
+            "records:write",
+            "surfaces:glance",
+            "surfaces:object.head"
+          ],
+          "hosts": [
+            "api.github.com",
+            "github.com"
+          ],
+          "self_hosted": false,
+          "notes": []
+        },
         {
           "version": "0.1.0",
           "published_at": "2026-12-31T14:34:09Z",
@@ -1784,6 +1833,27 @@
       "description": "Writes down what you said in each voice capture, phrase by phrase with its times, so search finds it by its words and a press on a phrase plays from there. Learns the words you correct. Runs on this server with faster-whisper (installed separately), or sends the audio to a speech-to-text service you choose.",
       "category": "notes",
       "versions": [
+        {
+          "version": "0.5.0",
+          "published_at": "2027-01-01T14:19:02Z",
+          "sha256": "c5ce86713c57e417f5ed8e4b9095fcd3fee90b214a2b986c9323a0fa81cb3a81",
+          "size": 8406,
+          "url": "https://github.com/mc-mario/gluos-plugins/releases/download/transcribe-v0.5.0/transcribe-0.5.0.tar.gz",
+          "api_url": "https://api.github.com/repos/mc-mario/gluos-plugins/releases/assets/984121809",
+          "requires": {
+            "gluos": ">=1.9.0 <2.0.0",
+            "python": []
+          },
+          "capabilities": [
+            "objects:read",
+            "attachments:write_transcript"
+          ],
+          "hosts": [
+            "api.openai.com"
+          ],
+          "self_hosted": true,
+          "notes": []
+        },
         {
           "version": "0.4.0",
           "published_at": "2027-01-01T12:46:48Z",
