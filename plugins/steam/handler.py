@@ -24,7 +24,8 @@ A game's card (PPL.7), in a note, from the same official API and the same key:
   Steam*. A game with no achievements has the card without the meter and the row, and says so.
   Steam gives no reviews and no screenshots, and none is read: the review is what the owner writes.
 * **The ``@`` menu** (``mentions``): the owner's library, the game most recently played first, each
-  with its square icon and the card to place. The library is read once and kept
+  with its square icon and the card to place; opened in the bar with no words, the games played
+  most recently. The library is read once and kept
   (``LIBRARY_MENU_AGE``), so typing asks Steam nothing in the meantime.
 * **The assistant** (tool ``game_card``): when a capture says the owner finished or played a game
   it names it, the plugin matches the title against the library (never guessing) and answers the
@@ -1184,9 +1185,10 @@ def mentions(ctx, payload):
     their library, the one starting with the words first and then the one played most recently,
     each with its square icon and the card to place. The library is read from the records unless
     it is old (``LIBRARY_MENU_AGE``), so a keystroke asks Steam nothing. Nothing is written but
-    that cache."""
+    that cache. No words (the plugin opened in the bar): the games played most recently, quietly
+    none when Steam is not set up, private or not answering."""
     plain = _plain(payload["q"])
-    if not plain or not ctx.config.get("api_key"):
+    if not ctx.config.get("api_key"):
         return {"entries": []}
     run = _ready(ctx)
     run.timeout = MENTION_SECONDS
@@ -1195,10 +1197,17 @@ def mentions(ctx, payload):
     except Down:
         return {"entries": []}  # the menu stays quiet while Steam does not answer
     except Problem as problem:
+        if not plain:
+            return {"entries": []}
         raise _owner(problem) from None
     if library.get("private"):
+        if not plain:
+            return {"entries": []}
         raise SteamError(WORDS["games"])
-    found = [g for g in library["games"] if all(t in _plain(g["name"]) for t in plain.split())]
+    if not plain:
+        found = [g for g in library["games"] if g.get("last")]
+    else:
+        found = [g for g in library["games"] if all(t in _plain(g["name"]) for t in plain.split())]
     found.sort(key=lambda g: (_plain(g["name"]) != plain, not _plain(g["name"]).startswith(plain)))
     entries = []
     for g in found[

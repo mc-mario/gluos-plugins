@@ -8,8 +8,9 @@ film's card live in a note (PLG.61). No model calls.
 menu waits on two round trips at most and nothing is written. Up to three titles, each with what
 Floppy holds (``Film · 2024 · Watched 3 Mar 2024 · 9 / 10``), the card to place, and on the first
 one that is not completed the two writing actions, ``plan`` and ``record``, each with its own
-sign and Floppy's own words for what pressing it does. Nothing is offered while Floppy has no
-address and token.
+sign and Floppy's own words for what pressing it does. Opened in the bar with no words, up to five
+titles being watched or played, then the ones finished last, drawn the same way. Nothing is offered
+while Floppy has no address and token.
 
 **The card** (view ``card``, the ``block`` trigger), placed from the menu or left in the note a
 ``record`` or ``plan`` was about (their answer's ``card``, FST.11; also when Floppy already held the
@@ -112,6 +113,7 @@ HEADS_MAX = 200  # query_records' own cap
 MARK, ASK_RATING, RATE = "mark-done", "change-rating", "rate"
 RATINGS = range(1, 11)
 ENTRIES = 3
+LATELY = 5  # opened in the bar with no words: the most a mentions answer may hold
 MENTION_SECONDS = 0.9  # two rounds inside GLUEOS_MENTIONS_TIMEOUT_SEC (2 s), which drops us
 MONTHS = ("Jan", "Feb", "Mar", "Apr", "May", "Jun",
           "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")  # fmt: skip
@@ -205,9 +207,14 @@ def mentions(ctx, payload):
     what Floppy holds of it, the card to place, and, on the first one that is not completed, what
     the owner may do with it from the menu. Nothing is offered while Floppy is not set up."""
     words = payload["q"].strip()
-    if not words or not _set_up(ctx):
+    if not _set_up(ctx):
         return {"entries": []}
     floppy = _floppy(ctx)
+    if not words:
+        try:
+            return {"entries": _lately(floppy)}
+        except FloppyError:
+            return {"entries": []}  # opened with no words: quiet, never the owner's problem
     found = _ranked(_searches(floppy, words), words)[:ENTRIES]
     if not found:
         return {"entries": []}
@@ -228,6 +235,63 @@ def mentions(ctx, payload):
             entry["actions"], offered = _offered(kind, held, params), True
         entries.append(entry)
     return {"entries": entries}
+
+
+def _lately(floppy):
+    """Opened in the bar with no words: what is being watched or played (in progress, the one
+    moved last first), then what was finished last, up to ``LATELY`` entries, each as the words'
+    answer draws it. One round: each kind's two lists and the server's zone, in parallel."""
+    asks = [(kind, status) for kind in MEDIA for status in (IN_PROGRESS, COMPLETED)]
+    with ThreadPoolExecutor(max_workers=len(asks) + 1) as pool:
+        zone = pool.submit(_zone, floppy, MENTION_SECONDS)
+        lists = [pool.submit(_listed, floppy, kind, status) for kind, status in asks]
+        zone, rows = zone.result(), [listed.result() for listed in lists]
+    going, done = [], []
+    for (kind, status), listed in zip(asks, rows, strict=True):
+        for row in listed:
+            (going if status == IN_PROGRESS else done).append((kind, row))
+    going.sort(key=lambda it: _when(it[1].get("progressed_at") or it[1].get("updated_at"))
+               or datetime.min.replace(tzinfo=UTC), reverse=True)  # fmt: skip
+    done.sort(key=lambda it: _ended(it[1]), reverse=True)
+    entries, seen, offered = [], set(), False
+    for kind, row in going + done:
+        item = row["item"]
+        year = str(item.get("release_datetime"))[:4]
+        params = _card_params(kind, {**item, "year": int(year) if year.isdigit() else None})
+        key = f"{kind}:{params['source']}:{params['media_id']}"
+        if key in seen:
+            continue
+        seen.add(key)
+        if _completed(row):
+            held = {"status": "completed", "day": _day(row.get("end_date"), zone),
+                    "rating": row["score"] if _number(row.get("score")) else None}  # fmt: skip
+        else:
+            held = {"status": STATUS[IN_PROGRESS]}
+        entry = {"id": key, "title": item["title"], "subtitle": _subtitle(kind, params, held, zone),
+                 "place": {"label": "Place its card", "view": VIEW, "params": params}}  # fmt: skip
+        if "image" in params:
+            entry["image"] = params["image"]
+        if not offered and held["status"] != "completed":
+            entry["actions"], offered = _offered(kind, held, params), True
+        entries.append(entry)
+        if len(entries) == LATELY:
+            break
+    return entries
+
+
+def _listed(floppy, kind, status):
+    """One kind's list of titles with ``status``, the newest first where Floppy sorts by end."""
+    asked = {"status": status, "limit": LATELY}
+    if status == COMPLETED:
+        asked |= {"sort": "end_date", "direction": "desc"}
+    path = f"/api/v1/media/{MEDIA[kind]}/?{urllib.parse.urlencode(asked)}"
+    listed = _call(floppy, "GET", path, timeout=MENTION_SECONDS)
+    results = listed.get("results") if isinstance(listed, dict) else None
+    if not isinstance(results, list):
+        raise FloppyError("Floppy answered a list with something unexpected")
+    return [r for r in results if isinstance(r, dict) and isinstance(r.get("item"), dict)
+            and isinstance(r["item"].get("title"), str) and r["item"].get("source")
+            and r["item"].get("media_id") is not None]  # fmt: skip
 
 
 def _searches(floppy, words):

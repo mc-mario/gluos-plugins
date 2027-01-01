@@ -182,7 +182,7 @@ def card_titles(conn: sqlite3.Connection) -> list[str]:
 
 def test_the_page_has_three_groups_a_check_and_two_settings_with_choices() -> None:
     m = manifest()
-    assert m["version"] == "0.5.0" and m["requires"] == {"gluos": ">=1.9.0 <2.0.0"}
+    assert m["version"] == "0.6.0" and m["requires"] == {"gluos": ">=1.10.0 <2.0.0"}
     assert {"type": "check"} in m["triggers"] and {"type": "options"} in m["triggers"]
     page = m["config_page"]
     assert [(g["id"], g["title"], g["settings"]) for g in page["groups"]] == [
@@ -369,3 +369,27 @@ def test_a_list_saved_by_id_is_added_to_and_a_gone_one_is_not_made(
     answer = handler.add_to_list(Ctx(), 7, "999")
     assert answer["added"] is False and answer["list_found"] is False
     assert services.asked == ["hardcover lists"]  # no list made named 999
+
+
+MENTION: dict[str, JsonValue] = {"type": "mentions"}
+
+
+def test_opened_with_no_words_the_menu_offers_the_books_being_read(
+    installed: sqlite3.Connection, services: Services
+) -> None:
+    offered = run(installed, MENTION, {"q": ""})["entries"]
+    assert [e["title"] for e in offered] == ["Dune Messiah", "La sombra del viento", "Dune"]
+    assert offered[0]["id"] == "bo:11"
+    assert offered[0]["subtitle"] == "Frank Herbert · en tu BookOrbit"
+    assert offered[0]["place"] == {"label": "Insertar ficha", "view": "book",
+                                   "params": {"id": "bo:11"}}  # fmt: skip
+    assert "hardcover me" in services.asked  # Hardcover's Leyendo is asked too
+
+
+def test_opened_with_no_words_services_down_or_refusing_offer_nothing(
+    installed: sqlite3.Connection, services: Services
+) -> None:
+    services.bookorbit = services.hardcover = "down"
+    assert run(installed, MENTION, {"q": ""}) == {"entries": []}
+    services.bookorbit, services.hardcover = "keys-off", "ok"
+    assert run(installed, MENTION, {"q": ""}) == {"entries": []}

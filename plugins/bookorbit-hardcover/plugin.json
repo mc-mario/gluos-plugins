@@ -1,15 +1,15 @@
 {
   "id": "bookorbit-hardcover",
   "name": "BookOrbit + Hardcover",
-  "version": "0.5.0",
-  "requires": {"gluos": ">=1.9.0 <2.0.0"},
+  "version": "0.6.0",
+  "requires": {"gluos": ">=1.10.0 <2.0.0"},
   "description": "Tu progreso de BookOrbit y tu biblioteca de Hardcover: fichas, listas, estado y diario de lectura.",
   "icon": "book",
   "category": "apps",
   "mode": "deterministic",
   "local_network": true,
   "triggers": [
-    {"type": "mentions", "min_chars": 3},
+    {"type": "mentions", "min_chars": 3, "lately": true},
     {"type": "cron", "expr": "0 6,18 * * *"},
     {"type": "action", "id": "add-to-list", "on": "writing", "label": "Añadir a lista"},
     {"type": "action", "id": "hide-book", "command": false},

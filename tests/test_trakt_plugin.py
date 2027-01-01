@@ -689,6 +689,44 @@ async def test_the_menu_waits_for_nothing_and_offers_nothing_unconnected(
     assert await entries(client, "dune") == [] and trakt.calls == []
 
 
+async def opened(client: httpx.AsyncClient) -> list[dict[str, Any]]:
+    """The entries of the plugin opened in the bar, before a word is typed."""
+    got = await client.get(MENTIONS, params={"q": "", "plugin": ID})
+    assert got.status_code == 200, got.text
+    offered = [p for p in got.json()["plugins"] if p["id"] == ID]
+    return offered[0]["entries"] if offered else []
+
+
+async def test_opened_with_no_words_the_menu_offers_what_was_watched_last(
+    client: httpx.AsyncClient, trakt: FakeTrakt
+) -> None:
+    trakt.play("show", 7, datetime(2026, 5, 1, tzinfo=UTC), (1, 1))
+    trakt.play("show", 7, datetime(2026, 5, 3, tzinfo=UTC), (1, 2))
+    trakt.play("movie", 1, datetime(2026, 5, 2, 12, tzinfo=UTC))
+    trakt.rated["movie"][1] = 8
+    boats, dune = await opened(client)
+    assert (boats["title"], boats["subtitle"]) == (
+        "Paper Boats", "Series · 2022 · In progress · 2 of 3 episodes",
+    )  # fmt: skip
+    assert [a["action"] for a in boats["actions"]] == ["record"]  # as the words' answer offers
+    assert dune["subtitle"] == "Film · 2021 · Watched 2 May 2026 · 8 / 10" and not dune["actions"]
+    assert dune["place"]["view"] == "card" and trakt.posted() == []
+    for n in range(8):
+        trakt.catalog["movie"].append(item(100 + n, f"Film {n}", 2020))
+        trakt.play("movie", 100 + n, datetime(2026, 6, 1 + n, tzinfo=UTC))
+    assert [e["title"] for e in await opened(client)] == [f"Film {n}" for n in (7, 6, 5, 4, 3)]
+
+
+async def test_opened_with_no_words_trakt_empty_down_or_unconnected_offers_nothing(
+    client: httpx.AsyncClient, conn: sqlite3.Connection, trakt: FakeTrakt, clock: Clock
+) -> None:
+    assert await opened(client) == []
+    trakt.refuse = [(500, {})]
+    assert await opened(client) == [] and clock.slept == []
+    oauth.disconnect(conn, ID)
+    assert await opened(client) == []
+
+
 async def test_the_menus_actions_act_on_the_title_the_entry_named(
     client: httpx.AsyncClient, trakt: FakeTrakt, clock: Clock
 ) -> None:
