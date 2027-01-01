@@ -77,6 +77,8 @@ MARK, ASK_RATING, RATE = "mark-done", "change-rating", "rate"
 RATINGS = range(1, 11)
 WHOLE = "Trakt takes whole numbers from 1 to 10"
 ENTRIES = 3
+LATELY = 5  # opened in the bar with no words: the most a mentions answer may hold
+NONE = {"entries": []}
 MENTION_SECONDS = 0.9  # two rounds inside GLUEOS_MENTIONS_TIMEOUT_SEC (2 s), which drops us
 POSTERS = "posters"
 POSTERS_MAX = 20  # core's own cap on the files of a plugin
@@ -325,13 +327,25 @@ def _check_call(client_id, token, path):
 def mentions(ctx, payload):
     """``{entries}`` for the words the owner is typing: up to three of Trakt's titles, each with
     what Trakt holds of it, the card to place, and, on the first one that is not watched, what the
-    owner may do with it from the menu. Nothing is offered while Trakt is not connected."""
+    owner may do with it from the menu. No words (opened in the bar): what was watched last, drawn
+    the same way. Nothing is offered while Trakt is not connected."""
     words = payload["q"].strip()
-    if not words or not _connected(ctx):
-        return {"entries": []}
+    if not words:
+        try:  # opened in the bar with no words: quiet whatever happens, never the owner's problem
+            return _entries(Trakt(ctx, patient=False), _lately) if _connected(ctx) else NONE
+        except Exception:
+            return NONE
+    if not _connected(ctx):
+        return NONE
     trakt = Trakt(ctx, patient=False)
     found = _ranked(_found(trakt, "/search/movie,show", SPECIAL.sub(r"\\\1", words)), words)
-    found = found[:ENTRIES]
+    return _entries(trakt, lambda _: found[:ENTRIES])
+
+
+def _entries(trakt, finding):
+    """The menu's entries for the titles ``finding(trakt)`` gives, each with what Trakt holds of
+    it, the card to place and, on the first one that is not watched, what the owner may do."""
+    found = finding(trakt)
     entries, offered = [], False
     for (kind, item), held in zip(found, _all_held(trakt, found), strict=True):
         params = _card_params(kind, item)
@@ -345,6 +359,26 @@ def mentions(ctx, payload):
             entry["actions"], offered = _offered(held, params), True
         entries.append(entry)
     return {"entries": entries}
+
+
+def _lately(trakt):
+    """What was watched last, newest first, up to ``LATELY`` titles (a series once, by its last
+    episode watched): both histories in one round."""
+
+    def read(kind):
+        path = f"/users/me/history/{MANY[kind]}"
+        plays = _rows(trakt.get(path, page=1, limit=LATELY if kind == "film" else PAGE))
+        return [(_when(play.get("watched_at")), kind, item) for play in plays
+                if (item := _item(play, kind)) is not None]  # fmt: skip
+
+    with ThreadPoolExecutor(max_workers=len(ONE)) as pool:
+        rows = [row for listed in pool.map(read, ONE) for row in listed]
+    found, seen = [], set()
+    for _, kind, item in sorted(rows, key=lambda row: row[0], reverse=True):
+        if (kind, _trakt_id(item)) not in seen:
+            seen.add((kind, _trakt_id(item)))
+            found.append((kind, item))
+    return found[:LATELY]
 
 
 def _ranked(found, words):

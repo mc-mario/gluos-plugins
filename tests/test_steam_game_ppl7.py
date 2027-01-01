@@ -216,13 +216,14 @@ def test_it_declares_the_game_view_the_menu_the_tool_and_the_cron() -> None:
         "appid": {"type": "integer", "minimum": 1, "maximum": 2147483647}
     }
     triggers = manifest["triggers"]
-    assert {"type": "mentions", "min_chars": 2} in triggers and {"type": "block"} in triggers
+    assert {"type": "mentions", "min_chars": 2, "lately": True} in triggers
+    assert {"type": "block"} in triggers
     assert {"type": "cron", "expr": "17 */4 * * *"} in triggers
     (tool,) = [t for t in triggers if t["type"] == "tool"]
     assert tool["name"] == "game_card" and "read_only" not in tool  # a card is put in the note
     assert "surfaces:object.block" in manifest["capabilities"]
     assert not [c for c in manifest["capabilities"] if c.startswith(("external:", "network"))]
-    assert manifest["mode"] == "deterministic" and manifest["version"] == "0.3.0"
+    assert manifest["mode"] == "deterministic" and manifest["version"] == "0.4.0"
     for host in (
         "api.steampowered.com",
         "cdn.cloudflare.steamstatic.com",
@@ -322,6 +323,36 @@ async def test_a_menu_with_steam_down_is_quiet_and_serves_what_it_has(
     steam.fail[OWNED] = urllib.error.URLError("down")
     stale = run(conn, MENTION, {"q": "big"}, NOW + timedelta(hours=9))
     assert [e["title"] for e in stale["entries"]] == ["Big Walk", "Big Ambitions"]
+
+
+async def test_opened_in_the_bar_with_no_words_the_menu_offers_the_games_played_lately(
+    client: httpx.AsyncClient, conn: sqlite3.Connection, steam: Library
+) -> None:
+    lately = run(conn, MENTION, {"q": ""})["entries"]
+    assert lately and len(lately) <= 5
+    assert all("played" in e["subtitle"] for e in lately)  # never one not played yet
+    assert lately[0]["title"] == "Path of Exile 2"  # played yesterday, the most recent
+    assert lately[0]["place"]["view"] == VIEW
+    steam.owned = [
+        {"appid": 10 + i, "name": f"Game {i}", "playtime_forever": 60,
+         "rtime_last_played": ago(days=i + 1)} for i in range(9)
+    ]  # fmt: skip
+    later = NOW + timedelta(hours=7)
+    assert [e["title"] for e in run(conn, MENTION, {"q": ""}, later)["entries"]] == [
+        f"Game {i}" for i in range(5)
+    ]
+
+
+async def test_with_no_words_a_private_library_or_steam_down_offers_nothing_quietly(
+    client: httpx.AsyncClient, conn: sqlite3.Connection, steam: Library
+) -> None:
+    import urllib.error
+
+    steam.fail[OWNED] = urllib.error.URLError("down")
+    assert run(conn, MENTION, {"q": ""}) == {"entries": []}
+    del steam.fail[OWNED]
+    steam.owned = None
+    assert run(conn, MENTION, {"q": ""}) == {"entries": []}
 
 
 # --- the card in a note ---
