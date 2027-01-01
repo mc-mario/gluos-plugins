@@ -1,6 +1,6 @@
 {
   "schema": "gluos-plugins/index@1",
-  "generated_at": "2027-01-01T14:19:03Z",
+  "generated_at": "2027-01-01T14:19:14Z",
   "plugins": [
     {
       "id": "bookorbit-hardcover",
@@ -417,6 +417,34 @@
       "description": "Shows news on Home in one card, with a tab for each source you add, up to 20: Hacker News, Lobsters, a subreddit, or any RSS or Atom address. Each source is read every 30 minutes, and when you refresh the card, and shows its newest 15 items. Keep on a row saves it in your Karakeep when that plugin is on, or makes a note with its link and source. Reddit needs an app you register once at reddit.com/prefs/apps (see Settings). A feed with pictures or a subreddit can show its rows with a large picture and two lines (a switch on its source). A source that can't be read keeps its last items and says so on its tab. No assistant run.",
       "category": "home",
       "versions": [
+        {
+          "version": "0.4.0",
+          "published_at": "2027-01-01T14:19:13Z",
+          "sha256": "3cf2456701585f4ffda2f66ca9f971f1477119088dd2c29d20962b3a8f4e3b77",
+          "size": 16307,
+          "url": "https://github.com/mc-mario/gluos-plugins/releases/download/feeds-v0.4.0/feeds-0.4.0.tar.gz",
+          "api_url": "https://api.github.com/repos/mc-mario/gluos-plugins/releases/assets/984122545",
+          "requires": {
+            "gluos": ">=1.9.0 <2.0.0",
+            "python": []
+          },
+          "capabilities": [
+            "objects:create",
+            "records:read",
+            "records:write",
+            "surfaces:glance",
+            "tools:karakeep.save_link"
+          ],
+          "hosts": [
+            "hn.algolia.com",
+            "lobste.rs",
+            "news.ycombinator.com",
+            "oauth.reddit.com",
+            "www.reddit.com"
+          ],
+          "self_hosted": false,
+          "notes": []
+        },
         {
           "version": "0.3.0",
           "published_at": "2026-12-31T14:34:05Z",
