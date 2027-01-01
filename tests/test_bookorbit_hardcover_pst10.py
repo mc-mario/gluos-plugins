@@ -55,8 +55,8 @@ class Answer(io.BytesIO):
         self.close()
 
 
-def refused(url: str, code: int) -> urllib.error.HTTPError:
-    return urllib.error.HTTPError(url, code, "No", {}, io.BytesIO(b"{}"))  # type: ignore[arg-type]
+def refused(url: str, code: int, said: bytes = b"{}") -> urllib.error.HTTPError:
+    return urllib.error.HTTPError(url, code, "No", {}, io.BytesIO(said))  # type: ignore[arg-type]
 
 
 class Services:
@@ -64,7 +64,7 @@ class Services:
     GraphQL by query, each taking one key; ``bookorbit`` and ``hardcover`` say how each behaves."""
 
     def __init__(self) -> None:
-        self.bookorbit = "ok"  # ok | down | not-bookorbit
+        self.bookorbit = "ok"  # ok | down | not-bookorbit | keys-off | fenced
         self.hardcover = "ok"  # ok | down
         self.asked: list[str] = []
         self.timeouts: list[float | None] = []
@@ -89,6 +89,10 @@ class Services:
             raise urllib.error.URLError("unreachable")
         if self.bookorbit == "not-bookorbit":
             return Answer(b"<html>a router</html>")
+        if self.bookorbit == "keys-off":
+            raise refused(url, 403, b'{"code": "api_keys_disabled"}')
+        if self.bookorbit == "fenced":
+            raise refused(url, 403, b'{"message": "local network not allowed"}')
         if auth != f"Bearer {KEY}":
             raise refused(url, 401)
         if url.endswith("/auth/me"):
@@ -237,6 +241,22 @@ def test_nothing_answering_or_not_bookorbit_is_a_problem_under_the_address(
     assert parts(found)["hardcover"] == (True, "Conectado como mario")
     assert list(problems(found)) == ["bookorbit_url"]
     assert BASE not in found.model_dump_json() and "192.168" not in found.model_dump_json()
+
+
+@pytest.mark.parametrize(
+    ("behaves", "says"),
+    [
+        ("keys-off", "Tiene las claves de API desactivadas: actívalas en BookOrbit"),
+        ("fenced", "Gluos no le deja llegar a tu red local: enciende el permiso de red del plugin"),
+    ],
+)
+def test_what_stops_bookorbit_is_said_when_no_setting_is_at_fault(
+    installed: sqlite3.Connection, services: Services, behaves: str, says: str
+) -> None:
+    services.bookorbit = behaves
+    found = checked(installed)
+    assert parts(found)["bookorbit"] == (False, says)
+    assert problems(found) == {}
 
 
 def test_no_token_waits_without_a_problem(

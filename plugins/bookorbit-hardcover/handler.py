@@ -32,6 +32,10 @@ OPTIONS_TIMEOUT = 8
 OPTIONS_MAX = 200  # the server's most choices in one answer
 MAX_BYTES = 6_000_000
 PER_PAGE_MAX = 50
+# What the settings page's check says when BookOrbit is reached and neither address nor key is at fault.
+BO_KEYS_OFF = "Tiene las claves de API desactivadas: actívalas en BookOrbit"
+BO_NO_NETWORK = "Gluos no le deja llegar a tu red local: enciende el permiso de red del plugin"
+BO_NO_REASON = "Rechaza la petición sin decir por qué: enciende el permiso de red local del plugin y revisa la clave"
 DEFAULT_LIST = "Want to read"  # the manifest's default of default_list, for a config that lacks it
 HIDE = "hide-book"
 HIDE_LABEL = "Ocultar de «Leyendo ahora»"
@@ -88,6 +92,15 @@ class Unreachable(ReadingError):
 
 class KeyRefused(ReadingError):
     """The service answered and refused the key or token."""
+
+
+class Blocked(ReadingError):
+    """The service, or Gluos before it, stops the plugin for a reason the owner can fix that is
+    neither the address nor the key; ``says`` is the short line the settings page's check shows."""
+
+    def __init__(self, message, says):
+        super().__init__(message)
+        self.says = says
 
 
 class NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -361,11 +374,11 @@ def bo_request(ctx, method, path, body=None, query=None, allow_404=False, timeou
             if "api_key_route_forbidden" in lowered:
                 raise ReadingError("BookOrbit no permite esa consulta con una clave de API; usa las lecturas por libro de este plugin") from None
             if "api_keys_disabled" in lowered:
-                raise ReadingError("Las claves de API están desactivadas en ese BookOrbit") from None
+                raise Blocked("Las claves de API están desactivadas en ese BookOrbit", BO_KEYS_OFF) from None
             if any(word in lowered for word in ("network", "local", "fence", "permission")):
-                raise ReadingError("Gluos no permite que el plugin llegue a la red local; enciende el permiso de red en la página del plugin" + suffix) from None
+                raise Blocked("Gluos no permite que el plugin llegue a la red local; enciende el permiso de red en la página del plugin" + suffix, BO_NO_NETWORK) from None
             if not detail:
-                raise ReadingError("BookOrbit rechazó la petición sin explicar por qué; si BookOrbit está en tu red, enciende el permiso de red local del plugin y revisa la clave de API") from None
+                raise Blocked("BookOrbit rechazó la petición sin explicar por qué; si BookOrbit está en tu red, enciende el permiso de red local del plugin y revisa la clave de API", BO_NO_REASON) from None
             raise KeyRefused("BookOrbit rechazó la consulta: revisa la clave de API y sus permisos" + suffix) from None
         if error.code == 429:
             raise ReadingError("BookOrbit pidió esperar: demasiadas peticiones seguidas") from None
@@ -2436,6 +2449,8 @@ def _bo_part(ctx):
         return {**part, "says": "No acepta la clave"}, {"key": "bookorbit_api_key", "message": BO_KEY_REFUSED}
     except (Unreachable, NotFound, MissingConfig):  # no answer, not JSON, no /auth/me: not BookOrbit
         return {**part, "says": "No responde"}, {"key": "bookorbit_url", "message": BO_NOTHING}
+    except Blocked as error:  # what stops it is not a setting of this page: say what is
+        return {**part, "says": error.says}, None
     except ReadingError:  # busy or failing: no setting is at fault
         return {**part, "says": "Responde con un error: inténtalo en un rato"}, None
     return {**part, "ok": True, "says": f"Conectado como {_trim(account, 80)}" if account else "Conectado"}, None

@@ -17,7 +17,7 @@ En Gluos, Ajustes → Plugins → BookOrbit + Hardcover. La página tiene tres g
 
 **BookOrbit**
 
-1. **Dirección.** Por ejemplo `http://192.168.1.20:6718`; no tiene valor por defecto. Si Gluos va en Docker, `localhost` es el contenedor: usa la IP de tu red o el nombre del contenedor de BookOrbit. Si nada responde ahí, o lo que responde no es BookOrbit, la comprobación lo dice bajo la dirección.
+1. **Dirección.** Por ejemplo `http://192.168.1.20:6718`; no tiene valor por defecto. Si Gluos va en Docker, `localhost` es el contenedor: usa la IP de tu red o el nombre del contenedor de BookOrbit. Si nada responde ahí, o lo que responde no es BookOrbit, la comprobación lo dice bajo la dirección; si lo que lo impide es el permiso de red local del plugin o que BookOrbit tiene las claves de API desactivadas, lo dice a la cabeza del grupo.
 2. **Clave de API.** En BookOrbit: Ajustes → Tú → Claves de API. Sirve una clave de solo lectura; para nada de este plugin hace falta escribir en BookOrbit. La clave se manda como `Authorization: Bearer`. Si BookOrbit la rechaza, la comprobación lo dice bajo la clave.
 
 **Hardcover**
