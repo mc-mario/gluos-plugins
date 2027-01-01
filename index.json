@@ -1,6 +1,6 @@
 {
   "schema": "gluos-plugins/index@1",
-  "generated_at": "2027-01-01T14:19:14Z",
+  "generated_at": "2027-01-01T16:45:21Z",
   "plugins": [
     {
       "id": "bookorbit-hardcover",
@@ -9,6 +9,30 @@
       "category": "apps",
       "icon": "book",
       "versions": [
+        {
+          "version": "0.6.0",
+          "published_at": "2027-01-01T16:45:10Z",
+          "sha256": "49e3f59ef18e12ad064d8c2b89d80cf9143b46195dde75e2ed59fee3db2c863b",
+          "size": 29464,
+          "url": "https://github.com/mc-mario/gluos-plugins/releases/download/bookorbit-hardcover-v0.6.0/bookorbit-hardcover-0.6.0.tar.gz",
+          "api_url": "https://api.github.com/repos/mc-mario/gluos-plugins/releases/assets/984772669",
+          "requires": {
+            "gluos": ">=1.10.0 <2.0.0",
+            "python": []
+          },
+          "capabilities": [
+            "external:hardcover_write",
+            "files:write",
+            "surfaces:glance",
+            "surfaces:object.block"
+          ],
+          "hosts": [
+            "api.hardcover.app",
+            "hardcover.app"
+          ],
+          "self_hosted": true,
+          "notes": []
+        },
         {
           "version": "0.5.0",
           "published_at": "2027-01-01T13:35:52Z",
@@ -566,6 +590,30 @@
       "category": "apps",
       "icon": "film",
       "versions": [
+        {
+          "version": "0.11.0",
+          "published_at": "2027-01-01T16:45:14Z",
+          "sha256": "7fde0163323b929ed83573ec3dc0a2b4b864cfa6de24964f3c0d8ebf4a69e7f2",
+          "size": 18632,
+          "url": "https://github.com/mc-mario/gluos-plugins/releases/download/floppy-v0.11.0/floppy-0.11.0.tar.gz",
+          "api_url": "https://api.github.com/repos/mc-mario/gluos-plugins/releases/assets/984772969",
+          "requires": {
+            "gluos": ">=1.10.0 <2.0.0",
+            "python": []
+          },
+          "capabilities": [
+            "external:floppy_record",
+            "surfaces:object.block",
+            "surfaces:object.head",
+            "records:read",
+            "records:write"
+          ],
+          "hosts": [
+            "192.168.1.20"
+          ],
+          "self_hosted": true,
+          "notes": []
+        },
         {
           "version": "0.10.0",
           "published_at": "2027-01-01T14:16:38Z",
@@ -1544,6 +1592,32 @@
       "category": "home",
       "versions": [
         {
+          "version": "0.4.0",
+          "published_at": "2027-01-01T16:45:18Z",
+          "sha256": "74cb7c719c14fe45701fe74b6d1b35a9cedc2274c45c556e497108abd51b5018",
+          "size": 24685,
+          "url": "https://github.com/mc-mario/gluos-plugins/releases/download/steam-v0.4.0/steam-0.4.0.tar.gz",
+          "api_url": "https://api.github.com/repos/mc-mario/gluos-plugins/releases/assets/984773251",
+          "requires": {
+            "gluos": ">=1.10.0 <2.0.0",
+            "python": []
+          },
+          "capabilities": [
+            "records:read",
+            "records:write",
+            "surfaces:glance",
+            "surfaces:object.block"
+          ],
+          "hosts": [
+            "api.steampowered.com",
+            "cdn.cloudflare.steamstatic.com",
+            "steamcommunity.com",
+            "store.steampowered.com"
+          ],
+          "self_hosted": false,
+          "notes": []
+        },
+        {
           "version": "0.3.0",
           "published_at": "2027-01-01T14:16:52Z",
           "sha256": "ab2482be3f3c68d9c12e1ba05e31dce00fc58f5ecf91c4cc2d7c91c97943990e",
@@ -1746,6 +1820,33 @@
       "category": "apps",
       "icon": "film",
       "versions": [
+        {
+          "version": "0.4.0",
+          "published_at": "2027-01-01T16:45:21Z",
+          "sha256": "de5234af0556f542ee9f1b6e98165973b07ec3e88d04a26e7dade40f0d18b7d2",
+          "size": 19839,
+          "url": "https://github.com/mc-mario/gluos-plugins/releases/download/trakt-v0.4.0/trakt-0.4.0.tar.gz",
+          "api_url": "https://api.github.com/repos/mc-mario/gluos-plugins/releases/assets/984773559",
+          "requires": {
+            "gluos": ">=1.10.0 <2.0.0",
+            "python": []
+          },
+          "capabilities": [
+            "external:trakt_record",
+            "surfaces:object.block",
+            "surfaces:object.head",
+            "files:write",
+            "records:read",
+            "records:write"
+          ],
+          "hosts": [
+            "api.trakt.tv",
+            "app.trakt.tv",
+            "developer.trakt.tv"
+          ],
+          "self_hosted": false,
+          "notes": []
+        },
         {
           "version": "0.3.0",
           "published_at": "2027-01-01T14:18:42Z",
