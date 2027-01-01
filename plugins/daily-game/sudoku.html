@@ -23,6 +23,7 @@
   .square:focus-visible { outline: 2px solid var(--mu-accent); outline-offset: -2px; }
   .notes { display: grid; grid-template: repeat(3, 1fr) / repeat(3, 1fr); width: 100%; height: 100%; padding: 1px; }
   .notes span { display: flex; align-items: center; justify-content: center; font-size: clamp(7px, 2.4vw, 11px); line-height: 1; color: var(--mu-text-secondary); font-variant-numeric: tabular-nums; }
+  .notes span.bad { color: var(--role-failed); font-weight: 600; }
   .large .notes span { font-size: clamp(10px, 2.5vw, 14px); }
   #annotate { display: block; width: 100%; max-width: 400px; min-height: 36px; margin: 12px auto 0; padding: 0; border: 0; border-radius: 8px; background: var(--mu-well); color: inherit; font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; }
   #annotate[aria-pressed="true"] { box-shadow: inset 0 0 0 2px var(--mu-accent); color: var(--mu-accent); }
@@ -143,6 +144,7 @@
 
   function draw() {
     const clash = (i) => digits[i] !== "0" && PEERS[i].some((j) => digits[j] === digits[i]);
+    const peerDigits = all.map((i) => new Set(PEERS[i].map((j) => digits[j]).filter((digit) => digit !== "0")));
     let clashes = false;
     squares.forEach((square, i) => {
       const digit = digits[i], own = given[i] === "0", wrong = clash(i);
@@ -152,7 +154,11 @@
       const grid = noteGrids[i];
       grid.hidden = !cellNotes;
       if (cellNotes) {
-        for (let d = 1; d <= 9; d++) grid.children[d - 1].textContent = cellNotes.includes(String(d)) ? String(d) : "";
+        for (let d = 1; d <= 9; d++) {
+          const mark = String(d), kept = cellNotes.includes(mark);
+          grid.children[d - 1].textContent = kept ? mark : "";
+          grid.children[d - 1].classList.toggle("bad", kept && peerDigits[i].has(mark));
+        }
       }
       square.classList.toggle("given", !own);
       square.classList.toggle("clash", wrong && own);
