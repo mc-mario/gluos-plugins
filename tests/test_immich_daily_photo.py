@@ -97,6 +97,7 @@ class FakeImmich:
         self.per_page = 1000
         self.search: Any = None  # overrides the search answer
         self.photo: Any = JPEG
+        self.albums: Any = [{"id": ALBUM, "albumName": "Holidays", "assetCount": 3}]  # PST.12
 
     def __call__(self, request: urllib.request.Request, timeout: float | None = None) -> Any:
         self.requests.append(request)
@@ -105,6 +106,8 @@ class FakeImmich:
         assert (url.scheme, url.netloc) == ("https", "photos.example.test")
         if url.path == "/api/search/metadata":
             reply = self.search if self.search is not None else self.page(request)
+        elif url.path == "/api/albums":
+            reply = self.albums
         else:
             assert url.path.startswith("/api/assets/") and url.path.endswith("/thumbnail")
             reply = self.photo
