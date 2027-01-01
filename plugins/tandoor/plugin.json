@@ -1,9 +1,9 @@
 {
   "id": "tandoor",
   "name": "Tandoor",
-  "version": "0.7.0",
+  "version": "0.8.0",
   "mark": "selfhst:tandoor-recipes",
-  "requires": {"gluos": ">=1.4.0 <2.0.0"},
+  "requires": {"gluos": ">=1.9.0 <2.0.0"},
   "description": "Conecta Gluos con tu Tandoor (Tandoor Recipes, en tu propio servidor): crea recetas a partir de tus notas, busca las que ya tienes, pone foto a tus recetas y planifica el menú de la semana en su calendario de comidas. Necesita la dirección de tu Tandoor y un token de API; cómo se consiguen está en el README.md del plugin.",
   "category": "apps",
   "local_network": true,
@@ -12,6 +12,9 @@
     {
       "type": "cron",
       "expr": "0 7 * * *"
+    },
+    {
+      "type": "check"
     },
     {
       "type": "tool",
@@ -330,14 +333,14 @@
     "additionalProperties": false,
     "properties": {
       "base_url": {
-        "title": "Dirección de Tandoor",
+        "title": "Dirección",
         "description": "Donde abres Tandoor, por ejemplo http://tandoor:8080 o http://host.docker.internal:9928. Si Gluos va en Docker, «localhost» no es tu ordenador.",
         "type": "string",
         "pattern": "^https?://",
         "maxLength": 300
       },
       "api_token": {
-        "title": "Token de API de Tandoor",
+        "title": "Token de API",
         "description": "El «token de API» de tu perfil de Tandoor («Restablecer token de API»), pegado tal cual; también vale el token de sesión (cabecera X-Session-Token) o uno OAuth2.",
         "type": "string",
         "writeOnly": true,
@@ -345,6 +348,11 @@
         "maxLength": 500
       }
     }
+  },
+  "config_page": {
+    "groups": [
+      {"id": "tandoor", "title": "Tandoor", "settings": ["base_url", "api_token"]}
+    ]
   },
   "entry": {
     "handler": "handler.py"
