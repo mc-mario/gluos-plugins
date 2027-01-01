@@ -1,6 +1,6 @@
 {
   "schema": "gluos-plugins/index@1",
-  "generated_at": "2027-01-01T12:46:28Z",
+  "generated_at": "2027-01-01T12:46:49Z",
   "plugins": [
     {
       "id": "bookorbit-hardcover",
@@ -9,6 +9,30 @@
       "category": "apps",
       "icon": "book",
       "versions": [
+        {
+          "version": "0.4.0",
+          "published_at": "2027-01-01T12:46:42Z",
+          "sha256": "7a90fdafe5392b01a3a82d36eac6df6a7631e0051ba0e0a4719144a7ff0b989b",
+          "size": 26248,
+          "url": "https://github.com/mc-mario/gluos-plugins/releases/download/bookorbit-hardcover-v0.4.0/bookorbit-hardcover-0.4.0.tar.gz",
+          "api_url": "https://api.github.com/repos/mc-mario/gluos-plugins/releases/assets/983713626",
+          "requires": {
+            "gluos": ">=1.0.0 <2.0.0",
+            "python": []
+          },
+          "capabilities": [
+            "external:hardcover_write",
+            "files:write",
+            "surfaces:glance",
+            "surfaces:object.block"
+          ],
+          "hosts": [
+            "api.hardcover.app",
+            "hardcover.app"
+          ],
+          "self_hosted": true,
+          "notes": []
+        },
         {
           "version": "0.3.1",
           "published_at": "2026-12-31T07:13:00Z",
@@ -110,6 +134,29 @@
       "description": "A journal on the page of each day: the day in one line, the measures you choose (each a tick, a number, a choice or a few words), your own words, and a month that shows its days as a sheet. Start with journal: in the Command Bar to write on today's page. Up to four short prompts a day appear at the top of Home, in the morning, at midday, in the afternoon and in the evening: press one, write a line there, and it goes on that day's page. Nothing has to be written, and a prompt you skip or leave goes away and leaves nothing behind. Some prompts come from your own notes, such as one from a year ago, and up to four a day are prepared by the assistant: once a day, before the morning prompt, it reads your recent notes, open to-dos, reminders due and calendar events and sends them to the model you set up, leaving out the pages of your days; a setting turns that off. Choose how often it asks in its settings, and each time under Schedule. Journal notes it made before become the pages of their days. Turned off, every page stays with its words and values; the prompts, the empty measures and the month go.",
       "category": "home",
       "versions": [
+        {
+          "version": "1.1.0",
+          "published_at": "2027-01-01T12:46:45Z",
+          "sha256": "f29b5443a974b08230a763db9f512f838f5beea0aaf05d31d5004c8225dae576",
+          "size": 17003,
+          "url": "https://github.com/mc-mario/gluos-plugins/releases/download/daily-prompt-v1.1.0/daily-prompt-1.1.0.tar.gz",
+          "api_url": "https://api.github.com/repos/mc-mario/gluos-plugins/releases/assets/983713892",
+          "requires": {
+            "gluos": ">=1.1.0 <2.0.0",
+            "python": []
+          },
+          "capabilities": [
+            "objects:read",
+            "day:page",
+            "records:read",
+            "records:write",
+            "calendar:read",
+            "surfaces:headline"
+          ],
+          "hosts": [],
+          "self_hosted": false,
+          "notes": []
+        },
         {
           "version": "1.0.1",
           "published_at": "2026-12-28T21:19:15Z",
@@ -1517,6 +1564,27 @@
       "description": "Writes down what you said in each voice capture, phrase by phrase with its times, so search finds it by its words and a press on a phrase plays from there. Learns the words you correct. Runs on this server with faster-whisper (installed separately), or sends the audio to a speech-to-text service you choose.",
       "category": "notes",
       "versions": [
+        {
+          "version": "0.4.0",
+          "published_at": "2027-01-01T12:46:48Z",
+          "sha256": "68e5e221b780b773b688e69bcb934de062e177f377a42856f560ae7c861a5d97",
+          "size": 6993,
+          "url": "https://github.com/mc-mario/gluos-plugins/releases/download/transcribe-v0.4.0/transcribe-0.4.0.tar.gz",
+          "api_url": "https://api.github.com/repos/mc-mario/gluos-plugins/releases/assets/983714092",
+          "requires": {
+            "gluos": ">=1.3.0 <2.0.0",
+            "python": []
+          },
+          "capabilities": [
+            "objects:read",
+            "attachments:write_transcript"
+          ],
+          "hosts": [
+            "api.openai.com"
+          ],
+          "self_hosted": true,
+          "notes": []
+        },
         {
           "version": "0.3.0",
           "published_at": "2026-12-30T19:42:24Z",
