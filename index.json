@@ -1,6 +1,6 @@
 {
   "schema": "gluos-plugins/index@1",
-  "generated_at": "2027-01-01T13:50:45Z",
+  "generated_at": "2027-01-01T13:51:01Z",
   "plugins": [
     {
       "id": "bookorbit-hardcover",
@@ -863,6 +863,29 @@
       "description": "Each morning, shows one photo from an Immich album on Home: one taken on this day in an earlier year when the album has one. Needs your Immich address, the album and an API key with the album.read, asset.read and asset.view permissions.",
       "category": "home",
       "versions": [
+        {
+          "version": "0.3.0",
+          "published_at": "2027-01-01T13:50:58Z",
+          "sha256": "a25d0407da03d1006830112e477cd7aedc8f7e00e75b30d402db3adc00ab6657",
+          "size": 8077,
+          "url": "https://github.com/mc-mario/gluos-plugins/releases/download/immich-daily-photo-v0.3.0/immich-daily-photo-0.3.0.tar.gz",
+          "api_url": "https://api.github.com/repos/mc-mario/gluos-plugins/releases/assets/983995021",
+          "requires": {
+            "gluos": ">=1.9.0 <2.0.0",
+            "python": []
+          },
+          "capabilities": [
+            "surfaces:glance",
+            "files:write",
+            "records:read",
+            "records:write"
+          ],
+          "hosts": [
+            "api.immich.app"
+          ],
+          "self_hosted": true,
+          "notes": []
+        },
         {
           "version": "0.2.0",
           "published_at": "2026-12-30T22:24:23Z",
@@ -1781,9 +1804,30 @@
     {
       "id": "weather-daily",
       "name": "Today's weather",
-      "description": "Shows the weather for one place on Home: now, the next 12 hours, and today and the next three days with their low, high and chance of rain. Uses the free Open-Meteo forecast service; no account needed.",
+      "description": "Shows the weather for one place on Home: now, the next 12 hours, and today and the next three days with their low, high and chance of rain. Uses Open-Meteo's free forecast (api.open-meteo.com) and, to find a place by name on its settings page, Open-Meteo's place search (geocoding-api.open-meteo.com); no account needed.",
       "category": "home",
       "versions": [
+        {
+          "version": "0.11.0",
+          "published_at": "2027-01-01T13:51:01Z",
+          "sha256": "1f4ebb7a2bd3756113f74ba6f299025bd029b71e38a665d3fb3cc572227e7a90",
+          "size": 9079,
+          "url": "https://github.com/mc-mario/gluos-plugins/releases/download/weather-daily-v0.11.0/weather-daily-0.11.0.tar.gz",
+          "api_url": "https://api.github.com/repos/mc-mario/gluos-plugins/releases/assets/983995202",
+          "requires": {
+            "gluos": ">=1.9.0 <2.0.0",
+            "python": []
+          },
+          "capabilities": [
+            "surfaces:glance"
+          ],
+          "hosts": [
+            "api.open-meteo.com",
+            "geocoding-api.open-meteo.com"
+          ],
+          "self_hosted": false,
+          "notes": []
+        },
         {
           "version": "0.10.3",
           "published_at": "2026-12-28T21:19:35Z",
