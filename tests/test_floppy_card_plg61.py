@@ -113,7 +113,8 @@ async def client(
     async with make_client() as started:
         config = {"config": {"base_url": BASE, "token": TOKEN}}
         on = await started.post(f"/api/v1/plugins/{ID}/enable", json=config)
-        assert on.status_code == 204, on.text  # which sets floppy_record to auto
+        assert on.status_code == 200, on.text  # which sets floppy_record to auto
+        assert on.json()["check"]["ok"], on.text  # and checks the settings (PST.13)
         yield started
 
 
