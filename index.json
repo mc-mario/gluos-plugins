@@ -1,6 +1,6 @@
 {
   "schema": "gluos-plugins/index@1",
-  "generated_at": "2027-01-01T14:16:25Z",
+  "generated_at": "2027-01-01T14:16:41Z",
   "plugins": [
     {
       "id": "bookorbit-hardcover",
@@ -324,6 +324,29 @@
       "icon": "check-circle",
       "versions": [
         {
+          "version": "0.4.0",
+          "published_at": "2027-01-01T14:16:35Z",
+          "sha256": "a32bd67ccacdf26d3176f38407915e0fba0aceda735e1d8fe5bdb985bad38634",
+          "size": 12044,
+          "url": "https://github.com/mc-mario/gluos-plugins/releases/download/donetick-v0.4.0/donetick-0.4.0.tar.gz",
+          "api_url": "https://api.github.com/repos/mc-mario/gluos-plugins/releases/assets/984109568",
+          "requires": {
+            "gluos": ">=1.9.0 <2.0.0",
+            "python": []
+          },
+          "capabilities": [
+            "external:donetick_chore",
+            "records:read",
+            "records:write",
+            "surfaces:glance"
+          ],
+          "hosts": [
+            "192.168.1.20"
+          ],
+          "self_hosted": true,
+          "notes": []
+        },
+        {
           "version": "0.3.0",
           "published_at": "2026-12-31T12:01:26Z",
           "sha256": "1ccc7b6f5d07c3442c93f0a2f4e68514e0171db2047fe646fbf20ab7b2e26bf8",
@@ -515,6 +538,30 @@
       "category": "apps",
       "icon": "film",
       "versions": [
+        {
+          "version": "0.10.0",
+          "published_at": "2027-01-01T14:16:38Z",
+          "sha256": "77d195124f33570bfe15073f3d36bd282f1c669bf3117c9b496c38d02d96f5de",
+          "size": 17949,
+          "url": "https://github.com/mc-mario/gluos-plugins/releases/download/floppy-v0.10.0/floppy-0.10.0.tar.gz",
+          "api_url": "https://api.github.com/repos/mc-mario/gluos-plugins/releases/assets/984109815",
+          "requires": {
+            "gluos": ">=1.9.0 <2.0.0",
+            "python": []
+          },
+          "capabilities": [
+            "external:floppy_record",
+            "surfaces:object.block",
+            "surfaces:object.head",
+            "records:read",
+            "records:write"
+          ],
+          "hosts": [
+            "192.168.1.20"
+          ],
+          "self_hosted": true,
+          "notes": []
+        },
         {
           "version": "0.9.0",
           "published_at": "2026-12-30T22:24:18Z",
@@ -1475,6 +1522,30 @@
       "description": "Conecta Gluos con tu Tandoor (Tandoor Recipes, en tu propio servidor): crea recetas a partir de tus notas, busca las que ya tienes, pone foto a tus recetas y planifica el menú de la semana en su calendario de comidas. Necesita la dirección de tu Tandoor y un token de API; cómo se consiguen está en el README.md del plugin.",
       "category": "apps",
       "versions": [
+        {
+          "version": "0.8.0",
+          "published_at": "2027-01-01T14:16:41Z",
+          "sha256": "f580a6e90c62fd3be2ee54c011489b6ee41959b9fc99e64ce986889bf804f949",
+          "size": 17468,
+          "url": "https://github.com/mc-mario/gluos-plugins/releases/download/tandoor-v0.8.0/tandoor-0.8.0.tar.gz",
+          "api_url": "https://api.github.com/repos/mc-mario/gluos-plugins/releases/assets/984110098",
+          "requires": {
+            "gluos": ">=1.9.0 <2.0.0",
+            "python": []
+          },
+          "capabilities": [
+            "external:tandoor_recipe",
+            "objects:read",
+            "records:read",
+            "records:write",
+            "surfaces:glance"
+          ],
+          "hosts": [
+            "192.168.1.20"
+          ],
+          "self_hosted": true,
+          "notes": []
+        },
         {
           "version": "0.7.0",
           "published_at": "2026-12-30T22:24:39Z",
