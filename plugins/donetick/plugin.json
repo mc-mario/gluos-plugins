@@ -1,8 +1,8 @@
 {
   "id": "donetick",
   "name": "Donetick",
-  "version": "0.3.0",
-  "requires": {"gluos": ">=1.4.0 <2.0.0"},
+  "version": "0.4.0",
+  "requires": {"gluos": ">=1.9.0 <2.0.0"},
   "description": "Conecta Gluos con tu Donetick: enseña en Home las tareas de hoy y las vencidas, con un círculo para marcarlas hechas, y deja al asistente listar, completar y crear tareas. Necesita la dirección de tu Donetick y un token de larga duración; cómo se consiguen está en el README.md del plugin.",
   "category": "apps",
   "local_network": true,
@@ -13,6 +13,7 @@
     {"type": "action", "id": "do", "command": false},
     {"type": "action", "id": "new", "takes_text": true},
     {"type": "on_approval_decided"},
+    {"type": "check"},
     {
       "type": "tool",
       "name": "list_chores",
@@ -130,15 +131,15 @@
     "additionalProperties": false,
     "properties": {
       "base_url": {
-        "title": "Dirección de Donetick",
+        "title": "Dirección",
         "description": "Donde abres Donetick, por ejemplo https://donetick.mc-mario.dev o http://192.168.10.213:2021. Si Gluos va en Docker, «localhost» no es tu ordenador.",
         "type": "string",
         "pattern": "^https?://",
         "maxLength": 300
       },
       "api_token": {
-        "title": "Token de API de Donetick",
-        "description": "El token de larga duración de Donetick (Ajustes → API). Va en la cabecera secretkey; no es el JWT de la sesión.",
+        "title": "Token de API",
+        "description": "Un token de larga duración, creado en Donetick en Ajustes › API. No es el de la sesión, que caduca.",
         "type": "string",
         "writeOnly": true,
         "minLength": 1,
@@ -152,6 +153,12 @@
         "maxLength": 64
       }
     }
+  },
+  "config_page": {
+    "groups": [
+      {"id": "donetick", "title": "Donetick", "settings": ["base_url", "api_token"]},
+      {"id": "hoy", "title": "Tareas de hoy", "settings": ["timezone"]}
+    ]
   },
   "entry": {"handler": "handler.py"}
 }
