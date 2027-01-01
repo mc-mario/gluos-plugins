@@ -1,6 +1,11 @@
 """The weather for one place on the glance, from Open-Meteo (free, no key): now, the next hours and
 the next days. No model calls.
 
+The settings page finds the place by name (``options`` of ``place_name``, PST.12) with Open-Meteo's
+own place search, also keyless (``GET https://geocoding-api.open-meteo.com/v1/search``): each
+choice is the place's name and fills ``latitude`` and ``longitude``. A place typed by hand, with
+its coordinates, works as before.
+
 The reference deterministic plugin: read and check the config, do the outbound I/O with a timeout,
 check every field of the untrusted answer, and publish only once all of that worked. Any failure
 raises, so the runtime records it in ``source_health`` (degraded) and publishes nothing; the last
@@ -25,6 +30,8 @@ MAX_RETRY_AFTER = 3.0  # seconds; a longer Retry-After is waited out by the next
 # its own User-Agent: Cloudflare and many proxies refuse urllib's default with a 403 (issue #344)
 USER_AGENT = "GlueOS-weather-daily/0.1.0"
 STEP = "Open-Meteo forecast request (GET /v1/forecast)"
+PLACES_API = "https://geocoding-api.open-meteo.com/v1/search"
+PLACES_SHOWN = 10
 MAX_ERROR_BODY = 4096
 MAX_BODY = 64 * 1024  # the hours' and the days' figures are well under 8 KB
 SURFACE_ID = "plugin:weather-daily:today"
@@ -89,7 +96,15 @@ UNSET_CARD = [
 ]
 
 
+class PlaceSearchFailed(Exception):
+    """The place search did not answer: words for the owner on the settings page."""
+
+    for_owner = True
+
+
 def handle(ctx, trigger, payload):
+    if trigger["type"] == "options":
+        return {"options": places(payload.get("query") or ""), "more": False}
     place = read_place(ctx.config)
     if place is None:  # not set up yet: no network call, one quiet card that says what to do
         ctx.publish_surface("glance", UNSET_CARD, surface_id=SURFACE_ID)
@@ -99,6 +114,44 @@ def handle(ctx, trigger, payload):
         "glance", card(place, forecast), surface_id=SURFACE_ID, expires_at=forecast["expires_at"]
     )
     return {"configured": True, "date": forecast["date"]}
+
+
+def places(query):
+    """The places whose name starts like ``query``, most populated first, as choices of
+    ``place_name``: its name, the name with its region and country, and its coordinates as
+    ``sets``. No words typed, no call."""
+    words = " ".join(query.split())[:80]
+    if not words:
+        return []
+    asked = {"name": words, "count": PLACES_SHOWN, "language": "en", "format": "json"}
+    request = urllib.request.Request(
+        f"{PLACES_API}?{urllib.parse.urlencode(asked)}",
+        headers={"Accept": "application/json", "User-Agent": USER_AGENT},
+    )
+    try:
+        data = json.loads(read(request))
+    except (urllib.error.URLError, OSError, RuntimeError, ValueError):
+        raise PlaceSearchFailed("The place search did not answer: try again in a while, or type"
+                                " the latitude and longitude") from None  # fmt: skip
+    rows = data.get("results") if isinstance(data, dict) else None
+    found = []
+    for row in rows if isinstance(rows, list) else []:
+        if not isinstance(row, dict) or not isinstance(row.get("name"), str):
+            continue
+        name = " ".join(row["name"].split())[:80]
+        try:
+            latitude = _number(row.get("latitude"), 90, "latitude")
+            longitude = _number(row.get("longitude"), 180, "longitude")
+        except ValueError:
+            continue
+        around = [row.get(k) for k in ("admin1", "country")]
+        label = ", ".join(dict.fromkeys(t.strip() for t in [name, *around]
+                                        if isinstance(t, str) and t.strip()))  # fmt: skip
+        if name:
+            found.append({"value": name, "label": label[:120],
+                          "sets": {"latitude": round(latitude, 4),
+                                   "longitude": round(longitude, 4)}})  # fmt: skip
+    return found
 
 
 def read_place(config):

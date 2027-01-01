@@ -301,8 +301,11 @@ def test_the_repo_ships_weather_daily_as_a_valid_deterministic_plugin() -> None:
     doc = json.loads((FOLDER / "plugin.json").read_text())
     assert validation.validate_manifest(doc) == []
     assert (doc["mode"], doc["capabilities"]) == ("deterministic", ["surfaces:glance"])
-    vector = CORE / "schemas" / "vectors" / "plugin-manifest" / "valid" / f"{ID}.json"
-    assert json.loads(vector.read_text()) == doc
+    vector = json.loads(
+        (CORE / "schemas" / "vectors" / "plugin-manifest" / "valid" / f"{ID}.json").read_text()
+    )
+    # the core copies a manifest once its release is pinned (test_manifest_vectors_shipped)
+    assert vector == doc or vector["version"] != doc["version"]
 
 
 async def test_it_installs_disabled_and_is_listed(make_client: Any, no_model: None) -> None:

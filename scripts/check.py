@@ -40,7 +40,10 @@ ALLOWED: dict[str, dict[str, str]] = {
 ALLOWED_HOSTS: dict[str, dict[str, str]] = {
     "gemini-live": {"generativelanguage.googleapis.com": "the Gemini Live API it talks through"},
     "trakt": {"api.trakt.tv": "Trakt's API, the service the plugin is for"},
-    "weather-daily": {"api.open-meteo.com": "Open-Meteo, where the forecast comes from"},
+    "weather-daily": {
+        "api.open-meteo.com": "Open-Meteo, where the forecast comes from",
+        "geocoding-api.open-meteo.com": "Open-Meteo's place search, to find the place by name",
+    },
 }
 
 

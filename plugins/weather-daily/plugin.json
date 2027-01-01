@@ -1,14 +1,15 @@
 {
   "id": "weather-daily",
   "name": "Today's weather",
-  "version": "0.10.3",
-  "requires": {"gluos": ">=1.0.0 <2.0.0"},
-  "description": "Shows the weather for one place on Home: now, the next 12 hours, and today and the next three days with their low, high and chance of rain. Uses the free Open-Meteo forecast service; no account needed.",
+  "version": "0.11.0",
+  "requires": {"gluos": ">=1.9.0 <2.0.0"},
+  "description": "Shows the weather for one place on Home: now, the next 12 hours, and today and the next three days with their low, high and chance of rain. Uses Open-Meteo's free forecast (api.open-meteo.com) and, to find a place by name on its settings page, Open-Meteo's place search (geocoding-api.open-meteo.com); no account needed.",
   "category": "home",
   "mode": "deterministic",
   "triggers": [
     { "type": "cron", "expr": "0 6,12,18 * * *" },
-    { "type": "action", "id": "refresh" }
+    { "type": "action", "id": "refresh" },
+    { "type": "options" }
   ],
   "capabilities": ["surfaces:glance"],
   "home_blocks": [
@@ -27,9 +28,27 @@
     "required": ["place_name", "latitude", "longitude"],
     "additionalProperties": false,
     "properties": {
-      "place_name": { "title": "Place", "type": "string", "minLength": 1, "maxLength": 80 },
-      "latitude": { "title": "Latitude", "type": "number", "minimum": -90, "maximum": 90 },
-      "longitude": { "title": "Longitude", "type": "number", "minimum": -180, "maximum": 180 },
+      "place_name": {
+        "title": "Place",
+        "description": "Type its name and choose it: its latitude and longitude are filled in.",
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 80
+      },
+      "latitude": {
+        "title": "Latitude",
+        "description": "From -90 to 90. Filled in by the place you choose, or type it.",
+        "type": "number",
+        "minimum": -90,
+        "maximum": 90
+      },
+      "longitude": {
+        "title": "Longitude",
+        "description": "From -180 to 180. Filled in by the place you choose, or type it.",
+        "type": "number",
+        "minimum": -180,
+        "maximum": 180
+      },
       "units": {
         "title": "Units (metric or imperial)",
         "type": "string",
@@ -38,5 +57,6 @@
       }
     }
   },
+  "config_page": { "settings": { "place_name": { "options": { "search": true, "other": true } } } },
   "entry": { "handler": "handler.py" }
 }
