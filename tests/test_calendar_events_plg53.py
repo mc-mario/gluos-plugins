@@ -270,7 +270,7 @@ async def test_the_route_reads_google_and_a_revoked_token_is_said(
     async with make_client() as client:
         on = await client.post("/api/v1/plugins/google-calendar/enable",
                                json={"config": dict(SECRETS)})  # fmt: skip
-        assert on.status_code == 204, on.text
+        assert on.status_code == 200, on.text  # with the check (PST.12)
         got = await events(client, "2026-12-22", "2026-12-22")
         assert [(e["plugin_id"], e["id"]) for e in got["events"]] == [("google-calendar", "e2")]
         assert [p["name"] for p in got["providers"]] == ["Google Calendar"]

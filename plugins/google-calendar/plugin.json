@@ -1,14 +1,16 @@
 {
   "id": "google-calendar",
   "name": "Google Calendar",
-  "version": "0.2.2",
+  "version": "0.3.0",
   "mark": "selfhst:google-calendar",
-  "requires": {"gluos": ">=1.0.0 <2.0.0", "python": ["httpx"]},
-  "description": "Lets the assistant put an event on your Google Calendar when a capture names a day and a time, list what is coming up and find an event by words; Notes shows the calendar's events on each day. Times are read in your timezone, and one that cannot be read is reported, never guessed. Setup is in README.md in this plugin's folder.",
+  "requires": {"gluos": ">=1.9.0 <2.0.0", "python": ["httpx"]},
+  "description": "Lets the assistant put an event on your Google Calendar when a capture names a day and a time, list what is coming up and find an event by words; Notes shows the events of the calendars you choose on each day. Times are read in your timezone, and one that cannot be read is reported, never guessed. Setup is in README.md in this plugin's folder.",
   "category": "apps",
   "mode": "deterministic",
   "triggers": [
     { "type": "calendar_events" },
+    { "type": "check" },
+    { "type": "options" },
     {
       "type": "tool",
       "name": "add_event",
@@ -72,7 +74,8 @@
     "additionalProperties": false,
     "properties": {
       "client_id": {
-        "title": "Client ID (Google Cloud: Credentials)",
+        "title": "Client ID",
+        "description": "Make an OAuth client of type Web application in Google Cloud, Credentials: https://console.cloud.google.com/apis/credentials",
         "type": "string",
         "minLength": 1,
         "maxLength": 500,
@@ -80,31 +83,48 @@
       },
       "client_secret": {
         "title": "Client secret",
+        "description": "Shown beside the client ID in Google Cloud.",
         "type": "string",
         "minLength": 1,
         "maxLength": 500,
         "writeOnly": true
       },
       "refresh_token": {
-        "title": "Refresh token (only from an earlier setup; Connect replaces it)",
+        "title": "Refresh token",
+        "description": "Only from a setup before Connect existed. Connect replaces it.",
         "type": "string",
         "minLength": 1,
         "maxLength": 1000,
         "writeOnly": true
       },
-      "calendar_id": {
-        "title": "Calendar (primary, or the calendar's ID)",
-        "type": "string",
-        "minLength": 1,
-        "maxLength": 300,
-        "default": "primary"
+      "calendars": {
+        "title": "Calendars",
+        "description": "The ones whose events show in your day. None chosen: your main calendar. A new event goes to the first.",
+        "type": "array",
+        "items": { "type": "string", "minLength": 1, "maxLength": 300 },
+        "maxItems": 20,
+        "default": []
       }
+    }
+  },
+  "config_moves": [{ "from": ["calendar_id"], "to": "calendars" }],
+  "config_page": {
+    "groups": [
+      { "id": "client", "title": "Your Google client", "settings": ["client_id", "client_secret"] },
+      { "id": "calendars", "title": "Calendars", "settings": ["calendars"] }
+    ],
+    "settings": {
+      "calendars": { "options": {} },
+      "refresh_token": { "advanced": true }
     }
   },
   "oauth": {
     "authorize_url": "https://accounts.google.com/o/oauth2/v2/auth",
     "token_url": "https://oauth2.googleapis.com/token",
-    "scopes": ["https://www.googleapis.com/auth/calendar.events"],
+    "scopes": [
+      "https://www.googleapis.com/auth/calendar.events",
+      "https://www.googleapis.com/auth/calendar.calendarlist.readonly"
+    ],
     "client_id_key": "client_id",
     "client_secret_key": "client_secret",
     "authorize_params": { "access_type": "offline", "prompt": "consent" }
