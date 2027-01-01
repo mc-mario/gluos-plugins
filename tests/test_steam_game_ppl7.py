@@ -150,7 +150,9 @@ async def client(
     monkeypatch.setattr("glueos.marks.fetch", lambda *a, **k: None)  # the brand mark is fetched
     async with make_client() as started:
         on = await started.post(f"/api/v1/plugins/{ID}/enable", json={"config": CONFIG})
-        assert on.status_code == 204, on.text
+        assert on.status_code == 200, on.text  # and the settings are checked (PST.13)
+        assert on.json()["check"]["ok"], on.text
+        steam.log.clear()  # the check asked who the profile is: the tests count from here
         yield started
 
 
@@ -220,7 +222,7 @@ def test_it_declares_the_game_view_the_menu_the_tool_and_the_cron() -> None:
     assert tool["name"] == "game_card" and "read_only" not in tool  # a card is put in the note
     assert "surfaces:object.block" in manifest["capabilities"]
     assert not [c for c in manifest["capabilities"] if c.startswith(("external:", "network"))]
-    assert manifest["mode"] == "deterministic" and manifest["version"] == "0.2.0"
+    assert manifest["mode"] == "deterministic" and manifest["version"] == "0.3.0"
     for host in (
         "api.steampowered.com",
         "cdn.cloudflare.steamstatic.com",
