@@ -1,6 +1,6 @@
 {
   "schema": "gluos-plugins/index@1",
-  "generated_at": "2027-01-01T14:16:52Z",
+  "generated_at": "2027-01-01T14:18:43Z",
   "plugins": [
     {
       "id": "bookorbit-hardcover",
@@ -1669,6 +1669,33 @@
       "category": "apps",
       "icon": "film",
       "versions": [
+        {
+          "version": "0.3.0",
+          "published_at": "2027-01-01T14:18:42Z",
+          "sha256": "49832de568e398bacc39d3f5b90e88fc92838e75f986b329318760d1dec8a646",
+          "size": 19431,
+          "url": "https://github.com/mc-mario/gluos-plugins/releases/download/trakt-v0.3.0/trakt-0.3.0.tar.gz",
+          "api_url": "https://api.github.com/repos/mc-mario/gluos-plugins/releases/assets/984120334",
+          "requires": {
+            "gluos": ">=1.9.0 <2.0.0",
+            "python": []
+          },
+          "capabilities": [
+            "external:trakt_record",
+            "surfaces:object.block",
+            "surfaces:object.head",
+            "files:write",
+            "records:read",
+            "records:write"
+          ],
+          "hosts": [
+            "api.trakt.tv",
+            "app.trakt.tv",
+            "developer.trakt.tv"
+          ],
+          "self_hosted": false,
+          "notes": []
+        },
         {
           "version": "0.2.1",
           "published_at": "2026-12-30T12:38:09Z",
