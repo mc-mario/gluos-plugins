@@ -1,6 +1,8 @@
 """Three assistant tools on the owner's Google Calendar: ``add_event`` puts an event on it,
-``upcoming`` lists the coming ones, ``find`` looks one up by words; and ``calendar_events``, which
-gives Notes the events of a range of days, past ones too (PLG.53). No model calls.
+``upcoming`` lists the coming ones, ``find`` looks one up by words; ``calendar_events``, which
+gives Notes the events of a range of days, past ones too (PLG.53); and, for the plugin's page,
+``options`` (the account's calendars to choose from) and ``check`` (whether the account answers,
+PST.12). No model calls.
 
 Google's Calendar API v3 (``https://www.googleapis.com/calendar/v3``), with plain ``httpx``:
 
@@ -17,6 +19,16 @@ Google's Calendar API v3 (``https://www.googleapis.com/calendar/v3``), with plai
   second event; the 409 is read, and an event the owner deleted meanwhile is restored.
 - ``GET /calendars/{id}/events?singleEvents=true&orderBy=startTime&timeMin&timeMax&q`` lists;
   ``calendar_events`` follows ``nextPageToken`` for up to ``PAGES`` pages of ``PAGE`` events.
+- ``GET /users/me/calendarList`` lists the account's calendars (scope
+  ``calendar.calendarlist.readonly``; an access given before 0.3.0 lacks it and is a 403
+  ``insufficientPermissions``: the owner connects again). The main one has ``primary: true`` and
+  the account's address as its id.
+
+Calendars: the setting ``calendars`` holds the ids chosen (up to 20); none is the main one, as
+``calendar_id`` (before 0.3.0, moved into ``calendars`` by the manifest's ``config_moves``) was by
+default. Every read asks each chosen calendar and merges what they answer by start, an event
+shared by two once; a new event goes to the first. The main calendar is offered as ``primary``,
+the value ``calendar_id`` saved, so what was saved keeps its name on the page.
 
 Times: the assistant passes the owner's wall time (``2026-12-12T21:00``, or a date for an
 all-day event); it becomes RFC 3339 with the offset of ``GLUEOS_TIMEZONE`` (``ctx.policy``). A time
@@ -53,6 +65,8 @@ MONTHS = ("January", "February", "March", "April", "May", "June", "July", "Augus
           "October", "November", "December")  # fmt: skip
 DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
 LOCAL = re.compile(r"(\d{4}-\d{2}-\d{2})[T ](\d{2}:\d{2})(:\d{2})?")
+# 403 reasons of an access given before 0.3.0, without the calendar list scope
+SCOPE_SHORT = {"insufficientPermissions", "ACCESS_TOKEN_SCOPE_INSUFFICIENT"}
 CACHE = "glueos_plugin_google_calendar_tokens"  # in sys.modules: handler.py runs afresh per call
 
 
@@ -63,11 +77,25 @@ class CalendarError(Exception):
     for_owner = True
 
 
+class CalendarFault(CalendarError):
+    """A :class:`CalendarError` whose ``fault`` says what the owner must do: ``connect`` (not
+    connected), ``ended`` (Google ended the access), ``scope`` (connected before the calendar list
+    was asked for), ``client_id`` or ``client_secret`` (Google named the client as the fault)."""
+
+    def __init__(self, message, fault):
+        super().__init__(message)
+        self.fault = fault
+
+
 class BadRequest(ValueError):
     """What the assistant passed cannot be used; the message says how to fix it."""
 
 
 def handle(ctx, trigger, payload):
+    if trigger["type"] == "check":
+        return check(ctx)
+    if trigger["type"] == "options":
+        return options(ctx)
     if trigger["type"] == "calendar_events":
         return calendar_events(_google(ctx), payload, ctx.policy.timezone)
     tool = trigger["name"]
@@ -88,14 +116,93 @@ def handle(ctx, trigger, payload):
 
 def _google(ctx):
     config = ctx.config
-    calendar = config.get("calendar_id") or "primary"
+    chosen = [c for c in config.get("calendars") or [] if isinstance(c, str) and c.strip()]
+    calendars = list(dict.fromkeys(c.strip() for c in chosen)) or ["primary"]
     if ctx.access_token() is not None:
-        return _Google(lambda client, fresh: ctx.access_token(renew=fresh), calendar)
+        return _Google(lambda client, fresh: ctx.access_token(renew=fresh), calendars)
     if not config.get("refresh_token"):
-        raise CalendarError("Google Calendar isn't connected yet: press Connect on its page in"
-                            " Settings, Plugins")  # fmt: skip
+        raise CalendarFault("Google Calendar isn't connected yet: press Connect on its page in"
+                            " Settings, Plugins", "connect")  # fmt: skip
     pasted = _Pasted(config["client_id"], config["client_secret"], config["refresh_token"])
-    return _Google(pasted.token, calendar)
+    return _Google(pasted.token, calendars)
+
+
+def options(ctx):
+    """The account's calendars, as the setting ``calendars`` offers them: the main one first, as
+    ``primary``; one only its free and busy times can be read from is left out."""
+    try:
+        rows = _calendar_list(_google(ctx))
+    except CalendarFault as error:
+        if error.fault == "connect":
+            said = "Connect your Google account first, then choose your calendars"
+            raise CalendarError(said) from None
+        raise
+    found = [{"value": "primary" if row.get("primary") else row["id"], "label": _name(row)[:120]}
+             | ({"detail": "primary"} if row.get("primary") else {}) for row in rows]  # fmt: skip
+    found.sort(key=lambda option: option.get("detail") != "primary")
+    return {"options": found[:200], "more": len(found) > 200}
+
+
+def check(ctx):
+    """One part, ``account``: whose account it is and how many calendars it reads, or what the
+    owner must do. A problem under the client's settings only when Google named the client."""
+    part = {"id": "account", "title": "Your account"}
+    try:
+        rows = _calendar_list(_google(ctx))
+    except CalendarFault as error:
+        said = {"connect": "Connect your Google account",
+                "ended": "Google ended the access: connect your Google account again",
+                "scope": "Connect your Google account again to let Gluos read your calendars",
+                }.get(error.fault, "Google refused the client")  # fmt: skip
+        problems = []
+        if error.fault in ("client_id", "client_secret"):
+            what = "client ID" if error.fault == "client_id" else "client secret"
+            problems = [{"key": error.fault, "message": f"Google refused this {what}: copy it "
+                         "again from Google Cloud, Credentials"}]  # fmt: skip
+        return {"parts": [{**part, "ok": False, "says": said}], "problems": problems}
+    except Exception as error:  # noqa: BLE001 - the core's words from ctx.access_token
+        if getattr(type(error), "for_owner", False) is not True:
+            raise
+        return {"parts": [{**part, "ok": False, "says": _core_words(error)}],
+                "problems": _core_problems(error)}  # fmt: skip
+    primary = next((row for row in rows if row.get("primary")), None)
+    account = str(primary["id"])[:100] if primary else None
+    count = "one calendar" if len(rows) == 1 else f"{len(rows)} calendars"
+    said = f"Connected as {account}, {count} to read" if account else f"Connected, {count} to read"
+    return {"parts": [{**part, "ok": True, "says": said}], "problems": []}
+
+
+def _core_words(error):
+    """What the owner reads of an error the core raised giving the access token."""
+    words = " ".join(str(error).split())
+    if "Connect again" in words:
+        return "Google ended the access: connect your Google account again"
+    return words[:200] or "Google could not be reached"
+
+
+def _core_problems(error):
+    if "client ID" not in str(error):  # the core's words when Google refused the client
+        return []
+    return [{"key": "client_id", "message": "Google refused this client ID or its secret: copy "
+             "both again from Google Cloud, Credentials"}]  # fmt: skip
+
+
+def _calendar_list(google):
+    """The calendars the account sees whose events can be read, in Google's order."""
+    _, page = google.call("GET", "/users/me/calendarList", params={"maxResults": 250},
+                          calendar=False)  # fmt: skip
+    rows = page.get("items") if isinstance(page, dict) else None
+    if not isinstance(rows, list):
+        raise CalendarError("Google answered the list of calendars with something unexpected")
+    return [row for row in rows if isinstance(row, dict) and isinstance(row.get("id"), str)
+            and row.get("accessRole") != "freeBusyReader" and not row.get("deleted")]  # fmt: skip
+
+
+def _name(row):
+    for key in ("summaryOverride", "summary"):
+        if isinstance(row.get(key), str) and row[key].strip():
+            return " ".join(row[key].split())
+    return row["id"]
 
 
 def calendar_events(google, payload, tz):
@@ -106,17 +213,27 @@ def calendar_events(google, payload, tz):
     asked = {"singleEvents": "true", "orderBy": "startTime", "maxResults": PAGE,
              "timeMin": begin.isoformat(), "timeMax": until.isoformat()}  # fmt: skip
     found = []
-    for _ in range(PAGES):
-        _, page = google.call("GET", "/events", params=asked)
-        rows = page.get("items") if isinstance(page, dict) else None
-        if not isinstance(rows, list):
-            raise CalendarError("Google answered a list of events with something unexpected")
-        found += [_event(row, tz) for row in rows
-                  if isinstance(row, dict) and row.get("status") != "cancelled"]  # fmt: skip
-        if not page.get("nextPageToken"):
-            break
-        asked["pageToken"] = page["nextPageToken"]
-    return found
+    for calendar in google.calendars:
+        asked.pop("pageToken", None)
+        for _ in range(PAGES):
+            _, page = google.call("GET", "/events", params=asked, calendar=calendar)
+            rows = page.get("items") if isinstance(page, dict) else None
+            if not isinstance(rows, list):
+                raise CalendarError("Google answered a list of events with something unexpected")
+            found += [_event(row, tz) for row in rows
+                      if isinstance(row, dict) and row.get("status") != "cancelled"]  # fmt: skip
+            if not page.get("nextPageToken"):
+                break
+            asked["pageToken"] = page["nextPageToken"]
+    return _merged(found, len(google.calendars))
+
+
+def _merged(found, calendars, limit=None):
+    """Events of several calendars as one list by start, an event two of them share once; one
+    calendar's stay in Google's order."""
+    if calendars > 1:
+        found = sorted({e["id"]: e for e in reversed(found)}.values(), key=lambda e: e["start"])
+    return found if limit is None else found[:limit]
 
 
 def _event(row, tz):
@@ -188,12 +305,15 @@ def _events(google, tz, now, until, limit, begin=None, query=None):
              "timeMax": until.isoformat(timespec="seconds")}  # fmt: skip
     if query:
         asked["q"] = query
-    _, page = google.call("GET", "/events", params=asked)
-    rows = page.get("items") if isinstance(page, dict) else None
-    if not isinstance(rows, list):
-        raise CalendarError("Google answered a list of events with something unexpected")
-    return [_shown(row, tz, now) for row in rows
-            if isinstance(row, dict) and row.get("status") != "cancelled"]  # fmt: skip
+    found = []
+    for calendar in google.calendars:
+        _, page = google.call("GET", "/events", params=asked, calendar=calendar)
+        rows = page.get("items") if isinstance(page, dict) else None
+        if not isinstance(rows, list):
+            raise CalendarError("Google answered a list of events with something unexpected")
+        found += [_shown(row, tz, now) for row in rows
+                  if isinstance(row, dict) and row.get("status") != "cancelled"]  # fmt: skip
+    return _merged(found, len(google.calendars), limit)
 
 
 def _shown(row, tz, now):
@@ -335,12 +455,14 @@ class _Pasted:
             self.tokens.pop(self.key, None)
             error = answer.get("error") if reply.status_code < 500 else None
             if error == "invalid_grant":
-                raise CalendarError("Google no longer honours the refresh token in this "
+                raise CalendarFault("Google no longer honours the refresh token in this "
                                     "connector's settings (revoked or expired): press Connect "
-                                    "on its page")  # fmt: skip
+                                    "on its page", "ended")  # fmt: skip
             if error in ("invalid_client", "unauthorized_client"):
-                raise CalendarError("Google refused the client id or secret in this connector's "
-                                    "settings")  # fmt: skip
+                said = str(answer.get("error_description") or "").lower()
+                raise CalendarFault("Google refused the client id or secret in this connector's "
+                                    "settings", "client_id" if "not found" in said
+                                    else "client_secret")  # fmt: skip
             raise CalendarError(f"Google answered {reply.status_code} when asked for access")
         token, lasts = answer.get("access_token"), answer.get("expires_in")
         if not isinstance(token, str) or not isinstance(lasts, int | float):
@@ -350,23 +472,30 @@ class _Pasted:
 
 
 class _Google:
-    """The Calendar API of one calendar; ``token(client, fresh)`` gives the access token."""
+    """The Calendar API of the chosen calendars (the first takes new events);
+    ``token(client, fresh)`` gives the access token."""
 
-    def __init__(self, token, calendar):
+    def __init__(self, token, calendars):
         self.token = token
-        self.path = f"/calendars/{_quote(calendar)}"
+        self.calendars = calendars
 
-    def call(self, method, path, params=None, body=None, ok=()):
-        """``(status, json)`` of one call; a status in ``ok`` is returned instead of raised."""
+    def call(self, method, path, params=None, body=None, ok=(), calendar=None):
+        """``(status, json)`` of one call about ``calendar`` (the first chosen when None; False:
+        a path of the account, not of a calendar); a status in ``ok`` is returned, not raised."""
+        if calendar is not False:
+            path = f"/calendars/{_quote(calendar or self.calendars[0])}{path}"
         with httpx.Client(timeout=TIMEOUT_SECONDS) as client:
             for fresh in (False, True):  # a token Google drops early gets one new one
                 headers = {"Authorization": f"Bearer {self.token(client, fresh)}"}
-                reply = _send(client, method, API + self.path + path, params=params, json=body,
+                reply = _send(client, method, API + path, params=params, json=body,
                               headers=headers)  # fmt: skip
                 if reply.status_code != 401:
                     break
         if reply.status_code in ok:
             return reply.status_code, {}
+        if reply.status_code == 403 and SCOPE_SHORT & set(_reasons(reply)):
+            raise CalendarFault("Google Calendar was connected before it read your calendars: "
+                                "connect it again on its page", "scope")  # fmt: skip
         if reply.status_code >= 400:
             raise CalendarError(_refused(reply))
         return reply.status_code, _json(reply)
@@ -378,7 +507,7 @@ def _refused(reply):
         return "Google refused the access it was given: connect Google Calendar again on its page"
     reason = _reasons(reply)
     if code == 404:
-        return "Google Calendar found no such calendar: check calendar_id in the settings"
+        return "Google Calendar found no such calendar: choose your calendars again in its settings"
     if code == 403 and "accessNotConfigured" in reason:
         return "The Google Calendar API is not turned on in the owner's Google Cloud project"
     if code == 403 and ({"rateLimitExceeded", "userRateLimitExceeded"} & set(reason)):
@@ -393,7 +522,9 @@ def _refused(reply):
 def _reasons(reply):
     errors = (_json(reply).get("error") or {}) if reply.status_code < 500 else {}
     rows = errors.get("errors") if isinstance(errors, dict) else None
-    return [row.get("reason") for row in rows or [] if isinstance(row, dict)]
+    found = [row.get("reason") for row in rows or [] if isinstance(row, dict)]
+    details = errors.get("details") if isinstance(errors, dict) else None  # the newer shape
+    return found + [row.get("reason") for row in details or [] if isinstance(row, dict)]
 
 
 def _send(client, method, url, **kwargs):
