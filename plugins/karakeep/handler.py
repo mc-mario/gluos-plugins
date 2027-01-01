@@ -93,14 +93,20 @@ class NotFound(KarakeepError):
 class KeyRefused(KarakeepError):
     """Karakeep answered and refused the API key."""
 
+    for_owner = True  # plain words, no key: what the owner is shown (feeds' Keep reads it)
+
 
 class Unreachable(KarakeepError):
     """Nothing answered at the address, or what answered is not Karakeep (not JSON)."""
+
+    for_owner = True  # plain words, no key: what the owner is shown (feeds' Keep reads it)
 
 
 class Fenced(KarakeepError):
     """Gluos kept the plugin from the address (its 403 says ``X-Gluos-Refused``): the plugin's
     network permission, not the address or the key."""
+
+    for_owner = True  # plain words, no key: what the owner is shown (feeds' Keep reads it)
 
 
 def handle(ctx, trigger, payload):
