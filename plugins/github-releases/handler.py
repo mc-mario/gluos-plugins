@@ -23,6 +23,10 @@ asked about before is looked up and, when GitHub has a release of it, asked once
 not asked about (nothing to follow yet, or nothing known), and is looked at again on the note's next
 save. Asked once means once whatever came of it: answered either way, left to expire or dismissed.
 
+**The settings page's check** (``{"type": "check"}``). With a token, one ``GET /user`` says whose
+it is, or that GitHub refused it; without one nothing is asked and the page says the public limit.
+The repositories are not asked about: that would cost a read each.
+
 **The head of the note** (slot ``object.head``). Follow heads the note it was asked about with
 ``owner/name``, *Following*, its latest version with a ``Time``, and a Stop button
 (action ``stop``, ``command`` false). Stop, here or by removing the repository from the setting
@@ -87,6 +91,8 @@ class ReleasesError(Exception):
 
 def handle(ctx, trigger, payload):
     kind = trigger["type"]
+    if kind == "check":  # settings typed or saved, under check: read only, nothing saved
+        return check(ctx)
     if kind == "cron" or (kind == "action" and trigger["id"] == "refresh"):
         return refresh(ctx)
     if kind == "action":
@@ -197,6 +203,63 @@ def fetch(base, repo, etag, token):
 
 def base_of(ctx):
     return (ctx.config.get("api_address") or API).rstrip("/")
+
+
+# --- the settings page's check ---
+
+CHECK_TIMEOUT = 6  # one call, well under the 15 s the server gives a check
+CHECK_PART = {"id": "github", "title": "GitHub"}  # the id of the page's group
+NO_TOKEN_SAYS = "No token: it reads public repositories, 60 reads an hour"
+TOKEN_REFUSED = (
+    "GitHub does not take this token. Make a new one at https://github.com/settings/tokens: one"
+    " with no permissions reads public repositories."
+)
+NOTHING_THERE = (
+    "Nothing answers at this address as GitHub's API. Leave https://api.github.com unless yours is"
+    " a GitHub Enterprise Server."
+)
+
+
+def check(ctx):
+    """The settings page's check: one part, the page's GitHub group. With a token, one ``GET
+    /user`` with a short timeout says whose it is; without one nothing is asked. The repositories
+    are not asked about: that would be a read each. Its words never carry the token."""
+    token = str(ctx.config.get("token") or "").strip()
+    if not token:
+        return _checked(True, NO_TOKEN_SAYS)
+    base = base_of(ctx)
+    request = urllib.request.Request(f"{base}/user", headers={
+        "Accept": "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28",
+        "User-Agent": f"GlueOS-{ID}/0.2.0", "Authorization": f"Bearer {token}",
+    })  # fmt: skip
+    own_address = base != API
+    try:
+        with urllib.request.urlopen(request, timeout=CHECK_TIMEOUT) as response:
+            answer = json.loads(response.read(MAX_BYTES))
+    except urllib.error.HTTPError as err:
+        left = (err.headers or {}).get("X-RateLimit-Remaining")
+        if err.code == 401:
+            return _checked(False, "It does not take the token", ("token", TOKEN_REFUSED))
+        if err.code == 404 and own_address:
+            return _checked(False, "No GitHub API there", ("api_address", NOTHING_THERE))
+        if err.code in (403, 429) and str(left) == "0":
+            return _checked(False, "GitHub's hourly limit is used up: try again later")
+        return _checked(False, "GitHub answers with an error: try again in a while")
+    except (urllib.error.URLError, TimeoutError, OSError, ValueError):
+        if own_address:
+            return _checked(False, "Nothing answers", ("api_address", NOTHING_THERE))
+        return _checked(False, "GitHub does not answer: try again in a while")
+    login = answer.get("login") if isinstance(answer, dict) else None
+    if isinstance(login, str) and login.strip():
+        return _checked(True, f"Connected as {' '.join(login.split())[:80]}")
+    if own_address:
+        return _checked(False, "No GitHub API there", ("api_address", NOTHING_THERE))
+    return _checked(True, "Connected")
+
+
+def _checked(ok, says, problem=None):
+    problems = [{"key": problem[0], "message": problem[1]}] if problem else []
+    return {"parts": [{**CHECK_PART, "ok": ok, "says": says}], "problems": problems}
 
 
 def hour_of(at):
