@@ -147,6 +147,7 @@ class NotKept(Exception):
 
 def handle(ctx, trigger, payload):
     kind = trigger["type"]
+    questions_as_rows(ctx)
     if kind == "on_disabled":
         ctx.remove_surface(SURFACE)  # its buttons would answer nothing
         return None
@@ -811,14 +812,30 @@ def read_times(config):
 
 
 def read_questions(config):
-    """The owner's questions (``|``-separated), none for the built-in ones; one too long raises."""
-    raw = config.get("questions") or ""
-    if not isinstance(raw, str):
-        raise ValueError("config questions must be text")
-    found = [" ".join(q.split()) for q in raw.split("|") if q.strip()]
+    """The owner's questions, none for the built-in ones; one too long raises. A list of rows since
+    1.1.0; before it one text with the questions separated by ``|``, still read as it was."""
+    raw = config.get("questions") or []
+    if isinstance(raw, str):
+        raw = raw.split("|")
+    if not isinstance(raw, list) or not all(isinstance(q, str) for q in raw):
+        raise ValueError("config questions must be a list of questions")
+    found = [" ".join(q.split()) for q in raw if q.strip()]
     if any(len(q) > LINE_MAX for q in found):
         raise ValueError(f"each question must be at most {LINE_MAX} characters")
     return tuple(dict.fromkeys(found))
+
+
+def questions_as_rows(ctx):
+    """Once: rewrite questions saved as one text with ``|`` (before 1.1.0) as the list of rows the
+    settings page draws, each question kept. Until it is saved the text is still read, so a save
+    refused (a question too long) changes nothing the owner had."""
+    raw = ctx.config.get("questions")
+    if not isinstance(raw, str):
+        return
+    try:
+        ctx.set_config("questions", [" ".join(q.split()) for q in raw.split("|") if q.strip()])
+    except Exception:
+        pass
 
 
 def read_prepare(config):
