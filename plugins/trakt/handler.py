@@ -27,6 +27,9 @@ Trakt's contract is https://developer.trakt.tv/openapi.json (read 2026-12-24):
 The sign-in is the manifest's ``oauth``: ``ctx.access_token`` gives the token and raises the words
 that ask the owner to connect again. It goes to ``api.trakt.tv`` alone, never to the pictures' host.
 
+**The settings page's check** (``{"type": "check"}``, plugin API 1.6.0): one call, ``/users/me``
+signed in (its username), else the public ``/genres/movies`` (Trakt takes the client ID or not).
+
 **Pictures.** Trakt's have to be kept, never loaded from its servers, and only for what is in use.
 So the poster of a title is one of this plugin's files while a card of it is in a note (core keeps
 20 files; a card past them has no picture), and the ``@`` menu shows none.
@@ -102,6 +105,8 @@ def handle(ctx, trigger, payload):
     """Every trigger: an assistant tool, the entries offered while the owner writes, the card of a
     block placed in a note, a press on one of its buttons, and the cron that keeps them true."""
     where = trigger["type"]
+    if where == "check":  # settings typed or saved, under check: read only, nothing saved
+        return check(ctx)
     if where == "mentions":
         return mentions(ctx, payload)
     if where == "block":
@@ -253,6 +258,65 @@ def _refusal(code):
     if code == 429:
         return TraktError("Trakt asks to wait before the next request")
     return TraktError(f"Trakt answered {code}")
+
+
+# --- the settings page's check ---
+
+CHECK_TIMEOUT = 6  # one call, well under the 15 s the server gives a check
+CHECK_PART = {"id": "trakt", "title": "Trakt"}  # the id of the page's group
+NO_CLIENT = "Paste the Client ID of the app you made in Trakt, in Settings, Apps."
+CLIENT_REFUSED = (
+    "Trakt does not take this Client ID: it deletes an app nobody used for 30 days. Make another"
+    " at https://app.trakt.tv/settings/apps/api/new and paste its Client ID."
+)
+
+
+def check(ctx):
+    """The settings page's check: one part, the page's Trakt group, from one cheap call with a
+    short timeout. Signed in, ``/users/me`` names the account; not yet, a public list says whether
+    Trakt takes the client ID. Its words never carry the client ID or a token."""
+    client_id = str(ctx.config.get("client_id") or "").strip()
+    if not client_id:
+        return _checked(False, "No Client ID", {"key": "client_id", "message": NO_CLIENT})
+    try:
+        token = ctx.access_token()
+    except Exception as error:  # the sign-in ended or could not be renewed: the owner's words
+        if getattr(type(error), "for_owner", False) is not True:
+            raise
+        return _checked(False, " ".join(str(error).split())[:200] or "Connect Trakt again")
+    try:
+        answer = _check_call(client_id, token, "/users/me" if token else "/genres/movies")
+    except urllib.error.HTTPError as error:
+        if error.code == 403:
+            return _checked(False, "It does not take the Client ID",
+                            {"key": "client_id", "message": CLIENT_REFUSED})  # fmt: skip
+        if error.code == 401 and token:
+            return _checked(False, "Trakt ended the sign-in: press Connect again")
+        return _checked(False, "Trakt answers with an error: try again in a while")
+    except (urllib.error.URLError, TimeoutError, OSError, ValueError):
+        return _checked(False, "Trakt does not answer: try again in a while")
+    if not token:
+        return _checked(False, "Connect your Trakt account")
+    user = answer.get("username") if isinstance(answer, dict) else None
+    if isinstance(user, str) and user.strip():
+        return _checked(True, f"Connected as {' '.join(user.split())[:80]}")
+    return _checked(True, "Connected")
+
+
+def _checked(ok, says, problem=None):
+    return {"parts": [{**CHECK_PART, "ok": ok, "says": says}],
+            "problems": [problem] if problem else []}  # fmt: skip
+
+
+def _check_call(client_id, token, path):
+    """One GET of Trakt's API for the check, its JSON; raises what ``urlopen`` raises."""
+    headers = {"Content-Type": "application/json", "trakt-api-version": "2",
+               "trakt-api-key": client_id, "User-Agent": USER_AGENT}  # fmt: skip
+    if token:
+        headers["Authorization"] = f"Bearer {token}"
+    request = urllib.request.Request(API + path, headers=headers)
+    with urllib.request.urlopen(request, timeout=CHECK_TIMEOUT) as response:
+        return json.loads(response.read(MAX_BYTES))
 
 
 # --- while the owner writes ---

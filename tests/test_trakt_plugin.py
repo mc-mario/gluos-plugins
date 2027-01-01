@@ -93,14 +93,15 @@ class FakeTrakt:
         assert request.get_header("Content-type") == "application/json"
         if self.refuse:
             raise self.error(*self.refuse.pop(0))
-        if request.get_header("Authorization") != f"Bearer {self.token}":
+        public = url.path.startswith("/genres/")
+        if not public and request.get_header("Authorization") != f"Bearer {self.token}":
             raise self.error(401, {})
         if request.get_method() == "POST":
             return self.reply(json.dumps(self.write(url.path, self.body(request))).encode())
         query = {k: v[0] for k, v in parse_qs(url.query).items()}
         answer = self.read(url.path, query)
         last = 1
-        if isinstance(answer, list):
+        if isinstance(answer, list) and "limit" in query:
             size, page = min(int(query["limit"]), self.page_size), int(query["page"])
             last = max(1, -(-len(answer) // size))
             answer = answer[(page - 1) * size : page * size]
@@ -108,6 +109,8 @@ class FakeTrakt:
 
     def read(self, path: str, query: dict[str, str]) -> Any:
         parts = path.strip("/").split("/")
+        if parts[0] == "genres":  # public: what the settings page's check reads before sign-in
+            return [{"name": "Action", "slug": "action"}]
         if parts[0] == "search":
             asked = set(re.findall(r"\w+", query["query"].lower()))
             exact = parts[-1] == "exact"
@@ -259,7 +262,11 @@ async def client(
     async with make_client() as started:
         config = {"config": {"client_id": CLIENT}}
         reply = await started.post(f"/api/v1/plugins/{ID}/enable", json=config)
-        assert reply.status_code == 204, reply.text  # which sets trakt_record to auto
+        assert reply.status_code == 200, reply.text  # which sets trakt_record to auto
+        said = reply.json()["check"]
+        assert said["parts"] == [{"id": "trakt", "title": "Trakt", "ok": False,
+                                  "says": "Connect your Trakt account"}], said  # fmt: skip
+        trakt.calls.clear()  # the check's one call: the tests count what comes after
         sign_in(conn)
         yield started
 
@@ -814,7 +821,10 @@ async def test_the_page_carries_trakts_line_and_connects_with_a_client_id_alone(
     oauth.disconnect(conn, ID)
     shown = next(p for p in (await client.get("/api/v1/plugins")).json() if p["id"] == ID)
     assert "Gluos uses Trakt but is not endorsed or certified by Trakt" in shown["description"]
-    assert shown["connection"] == {"ready": True, "state": "none", "account": None}
+    callback = f"http://test/api/v1/plugins/{ID}/oauth/callback"
+    assert shown["connection"] == {
+        "ready": True, "state": "none", "account": None, "redirect_address": callback
+    }  # fmt: skip
     url = (await client.post(f"/api/v1/plugins/{ID}/oauth/connect")).json()["url"]
     asked = parse_qs(urlsplit(url).query)
     assert url.startswith("https://auth.trakt.tv/oauth/authorize?") and "scope" not in asked
