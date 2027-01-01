@@ -54,8 +54,9 @@ API = "https://api.steampowered.com"
 COVER = "https://cdn.cloudflare.steamstatic.com/steam/apps/{}/header.jpg"  # wide: a card's head
 STORE = "https://store.steampowered.com/app/{}"  # a link out, which needs no grant
 ICON = "https://cdn.cloudflare.steamstatic.com/steamcommunity/public/images/apps/{}/{}.jpg"
-USER_AGENT = "GlueOS-steam/0.2.0"
+USER_AGENT = "GlueOS-steam/0.3.0"
 TIMEOUT_SECONDS = 8
+CHECK_TIMEOUT = 6  # the settings page's check: two calls at most, under the server's 15 s
 MAX_BODY = 12 * 1024 * 1024  # a big library's GetOwnedGames is about 1 MB
 PICTURE_HOSTS = ("steamstatic.com", "akamaihd.net", "steamcommunity.com", "steampowered.com")
 
@@ -286,6 +287,8 @@ class Store:
 
 def handle(ctx, trigger, payload):
     kind = trigger["type"]
+    if kind == "check":  # the settings page, settings typed or saved: reads only, keeps nothing
+        return check(ctx)
     if kind == "mentions":
         return mentions(ctx, payload)
     if kind == "block":
@@ -387,24 +390,14 @@ class Run:
         """The owner's SteamID64: written as one, taken from a profile address, or a custom name
         that Steam resolves once and the plugin keeps. A new setting starts the records afresh."""
         text = str(self.ctx.config.get("profile") or "").strip()
-        found = re.fullmatch(r"\d{17}", text) or re.search(
-            r"steamcommunity\.com/profiles/(\d{17})", text
-        )
+        steamid, name = _profile(text)
         kept = self.store.get("identity", "identity")
-        if found:
-            return self.know(found.group(1) if found.groups() else text, text, kept)
-        name = re.search(r"steamcommunity\.com/id/([^/?#\s]+)", text)
-        name = name.group(1) if name else text.strip("/")
+        if steamid:
+            return self.know(steamid, text, kept)
         if kept and kept["profile"] == text:
             return kept["steamid"]
-        if not re.fullmatch(r"[A-Za-z0-9_-]{2,64}", name):
-            raise UnknownName()
-        answer = self.get("ISteamUser/ResolveVanityURL/v1", vanityurl=name).get("response")
-        answer = answer if isinstance(answer, dict) else {}
-        steamid = str(answer.get("steamid") or "")
-        if answer.get("success") != 1 or not re.fullmatch(r"\d{17}", steamid):
-            raise UnknownName()
-        return self.know(steamid, text, kept)
+        answer = self.get("ISteamUser/ResolveVanityURL/v1", vanityurl=name)
+        return self.know(_resolved(answer), text, kept)
 
     def know(self, steamid, text, kept):
         if kept is None or kept["steamid"] != steamid:
@@ -1094,6 +1087,32 @@ class Run:
         return "1 min"
 
 
+def _profile(text):
+    """``(steamid, None)`` for a SteamID64 written as one or in a profile's address, else
+    ``(None, name)`` for a custom name (or its address) Steam has to resolve; :class:`UnknownName`
+    for what can be neither."""
+    found = re.fullmatch(r"\d{17}", text) or re.search(
+        r"steamcommunity\.com/profiles/(\d{17})", text
+    )
+    if found:
+        return (found.group(1) if found.groups() else text), None
+    name = re.search(r"steamcommunity\.com/id/([^/?#\s]+)", text)
+    name = name.group(1) if name else text.strip("/")
+    if not re.fullmatch(r"[A-Za-z0-9_-]{2,64}", name):
+        raise UnknownName()
+    return None, name
+
+
+def _resolved(answer):
+    """The SteamID64 ``ResolveVanityURL`` answered, else :class:`UnknownName`."""
+    answer = answer.get("response")
+    answer = answer if isinstance(answer, dict) else {}
+    steamid = str(answer.get("steamid") or "")
+    if answer.get("success") != 1 or not re.fullmatch(r"\d{17}", steamid):
+        raise UnknownName()
+    return steamid
+
+
 def _valid_key(key):
     key = key.strip() if isinstance(key, str) else ""
     if not re.fullmatch(r"[0-9A-Fa-f]{32}", key):
@@ -1391,3 +1410,68 @@ def _achievements_parts(data):
 def _quiet(identifier, text, tone=None):
     return {"id": identifier, "component": "Text", "variant": "caption", "text": text,
             **({"tone": tone} if tone else {})}  # fmt: skip
+
+
+# --- the settings page's check (PST.13) ---
+
+KEY_PAGE = "https://steamcommunity.com/dev/apikey"
+NO_KEY = f"Write your Steam Web API key. Make one at {KEY_PAGE}: any domain name will do."
+BAD_KEY = f"A Steam Web API key is 32 letters and digits. Copy it again, whole, from {KEY_PAGE}."
+KEY_REFUSED = f"Steam doesn't take this key. Make a new one at {KEY_PAGE}."
+NO_PROFILE = "Write your SteamID64 (17 digits) or the custom name in your profile's address."
+NO_NAME = (
+    "Steam knows no profile by that name. Write the name in your profile's address"
+    " (steamcommunity.com/id/…), or your SteamID64."
+)
+NO_ID = "Steam knows no profile with that SteamID64. Copy it again from your profile's address."
+PRIVATE = (
+    "Your Steam profile is private, so Steam shares nothing of it. Set My profile and Game details"
+    " to Public under Privacy Settings in Steam."
+)
+
+
+def check(ctx):
+    """The settings page's check: one part, the ``steam`` group's, from ``GetPlayerSummaries``
+    (who the profile is, and whether it is public), after ``ResolveVanityURL`` for a custom name,
+    each with a short timeout; a problem under the setting at fault. Asks Steam directly, never
+    through a :class:`Run`, so nothing is kept. Its words never carry the key."""
+    part = {"id": "steam", "title": "Steam", "ok": False}
+
+    def wrong(says, key, message):
+        return {"parts": [{**part, "says": says}], "problems": [{"key": key, "message": message}]}
+
+    key = ctx.config.get("api_key")
+    key = key.strip() if isinstance(key, str) else ""
+    text = str(ctx.config.get("profile") or "").strip()
+    if not key:
+        return wrong("No key", "api_key", NO_KEY)
+    if not re.fullmatch(r"[0-9A-Fa-f]{32}", key):
+        return wrong("The key isn't one", "api_key", BAD_KEY)
+    if not text:
+        return wrong("No profile", "profile", NO_PROFILE)
+    try:
+        steamid, name = _profile(text)
+    except UnknownName:
+        return wrong("Unknown profile", "profile", NO_NAME)
+    try:
+        if name:
+            steamid = _resolved(_fetch("ISteamUser/ResolveVanityURL/v1", {"vanityurl": name},
+                                       key, CHECK_TIMEOUT))  # fmt: skip
+        data = _fetch("ISteamUser/GetPlayerSummaries/v2", {"steamids": steamid}, key,
+                      CHECK_TIMEOUT)  # fmt: skip
+    except KeyRefused:
+        return wrong("It doesn't take the key", "api_key", KEY_REFUSED)
+    except UnknownName:
+        return wrong("Unknown profile", "profile", NO_NAME)
+    except Down:
+        return {"parts": [{**part, "says": "Steam isn't answering: try again in a while"}]}
+    except Problem:  # a refusal nobody expected here: Steam failing, no setting at fault
+        return {"parts": [{**part, "says": "Steam answers with an error: try again in a while"}]}
+    players = (data.get("response") or {}).get("players") if isinstance(data, dict) else None
+    me = players[0] if isinstance(players, list) and players else None
+    if not isinstance(me, dict):
+        return wrong("Unknown profile", "profile", NO_NAME if name else NO_ID)
+    who = _text(me.get("personaname"), 80) or "your profile"
+    if _int(me.get("communityvisibilitystate"), 1) != 3:
+        return wrong(f"{who}: the profile is private", "profile", PRIVATE)
+    return {"parts": [{**part, "ok": True, "says": f"Connected as {who}"}]}
