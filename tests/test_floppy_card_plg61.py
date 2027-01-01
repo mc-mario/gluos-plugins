@@ -33,6 +33,7 @@ from tests.test_floppy_plugin import (
     consumption,
     envelope,
     result,
+    row,
     state,
 )
 from tests.test_plugins import MakeClient
@@ -259,6 +260,64 @@ async def test_words_no_title_answers_offer_nothing_and_guess_nothing(
 ) -> None:
     assert await entries(client, "blabla") == []
     assert shelf.posted() == []
+
+
+def listed(title: str, media_id: str, status: int, at: str, kind: str = "movie") -> dict:
+    """A row of one of Floppy's lists: finished at ``at``, or moved on at ``at`` while going."""
+    done = row(title, at, "2024-05-01T00:00:00+00:00", 8.0 if status == 3 else None, kind)
+    done["item"] = {**done["item"], "media_id": media_id, "image": "https://image.example/x.jpg"}
+    if status == 3:
+        return done
+    return {**done, "status": status, "end_date": None, "progressed_at": at}
+
+
+async def lately(client: httpx.AsyncClient, monkeypatch: pytest.MonkeyPatch, shelf: Shelf,
+                 lists: dict[tuple[str, str], list[dict]]) -> list[dict[str, Any]]:  # fmt: skip
+    """The entries of the plugin opened in the bar with no words, Floppy's lists by kind and
+    status."""
+
+    def answer(request: Any, timeout: float | None = None) -> io.BytesIO:
+        url = urlsplit(request.full_url)
+        if request.get_method() == "GET" and url.path.startswith("/api/v1/media/") \
+                and url.path.count("/") == 5:  # fmt: skip
+            shelf.calls.append(request)
+            asked = parse_qs(url.query)
+            found = lists.get((url.path.split("/")[4], asked["status"][0]), [])
+            return io.BytesIO(json.dumps(envelope(*found[: int(asked["limit"][0])])).encode())
+        return shelf.urlopen(request, timeout)
+
+    monkeypatch.setattr(urllib.request, "urlopen", answer)
+    got = await client.get(MENTIONS, params={"q": "", "plugin": ID})
+    assert got.status_code == 200, got.text
+    offered = [p for p in got.json()["plugins"] if p["id"] == ID]
+    return offered[0]["entries"] if offered else []
+
+
+async def test_opened_with_no_words_it_offers_what_is_going_then_what_was_finished_last(
+    client: httpx.AsyncClient, monkeypatch: pytest.MonkeyPatch, shelf: Shelf
+) -> None:
+    offered = await lately(client, monkeypatch, shelf, {
+        ("tv", "1"): [listed("Severance", "sv", 1, when(TODAY), "tv")],
+        ("movie", "3"): [listed("Arrival", "ar", 3, "2026-11-02T12:00:00Z"),
+                         listed("Dune", "d1", 3, "2026-12-20T12:00:00Z")],
+        ("game", "3"): [listed(f"Game {n}", f"g{n}", 3, f"2025-01-0{n}T12:00:00Z", "game")
+                        for n in range(1, 6)],
+    })  # fmt: skip
+    assert [e["title"] for e in offered] == ["Severance", "Dune", "Arrival", "Game 5", "Game 4"]
+    going, dune = offered[0], offered[1]
+    assert going["subtitle"] == "Series · 2024 · In progress"
+    assert [a["action"] for a in going["actions"]] == ["record"]  # what a word answer offers it
+    assert going["place"]["params"]["media_id"] == "sv"
+    assert dune["subtitle"].startswith("Film · 2024 · Watched") and not dune["actions"]
+    assert shelf.posted() == []
+
+
+async def test_opened_with_no_words_floppy_holding_nothing_or_down_offers_nothing(
+    client: httpx.AsyncClient, monkeypatch: pytest.MonkeyPatch, shelf: Shelf
+) -> None:
+    assert await lately(client, monkeypatch, shelf, {}) == []
+    shelf.refuse = 500
+    assert await lately(client, monkeypatch, shelf, {}) == []
 
 
 # --- what the owner may do from the menu ---

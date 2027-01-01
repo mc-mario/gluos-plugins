@@ -50,7 +50,7 @@ def problems(found: check.Check) -> dict[str | None, str]:
 
 def test_the_page_has_one_group_a_check_and_titles_without_instructions() -> None:
     m = json.loads((PLUGINS / ID / "plugin.json").read_text())
-    assert m["version"] == "0.3.0" and m["requires"] == {"gluos": ">=1.9.0 <2.0.0"}
+    assert m["version"] == "0.4.0" and m["requires"] == {"gluos": ">=1.10.0 <2.0.0"}
     assert {"type": "check"} in m["triggers"]
     assert m["config_page"] == {
         "groups": [{"id": "steam", "title": "Steam", "settings": ["api_key", "profile"]}]
