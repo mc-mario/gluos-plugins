@@ -1,8 +1,8 @@
 {
   "id": "feeds",
   "name": "Feeds",
-  "version": "0.3.0",
-  "requires": {"gluos": ">=1.5.0 <2.0.0"},
+  "version": "0.4.0",
+  "requires": {"gluos": ">=1.9.0 <2.0.0"},
   "description": "Shows news on Home in one card, with a tab for each source you add, up to 20: Hacker News, Lobsters, a subreddit, or any RSS or Atom address. Each source is read every 30 minutes, and when you refresh the card, and shows its newest 15 items. Keep on a row saves it in your Karakeep when that plugin is on, or makes a note with its link and source. Reddit needs an app you register once at reddit.com/prefs/apps (see Settings). A feed with pictures or a subreddit can show its rows with a large picture and two lines (a switch on its source). A source that can't be read keeps its last items and says so on its tab. No assistant run.",
   "category": "home",
   "mode": "deterministic",
@@ -280,17 +280,20 @@
         "description": "Your browser loads each picture from the source's own servers, so they see that you read the feed; nothing is downloaded or kept here. Reddit and RSS or Atom feeds only."
       },
       "reddit_app_name": {
-        "title": "Reddit, step 1: at reddit.com/prefs/apps create an app (type script or web app); its name goes here",
+        "title": "App name",
+        "description": "The name you gave the app at Reddit.",
         "type": "string",
         "maxLength": 40
       },
       "reddit_client_id": {
-        "title": "Reddit, step 2: the app's id, the short code under its name",
+        "title": "App ID",
+        "description": "The short code under the app's name.",
         "type": "string",
         "maxLength": 100
       },
       "reddit_client_secret": {
-        "title": "Reddit, step 3: the app's secret; it is kept, never shown again and never logged",
+        "title": "App secret",
+        "description": "It is kept, never shown again and never logged.",
         "type": "string",
         "maxLength": 200,
         "writeOnly": true
@@ -338,6 +341,17 @@
       ]
     }
   ],
+  "config_page": {
+    "groups": [
+      {"id": "card", "title": "Card", "settings": ["card1_name", "sources", "card1_keep", "card1_tags", "card1_pictures"]},
+      {
+        "id": "reddit",
+        "title": "Reddit",
+        "description": "For r/ sources only. 1. At https://www.reddit.com/prefs/apps create an app of type script (web app works too). 2. Its name goes in App name. 3. The short code under its name goes in App ID. 4. Its secret goes in App secret.",
+        "settings": ["reddit_app_name", "reddit_client_id", "reddit_client_secret"]
+      }
+    ]
+  },
   "entry": {
     "handler": "handler.py"
   }
