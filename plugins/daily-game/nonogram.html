@@ -1,5 +1,6 @@
 <!-- The look is the core's docs/mockups/html-widget.html. Its data is a drawing of drawings.json,
-     its state {marks}: a character a square, by rows: 0 blank, 1 filled in, x marked empty. -->
+     its state {marks, zoom}: a character a square, by rows: 0 blank, 1 filled in, x marked empty;
+     and the desktop zoom, 100, 125 or 150. -->
 <title>Nonogram</title>
 <style>
   /* The lines of a board carry more than a list's rule, which dark all but hides. */
@@ -7,6 +8,9 @@
   * { box-sizing: border-box; }
   body { margin: 0; overflow: hidden; color: var(--mu-text); font: 14px/1.3 var(--mu-font-sans, system-ui); -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; }
   [hidden] { display: none !important; }
+  #panel { display: flex; flex-direction: column; align-items: center; width: 100%; }
+  body.framed { display: flex; flex-direction: column; align-items: center; min-height: 100vh; min-height: 100dvh; padding: 24px; overflow: auto; }
+  body.framed #panel { max-width: 900px; margin: auto 0; }
   #board { display: grid; width: max-content; margin: 0 auto; }
   .row { display: contents; }
   .clue { display: flex; font-variant-numeric: tabular-nums; font-weight: 600; line-height: 1.15; }
@@ -39,6 +43,11 @@
   #confirm button:focus-visible { outline: 2px solid var(--mu-accent); outline-offset: 1px; }
   .large #confirm button { min-height: 44px; }
   @media (pointer: coarse) { #confirm button { min-height: 44px; } }
+  #zoom { display: flex; align-items: center; justify-content: center; gap: 10px; margin-top: 16px; }
+  #zoom button { min-width: 44px; min-height: 44px; padding: 0 14px; border: 1px solid var(--line); border-radius: 22px; background: transparent; color: inherit; font: inherit; font-size: 14px; cursor: pointer; }
+  #zoom button:disabled { opacity: 0.4; cursor: default; }
+  #zoom button:focus-visible { outline: 2px solid var(--mu-accent); outline-offset: 1px; }
+  #zoomLevel { min-width: 48px; text-align: center; color: var(--mu-text-secondary); font-size: 14px; font-variant-numeric: tabular-nums; }
   #picture { display: block; margin: 4px auto 0; animation: shown 0.35s; }
   #name { margin: 0; text-align: center; font-size: calc(15px * var(--type-scale, 1)); font-weight: 600; outline: none; }
   #name:not(:empty) { margin-top: 12px; }
@@ -46,6 +55,7 @@
   @keyframes shown { from { opacity: 0; } }
   @media (prefers-reduced-motion: reduce) { #picture { animation: none; } }
 </style>
+<div id="panel">
 <div id="board" role="grid"></div>
 <div id="tools" role="group" aria-label="What a press does">
   <button type="button" data-mark="1" aria-pressed="true">Fill</button>
@@ -59,15 +69,23 @@
   <button id="yes" type="button">Start new</button>
   <button id="no" type="button">Keep this one</button>
 </div>
+<div id="zoom" role="group" aria-label="Zoom" hidden>
+  <button id="zoomOut" type="button">Smaller</button>
+  <output id="zoomLevel" aria-live="polite">125%</output>
+  <button id="zoomIn" type="button">Larger</button>
+</div>
+</div>
 <script>
   const $ = (id) => document.getElementById(id);
   const board = $("board"), tools = $("tools"), picture = $("picture"), nameLine = $("name");
   const anotherButton = $("another"), confirmBox = $("confirm"), confirmText = $("confirmText");
   const yesButton = $("yes"), noButton = $("no");
+  const zoomBox = $("zoom"), zoomOut = $("zoomOut"), zoomIn = $("zoomIn"), zoomLevel = $("zoomLevel");
+  const ZOOMS = [100, 125, 150];
   const QUESTION = "Start a new nonogram? Your current board will be cleared.";
   const SAYS = { 0: "blank", 1: "filled", x: "marked empty" };
   let given = "", title = "", rows = null, wide = 0, tall = 0, goal = "", marks = "", view = {}, press = "1", won = false;
-  let asking = false, starting = false;
+  let asking = false, starting = false, zoom = 125;
   let squares = [], over = [], beside = [], acrossClues = [], downClues = [], side = 0, stroke = null, handled = false;
 
   const runs = (line) => line.split("0").filter(Boolean).map((run) => run.length);
@@ -125,16 +143,18 @@
 
   // The largest square that leaves the clues their room, in whole pixels of the screen so lines are even.
   function fit() {
-    const width = document.documentElement.clientWidth, large = view.displayMode === "fullscreen";
-    const roomy = large || width > 420, step = 1 / Math.max(1, Math.floor(devicePixelRatio));
-    let type, gutter;
-    side = Math.min(roomy ? 40 : 30, Math.floor((roomy ? 560 : 390) / tall));
+    const framed = document.body.classList.contains("framed"), scale = framed ? zoom / 100 : 1;
+    const width = framed ? Math.min(document.documentElement.clientWidth - 48, 900) : document.documentElement.clientWidth;
+    const large = view.displayMode === "fullscreen", roomy = large || width > 420, step = 1 / Math.max(1, Math.floor(devicePixelRatio));
+    const roomHeight = framed ? Math.max(220, innerHeight - 246) : Infinity;
+    let type, gutter, head;
+    side = Math.min(roomy ? 40 * scale : 30, Math.floor((roomy ? 560 * scale : 390) / tall));
     for (; side > 8; side -= step) {
-      type = Math.min(15, Math.max(10, side * 0.52));
+      type = Math.min(15 * scale, Math.max(10, side * 0.52));
       gutter = 8 + type * Math.max(...acrossClues.map((c) => c.join("").length * 0.62 + (c.length - 1) * 0.42));
-      if (gutter + side * wide <= width) break;
+      head = Math.max(...downClues.map((c) => c.length || 1)) * type * 1.15 + 7;
+      if (gutter + side * wide <= width && head + side * tall <= roomHeight) break;
     }
-    const head = Math.max(...downClues.map((c) => c.length || 1)) * type * 1.15 + 7;
     board.style.gridTemplateColumns = `${Math.ceil(gutter)}px repeat(${wide}, ${side}px)`;
     board.style.gridTemplateRows = `${Math.ceil(head)}px repeat(${tall}, ${side}px)`;
     board.style.fontSize = `${type}px`;
@@ -177,7 +197,7 @@
     marks = next.join("");
     const held = board.contains(document.activeElement);
     draw();
-    glu.save({ marks });
+    glu.save({ marks, zoom });
     if (won) stroke = null;
     if (won && held) nameLine.focus();
   }
@@ -295,10 +315,31 @@
     }
   };
 
+  function layout() {
+    const wide = document.documentElement.clientWidth >= 640 && matchMedia("(pointer: fine)").matches;
+    const framed = view.displayMode === "fullscreen" && wide;
+    document.body.classList.toggle("framed", framed);
+    zoomBox.hidden = !framed;
+    zoomLevel.textContent = `${zoom}%`;
+    zoomOut.disabled = zoom <= ZOOMS[0];
+    zoomIn.disabled = zoom >= ZOOMS[ZOOMS.length - 1];
+  }
+  function changeZoom(step) {
+    const at = ZOOMS.indexOf(zoom), next = ZOOMS[Math.max(0, Math.min(ZOOMS.length - 1, at + step))];
+    if (next === zoom) return;
+    zoom = next;
+    layout();
+    if (rows) fit();
+    glu.save({ marks, zoom });
+  }
+  zoomOut.onclick = () => changeZoom(-1);
+  zoomIn.onclick = () => changeZoom(1);
+
   glu.on("context", (context) => {
     view = context;
     document.body.classList.toggle("large", view.displayMode === "fullscreen");
     if (!view.play) { stroke = null; asking = false; }
+    layout();
     if (rows) { fit(); draw(); }
   });
   glu.on("state", ({ data, state }) => {
@@ -308,12 +349,14 @@
       asking = false;
       confirmText.textContent = QUESTION;
       deal(data);
-      fit();
     }
+    if (ZOOMS.includes(state?.zoom)) zoom = state.zoom;
+    layout();
     const kept = state?.marks ?? "";
     marks = kept.length === goal.length ? kept : "0".repeat(goal.length);
+    if (rows) fit();
     draw();
   });
-  addEventListener("resize", () => rows && fit());
+  addEventListener("resize", () => { layout(); if (rows) fit(); });
   glu.ready();
 </script>

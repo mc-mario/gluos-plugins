@@ -42,7 +42,9 @@ keys to pencil marks: a digit pressed is added to the square as a small note, or
 the square. A digit that is twice in its row, column or box shows in red, and a pencil note that duplicates a
 digit placed in its row, column or box shows in red too.
 
-On a phone the card is a still picture: press it and the game opens large in a sheet.
+On a phone the card is a still picture: press it and the game opens large in a sheet. On a desktop the large
+view centers the game comfortably instead of stretching it across the window, and *Smaller* and *Larger* zoom
+the board from 100% to 150%; the chosen zoom is kept with the board.
 
 ## The levels
 

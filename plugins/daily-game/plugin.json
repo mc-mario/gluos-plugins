@@ -1,7 +1,7 @@
 {
   "id": "daily-game",
   "name": "Daily game",
-  "version": "0.5.1",
+  "version": "0.5.2",
   "requires": { "gluos": ">=1.2.0 <2.0.0" },
   "description": "A game on Home: a nonogram that turns out to be a small drawing, or a sudoku, at the level you choose. It stays until you solve it or start another. Nothing is counted or timed, and it calls no service.",
   "icon": "dice",
@@ -18,7 +18,10 @@
       "type": "object",
       "required": ["marks"],
       "additionalProperties": false,
-      "properties": { "marks": { "type": "string", "pattern": "^[01x]{1,225}$" } }
+      "properties": {
+        "marks": { "type": "string", "pattern": "^[01x]{1,225}$" },
+        "zoom": { "type": "integer", "enum": [100, 125, 150] }
+      }
     },
     "sudokus": {
       "type": "object",
@@ -31,7 +34,8 @@
           "minItems": 81,
           "maxItems": 81,
           "items": { "type": "string", "pattern": "^[1-9]{0,9}$" }
-        }
+        },
+        "zoom": { "type": "integer", "enum": [100, 125, 150] }
       }
     },
     "shown": {
