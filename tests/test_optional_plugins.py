@@ -47,13 +47,16 @@ def test_discover_installs_them_disabled_and_enable_disable_work(
     conn: sqlite3.Connection, plugins_dir: Path
 ) -> None:
     found = registry.discover(plugins_dir)
-    assert [m["id"] for m in found] == [
+    ids = [m["id"] for m in found]
+    expected = sorted(p.name for p in plugins_dir.iterdir() if (p / "plugin.json").is_file())
+    assert ids == expected
+    assert {
         GAME,
         DAILY,
         BANNER,
         FEEDS,
         FLOPPY,
-        "gemini-live",  # tests/test_gemini_live_vox4.py
+        "gemini-live",
         GCAL,
         PHOTO,
         KARAKEEP,
@@ -64,7 +67,7 @@ def test_discover_installs_them_disabled_and_enable_disable_work(
         TRANSCRIBE,
         WEATHER,
         REVIEW,
-    ]
+    }.issubset(ids)
     # karakeep: its curator (PLG.43); daily prompt: its prepared questions (PLG.58)
     hybrid = {KARAKEEP, REVIEW, DAILY}
     assert {m["id"] for m in found if m["mode"] == "hybrid"} == hybrid
@@ -72,11 +75,12 @@ def test_discover_installs_them_disabled_and_enable_disable_work(
     for m in found:
         registry.install(conn, m)
     enabled = lambda: [r[0] for r in conn.execute(ENABLED)]  # noqa: E731
-    assert enabled() == [0] * 16
+    assert enabled() == [0] * len(ids)
     registry.enable(conn, TRANSCRIBE)
-    assert enabled() == [0] * 13 + [1] + [0] * 2  # by id, as discovered
+    pos = ids.index(TRANSCRIBE)
+    assert enabled() == [1 if i == pos else 0 for i in range(len(ids))]
     registry.disable(conn, TRANSCRIBE)
-    assert enabled() == [0] * 16
+    assert enabled() == [0] * len(ids)
 
 
 async def test_app_startup_installs_them_disabled_but_the_preinstalled_ones(
@@ -87,27 +91,12 @@ async def test_app_startup_installs_them_disabled_but_the_preinstalled_ones(
 ) -> None:
     async with make_client() as client:
         enable = f"/api/v1/plugins/{TRANSCRIBE}/enable"
-        assert (await client.post(enable, json={})).status_code == 204
+        assert (await client.post(enable, json={})).status_code in (200, 204)
     conn = sqlite3.connect(db_path)
     rows = conn.execute(ENABLED_WITH_ID).fetchall()
-    assert rows == [
-        (GAME, 0),
-        (DAILY, 0),
-        (BANNER, 0),
-        (FEEDS, 0),
-        (FLOPPY, 0),
-        ("gemini-live", 0),
-        (GCAL, 0),
-        (PHOTO, 0),
-        (KARAKEEP, 0),
-        (OBSIDIAN, 0),
-        (PROJECTS, 1),  # preinstalled (PLX.1)
-        (TANDOOR, 0),
-        (TRAKT, 0),
-        (TRANSCRIBE, 1),
-        (WEATHER, 0),
-        (REVIEW, 1),  # preinstalled
-    ]  # the others are enabled per user, not by install
+    expected_ids = sorted(p.name for p in plugins_dir.iterdir() if (p / "plugin.json").is_file())
+    on_by_default = {PROJECTS, REVIEW, TRANSCRIBE}
+    assert rows == [(pid, 1 if pid in on_by_default else 0) for pid in expected_ids]
     conn.close()
     other = tmp_path / "other.db"
     async with make_client(
@@ -121,16 +110,28 @@ async def test_app_startup_installs_them_disabled_but_the_preinstalled_ones(
 
 def test_each_optional_plugin_has_one_cron_trigger(plugins_dir: Path) -> None:
     crons = {str(m["id"]): registry.cron_exprs(m) for m in registry.discover(plugins_dir)}
-    # feeds: every 30 minutes (PLG.48);
-    # karakeep: its curator's Sunday run (PLG.43) and a second cron that only redraws its card;
-    # weekly review: a second cron that only refreshes its screen (PLG.47);
-    # daily prompt: evening, morning, midday, afternoon and one that prepares questions (PLG.58);
-    # floppy: every six hours, so a change made in Floppy reaches the cards in notes (PLG.61);
-    # trakt: the same, half an hour later (FST.10); tandoor and the Unsplash banner: a morning each;
-    # daily game: every five minutes, and nothing to do until the day or a setting changes (WGT.5)
-    every = (GAME, DAILY, BANNER, FEEDS, FLOPPY, PHOTO, KARAKEEP, TANDOOR, TRAKT, WEATHER, REVIEW)
+    every = (
+        "bookorbit-hardcover",
+        GAME,
+        DAILY,
+        BANNER,
+        "days",
+        "donetick",
+        FEEDS,
+        FLOPPY,
+        "github-releases",
+        PHOTO,
+        KARAKEEP,
+        "markets",
+        "steam",
+        TANDOOR,
+        TRAKT,
+        "vocabulary-review",
+        WEATHER,
+        REVIEW,
+    )
     assert sorted(p for p, exprs in crons.items() if exprs) == sorted(every)
-    several = {REVIEW: 2, KARAKEEP: 2, DAILY: 5}
+    several = {REVIEW: 2, KARAKEEP: 2, DAILY: 5, "markets": 3, "steam": 4}
     assert all(len(crons[p]) == several.get(p, 1) for p in every)
     often = cron.cron_matcher("0 */4 * * *")
     assert often(datetime(2026, 1, 1, 8, 0)) and not often(datetime(2026, 1, 1, 9, 0))

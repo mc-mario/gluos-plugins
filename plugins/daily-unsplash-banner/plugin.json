@@ -1,9 +1,9 @@
 {
   "id": "daily-unsplash-banner",
   "name": "Unsplash banner",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "requires": {"gluos": ">=1.0.0 <2.0.0"},
-  "description": "Cada mañana muestra en Home un banner con una foto horizontal al azar de Unsplash, sin clave de API y sin atribución: solo la foto. Guarda las últimas fotos (14 por defecto) con su enlace en unsplash.com; pídele al asistente el enlace o la copia de cualquiera con la herramienta recent_photos. Si Unsplash no responde, usa picsum.photos ese día.",
+  "description": "Shows a random horizontal photo from Unsplash as a Home banner every morning, with no API key and no attribution overlay: just the photo. Keeps recent photos (14 by default) with their unsplash.com links; ask the assistant for the link or local copy of any with the recent_photos tool. Falls back to picsum.photos when Unsplash doesn't answer.",
   "category": "home",
   "mode": "deterministic",
   "triggers": [

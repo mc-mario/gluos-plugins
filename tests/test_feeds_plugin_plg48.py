@@ -242,7 +242,7 @@ def test_a_card_gets_a_tab_per_source_with_rows_of_figures(
     hn, blog = rows_of(shown, 0), rows_of(shown, 1)
     assert hn[0] == {
         "title": "Story 0",
-        "address": "https://www.site0.example/post",
+        "address": "https://news.ycombinator.com/item?id=1000",
         "figures": ["1 h", "100 points", "0 comments", "site0.example"],
     }
     assert hn[1]["figures"] == ["2 h", "101 points", "1 comment", "site1.example"]

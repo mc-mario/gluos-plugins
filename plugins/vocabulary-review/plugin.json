@@ -1,9 +1,9 @@
 {
   "id": "vocabulary-review",
   "name": "Vocabulario",
-  "version": "0.6.0",
+  "version": "0.6.1",
   "requires": { "gluos": ">=1.9.0 <2.0.0" },
-  "description": "Repasa como tarjetas de repetición espaciada el vocabulario de una de tus notas, la que eliges en Ajustes (si no tienes ninguna, la crea al activarlo): te muestra el anverso, esconde el reverso y programa el siguiente repaso según lo que recuerdes. No llama a ningún servicio de fuera.",
+  "description": "Reviews vocabulary from one of your notes as spaced-repetition flashcards (pick the note in Settings; if none exists, it creates one when turned on): shows the front, hides the back, and schedules the next review based on how well you remembered. Calls no external service.",
   "icon": "book",
   "category": "notes",
   "mode": "deterministic",
