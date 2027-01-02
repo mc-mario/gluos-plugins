@@ -1,14 +1,38 @@
 {
   "schema": "gluos-plugins/index@1",
-  "generated_at": "2027-01-01T17:44:17Z",
+  "generated_at": "2027-01-02T10:45:18Z",
   "plugins": [
     {
       "id": "bookorbit-hardcover",
       "name": "BookOrbit + Hardcover",
-      "description": "Tu progreso de BookOrbit y tu biblioteca de Hardcover: fichas, listas, estado y diario de lectura.",
+      "description": "Your BookOrbit reading progress and Hardcover library: book cards, lists, status and reading journal.",
       "category": "apps",
       "icon": "book",
       "versions": [
+        {
+          "version": "0.6.1",
+          "published_at": "2027-01-02T10:45:05Z",
+          "sha256": "efccfd740e5838ea5b2669bc218d16064b369fd5f17f04bfd405a9ae4428af40",
+          "size": 29483,
+          "url": "https://github.com/mc-mario/gluos-plugins/releases/download/bookorbit-hardcover-v0.6.1/bookorbit-hardcover-0.6.1.tar.gz",
+          "api_url": "https://api.github.com/repos/mc-mario/gluos-plugins/releases/assets/989096712",
+          "requires": {
+            "gluos": ">=1.10.0 <2.0.0",
+            "python": []
+          },
+          "capabilities": [
+            "external:hardcover_write",
+            "files:write",
+            "surfaces:glance",
+            "surfaces:object.block"
+          ],
+          "hosts": [
+            "api.hardcover.app",
+            "hardcover.app"
+          ],
+          "self_hosted": true,
+          "notes": []
+        },
         {
           "version": "0.6.0",
           "published_at": "2027-01-01T16:45:10Z",
@@ -300,9 +324,33 @@
     {
       "id": "daily-unsplash-banner",
       "name": "Unsplash banner",
-      "description": "Cada mañana muestra en Home un banner con una foto horizontal al azar de Unsplash, sin clave de API y sin atribución: solo la foto. Guarda las últimas fotos (14 por defecto) con su enlace en unsplash.com; pídele al asistente el enlace o la copia de cualquiera con la herramienta recent_photos. Si Unsplash no responde, usa picsum.photos ese día.",
+      "description": "Shows a random horizontal photo from Unsplash as a Home banner every morning, with no API key and no attribution overlay: just the photo. Keeps recent photos (14 by default) with their unsplash.com links; ask the assistant for the link or local copy of any with the recent_photos tool. Falls back to picsum.photos when Unsplash doesn't answer.",
       "category": "home",
       "versions": [
+        {
+          "version": "0.1.2",
+          "published_at": "2027-01-02T10:45:08Z",
+          "sha256": "21b37ed299f2e91338c25a1a6c8660d3b38fc92e58434fa4c353e5ea7010ed63",
+          "size": 5546,
+          "url": "https://github.com/mc-mario/gluos-plugins/releases/download/daily-unsplash-banner-v0.1.2/daily-unsplash-banner-0.1.2.tar.gz",
+          "api_url": "https://api.github.com/repos/mc-mario/gluos-plugins/releases/assets/989097044",
+          "requires": {
+            "gluos": ">=1.0.0 <2.0.0",
+            "python": []
+          },
+          "capabilities": [
+            "surfaces:glance",
+            "files:write",
+            "records:read",
+            "records:write"
+          ],
+          "hosts": [
+            "picsum.photos",
+            "unsplash.com"
+          ],
+          "self_hosted": false,
+          "notes": []
+        },
         {
           "version": "0.1.1",
           "published_at": "2026-12-28T21:19:20Z",
@@ -363,10 +411,33 @@
     {
       "id": "donetick",
       "name": "Donetick",
-      "description": "Conecta Gluos con tu Donetick: enseña en Home las tareas de hoy y las vencidas, con un círculo para marcarlas hechas, y deja al asistente listar, completar y crear tareas. Necesita la dirección de tu Donetick y un token de larga duración; cómo se consiguen está en el README.md del plugin.",
+      "description": "Connects Gluos with your Donetick: shows today's and overdue chores on Home with a ring to mark them done, and lets the assistant list, complete and create chores. Needs your Donetick address and a long-lived token; see README.md in this plugin's folder for setup.",
       "category": "apps",
       "icon": "check-circle",
       "versions": [
+        {
+          "version": "0.4.1",
+          "published_at": "2027-01-02T10:45:11Z",
+          "sha256": "1ec179d8c0e424dadde9e56557fedb0c798f477208109fabc327e5f3323b8150",
+          "size": 12064,
+          "url": "https://github.com/mc-mario/gluos-plugins/releases/download/donetick-v0.4.1/donetick-0.4.1.tar.gz",
+          "api_url": "https://api.github.com/repos/mc-mario/gluos-plugins/releases/assets/989097343",
+          "requires": {
+            "gluos": ">=1.9.0 <2.0.0",
+            "python": []
+          },
+          "capabilities": [
+            "external:donetick_chore",
+            "records:read",
+            "records:write",
+            "surfaces:glance"
+          ],
+          "hosts": [
+            "192.168.1.20"
+          ],
+          "self_hosted": true,
+          "notes": []
+        },
         {
           "version": "0.4.0",
           "published_at": "2027-01-01T14:16:35Z",
@@ -1716,9 +1787,33 @@
     {
       "id": "tandoor",
       "name": "Tandoor",
-      "description": "Conecta Gluos con tu Tandoor (Tandoor Recipes, en tu propio servidor): crea recetas a partir de tus notas, busca las que ya tienes, pone foto a tus recetas y planifica el menú de la semana en su calendario de comidas. Necesita la dirección de tu Tandoor y un token de API; cómo se consiguen está en el README.md del plugin.",
+      "description": "Connects Gluos with your self-hosted Tandoor Recipes: creates recipes from your notes, searches existing ones, adds photos to recipes and plans the week's menu on its meal calendar. Needs your Tandoor address and an API token; see README.md in this plugin's folder for setup.",
       "category": "apps",
       "versions": [
+        {
+          "version": "0.8.1",
+          "published_at": "2027-01-02T10:45:14Z",
+          "sha256": "1035f3953aa8aa7efe86be169d65d32ef99fcb4a8461f6d2c71afdc00d292390",
+          "size": 17492,
+          "url": "https://github.com/mc-mario/gluos-plugins/releases/download/tandoor-v0.8.1/tandoor-0.8.1.tar.gz",
+          "api_url": "https://api.github.com/repos/mc-mario/gluos-plugins/releases/assets/989097596",
+          "requires": {
+            "gluos": ">=1.9.0 <2.0.0",
+            "python": []
+          },
+          "capabilities": [
+            "external:tandoor_recipe",
+            "objects:read",
+            "records:read",
+            "records:write",
+            "surfaces:glance"
+          ],
+          "hosts": [
+            "192.168.1.20"
+          ],
+          "self_hosted": true,
+          "notes": []
+        },
         {
           "version": "0.8.0",
           "published_at": "2027-01-01T14:16:41Z",
@@ -2092,10 +2187,33 @@
     {
       "id": "vocabulary-review",
       "name": "Vocabulario",
-      "description": "Repasa como tarjetas de repetición espaciada el vocabulario de una de tus notas, la que eliges en Ajustes (si no tienes ninguna, la crea al activarlo): te muestra el anverso, esconde el reverso y programa el siguiente repaso según lo que recuerdes. No llama a ningún servicio de fuera.",
+      "description": "Reviews vocabulary from one of your notes as spaced-repetition flashcards (pick the note in Settings; if none exists, it creates one when turned on): shows the front, hides the back, and schedules the next review based on how well you remembered. Calls no external service.",
       "category": "notes",
       "icon": "book",
       "versions": [
+        {
+          "version": "0.6.1",
+          "published_at": "2027-01-02T10:45:17Z",
+          "sha256": "8ace4ddc647a62e030334a07633ae6bce574e1c48e6bcc153dfcbd13866cfa44",
+          "size": 11789,
+          "url": "https://github.com/mc-mario/gluos-plugins/releases/download/vocabulary-review-v0.6.1/vocabulary-review-0.6.1.tar.gz",
+          "api_url": "https://api.github.com/repos/mc-mario/gluos-plugins/releases/assets/989097848",
+          "requires": {
+            "gluos": ">=1.9.0 <2.0.0",
+            "python": []
+          },
+          "capabilities": [
+            "objects:read",
+            "objects:create",
+            "records:read",
+            "records:write",
+            "surfaces:screen",
+            "surfaces:glance"
+          ],
+          "hosts": [],
+          "self_hosted": false,
+          "notes": []
+        },
         {
           "version": "0.6.0",
           "published_at": "2027-01-01T13:38:31Z",
