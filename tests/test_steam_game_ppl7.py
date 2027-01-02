@@ -62,7 +62,8 @@ def ago(**delta: float) -> int:
 
 def said(stamp: int) -> str:
     day = datetime.fromtimestamp(stamp, UTC).astimezone(ZONE)
-    return f"{day.day} {day.strftime('%b')}"
+    text = f"{day.day} {day.strftime('%b')}"
+    return text if day.year == NOW.astimezone(ZONE).year else f"{text} {day.year}"
 
 
 class Library(World):

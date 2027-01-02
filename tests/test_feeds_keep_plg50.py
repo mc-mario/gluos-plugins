@@ -40,7 +40,7 @@ CARD: dict[str, Any] = {
     "card1_name": "Morning",
     "sources": [{"source": "hn"}, {"name": "The blog", "source": BLOG}],
 }
-STORY = "https://www.site0.example/post"  # the first row of the Hacker News tab
+STORY = "https://news.ycombinator.com/item?id=1000"  # HN rows link their comments page (0.2.3)
 
 
 class Both:
@@ -173,9 +173,8 @@ def test_with_karakeep_off_keep_makes_a_note_without_the_assistant(
     blocks = [{k: v for k, v in b.items() if k != "id"} for b in note["blocks"]["blocks"]]
     assert blocks == [
         {"type": "link_card", "url": STORY},
-        {"type": "markdown",
-         "text": "From Hacker News · [Comments](https://news.ycombinator.com/item?id=1000)"},
-    ]  # fmt: skip
+        {"type": "markdown", "text": "From Hacker News"},
+    ]
     first = rows(feeds)[0]
     assert (first["done"], first["doneLabel"]) == (True, "Kept")
     assert [r.get("done") for r in rows(feeds)[1:]] == [None, None]

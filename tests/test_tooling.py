@@ -50,7 +50,8 @@ def git(root: Path, *args: str) -> str:
 
 def test_every_plugin_of_this_repo_passes() -> None:
     assert check.check_folders(ROOT, SCHEMA) == []
-    assert len(release.plugin_folders(ROOT)) == 16
+    expected = sorted(p.name for p in (ROOT / "plugins").iterdir() if (p / "plugin.json").is_file())
+    assert sorted(p.name for p in release.plugin_folders(ROOT)) == expected
 
 
 def test_a_manifest_the_schema_refuses_a_misnamed_folder_and_an_import_of_the_core(

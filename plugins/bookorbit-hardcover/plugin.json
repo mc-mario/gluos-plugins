@@ -1,9 +1,9 @@
 {
   "id": "bookorbit-hardcover",
   "name": "BookOrbit + Hardcover",
-  "version": "0.6.0",
+  "version": "0.6.1",
   "requires": {"gluos": ">=1.10.0 <2.0.0"},
-  "description": "Tu progreso de BookOrbit y tu biblioteca de Hardcover: fichas, listas, estado y diario de lectura.",
+  "description": "Your BookOrbit reading progress and Hardcover library: book cards, lists, status and reading journal.",
   "icon": "book",
   "category": "apps",
   "mode": "deterministic",
